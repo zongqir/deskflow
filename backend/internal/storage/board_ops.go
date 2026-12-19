@@ -44,27 +44,27 @@ func (s *BoardStorage) ReorderBoards(order []string) ([]model.BoardSummary, erro
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	idx, boards, err := s.loadOrderedBoardsLocked()
+	idx, entries, err := s.loadOrderedCachedEntriesLocked()
 	if err != nil {
 		return nil, err
 	}
-	byID := make(map[string]model.Board, len(boards))
-	for _, b := range boards {
-		byID[b.ID] = b
+	byID := make(map[string]*cachedBoard, len(entries))
+	for _, ce := range entries {
+		byID[ce.board.ID] = ce
 	}
 
-	nextOrder := make([]string, 0, len(boards))
-	inNext := make(map[string]bool, len(boards))
+	nextOrder := make([]string, 0, len(entries))
+	inNext := make(map[string]bool, len(entries))
 	for _, id := range cleaned {
 		if _, ok := byID[id]; ok && !inNext[id] {
 			nextOrder = append(nextOrder, id)
 			inNext[id] = true
 		}
 	}
-	for _, b := range boards {
-		if !inNext[b.ID] {
-			nextOrder = append(nextOrder, b.ID)
-			inNext[b.ID] = true
+	for _, ce := range entries {
+		if !inNext[ce.board.ID] {
+			nextOrder = append(nextOrder, ce.board.ID)
+			inNext[ce.board.ID] = true
 		}
 	}
 	idx.Order = nextOrder
@@ -72,10 +72,14 @@ func (s *BoardStorage) ReorderBoards(order []string) ([]model.BoardSummary, erro
 		return nil, err
 	}
 	now := time.Now()
+	orderedEntries := make([]*cachedBoard, 0, len(nextOrder))
 	summaries := make([]model.BoardSummary, 0, len(nextOrder))
 	for _, id := range nextOrder {
-		summaries = append(summaries, SummarizeBoard(byID[id], now))
+		ce := byID[id]
+		orderedEntries = append(orderedEntries, ce)
+		summaries = append(summaries, SummarizeBoard(ce.board, now))
 	}
+	attachBacklinksToSummaries(orderedEntries, summaries)
 	return summaries, nil
 }
 

@@ -90,8 +90,16 @@ func CompileNode(n PlanNode, fallbackPos Pos) (model.CardNode, error) {
 	if !isValidShape(n.Shape) {
 		return model.CardNode{}, fmt.Errorf("node %q: invalid shape %q", n.ID, n.Shape)
 	}
-	if n.Deadline != "" && !isoDateRe.MatchString(n.Deadline) {
-		return model.CardNode{}, fmt.Errorf("node %q: invalid deadline %q", n.ID, n.Deadline)
+	if n.Deadline != "" {
+		if !isoDateRe.MatchString(n.Deadline) {
+			return model.CardNode{}, fmt.Errorf("node %q: invalid deadline %q", n.ID, n.Deadline)
+		}
+		if _, err := time.Parse("2006-01-02", n.Deadline); err != nil {
+			return model.CardNode{}, fmt.Errorf("node %q: invalid calendar deadline %q", n.ID, n.Deadline)
+		}
+	}
+	if len([]rune(mdText)) > 8000 {
+		return model.CardNode{}, fmt.Errorf("node %q: md content exceeds 8000 chars", n.ID)
 	}
 	x, y := fallbackPos.X, fallbackPos.Y
 	if n.Pos != nil {
@@ -217,6 +225,8 @@ func ValidateAndCompile(plan Plan) (*CompileResult, error) {
 		}
 
 		outEdges := make(map[string][]PlanEdge)
+		usedEdgeIDs := make(map[string]bool, len(layer.Edges))
+		edgeSeq := 0
 		for i, e := range layer.Edges {
 			ep := fmt.Sprintf("%s.edges[%d]", layerPath, i)
 			if !localIDs[e.From] {
@@ -241,11 +251,26 @@ func ValidateAndCompile(plan Plan) (*CompileResult, error) {
 			}
 			eid := e.ID
 			if eid == "" {
-				eid = fmt.Sprintf("e-%s-%s-%d", e.From, e.To, i+1)
+				cand := fmt.Sprintf("e-%s-%s-%d", e.From, e.To, i+1)
+				if len(cand) > 128 || usedEdgeIDs[cand] {
+					for {
+						edgeSeq++
+						c := fmt.Sprintf("e-%d", edgeSeq)
+						if !usedEdgeIDs[c] {
+							cand = c
+							break
+						}
+					}
+				}
+				eid = cand
 			} else if !edgeIDRe.MatchString(eid) {
 				errs = append(errs, Issue{Severity: "error", Path: ep + ".id", Message: fmt.Sprintf("invalid edge id %q", eid)})
 				continue
+			} else if usedEdgeIDs[eid] {
+				errs = append(errs, Issue{Severity: "error", Path: ep + ".id", Message: fmt.Sprintf("duplicate edge id %q", eid)})
+				continue
 			}
+			usedEdgeIDs[eid] = true
 			outEdges[e.From] = append(outEdges[e.From], e)
 			out.Edges = append(out.Edges, model.EdgeItem{
 				ID:      eid,
@@ -281,11 +306,21 @@ func ValidateAndCompile(plan Plan) (*CompileResult, error) {
 
 		childStageCount := make(map[string]int)
 		rawStageParent := make(map[string]string)
-		for _, st := range layer.Stages {
+		seenRawStageIDs := make(map[string]bool)
+		for i, st := range layer.Stages {
 			rawID := strings.TrimSpace(st.ID)
 			rawParent := strings.TrimSpace(st.Parent)
 			if rawID != "" {
-				rawStageParent[rawID] = rawParent
+				if seenRawStageIDs[rawID] {
+					errs = append(errs, Issue{
+						Severity: "error",
+						Path:     fmt.Sprintf("%s.stages[%d].id", layerPath, i),
+						Message:  fmt.Sprintf("duplicate stage id %q", rawID),
+					})
+				} else {
+					seenRawStageIDs[rawID] = true
+					rawStageParent[rawID] = rawParent
+				}
 			}
 			if rawParent != "" {
 				childStageCount[rawParent]++

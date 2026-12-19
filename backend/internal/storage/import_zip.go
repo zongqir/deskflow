@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -64,9 +65,13 @@ func readBoundedZipEntry(f *zip.File, remainingTotal *int64) ([]byte, error) {
 	return data, nil
 }
 
-func sanitizeImportedSources(raw []BoardSourceRecord) []BoardSourceRecord {
+func sanitizeImportedSources(raw []BoardSourceRecord, locale string) []BoardSourceRecord {
 	if len(raw) == 0 {
 		return nil
+	}
+	defaultTitle := "Source material"
+	if isZhLocale(locale) {
+		defaultTitle = "原文材料"
 	}
 	out := make([]BoardSourceRecord, 0, min(len(raw), MaxBoardSources))
 	for _, item := range raw {
@@ -83,7 +88,7 @@ func sanitizeImportedSources(raw []BoardSourceRecord) []BoardSourceRecord {
 		}
 		title := trimRunes(strings.TrimSpace(item.Title), MaxBoardSourceTitle)
 		if title == "" {
-			title = "原文材料"
+			title = defaultTitle
 		}
 		created := strings.TrimSpace(item.CreatedAt)
 		if created == "" {
@@ -102,9 +107,28 @@ func sanitizeImportedSources(raw []BoardSourceRecord) []BoardSourceRecord {
 	return out
 }
 
+func remapLayerPortalBoards(layer *model.CanvasLayer, idMap map[string]string) {
+	for i := range layer.Nodes {
+		if layer.Nodes[i].Portal != nil {
+			if mapped, ok := idMap[layer.Nodes[i].Portal.BoardID]; ok {
+				layer.Nodes[i].Portal.BoardID = mapped
+			}
+		}
+		if len(layer.Nodes[i].Children.Nodes) > 0 {
+			remapLayerPortalBoards(&layer.Nodes[i].Children, idMap)
+		}
+	}
+}
+
 // ImportWorkspaceZip safely restores a DeskFlow workspace ZIP archive as freshly minted boards
 // (never overwriting existing live boards), enforcing Zip-Slip and decompression-bomb limits.
 func (s *BoardStorage) ImportWorkspaceZip(raw []byte) (ImportWorkspaceZipResult, error) {
+	return s.ImportWorkspaceZipForLocale(raw, "en")
+}
+
+// ImportWorkspaceZipForLocale restores a workspace ZIP with localized default board/source labels,
+// remapping intra-archive portal targets and rolling back on partial write failures.
+func (s *BoardStorage) ImportWorkspaceZipForLocale(raw []byte, locale string) (ImportWorkspaceZipResult, error) {
 	if len(raw) == 0 {
 		return ImportWorkspaceZipResult{}, &ValidationError{Msg: "ZIP 备份文件为空"}
 	}
@@ -151,7 +175,7 @@ func (s *BoardStorage) ImportWorkspaceZip(raw []byte) (ImportWorkspaceZipResult,
 			}
 			var srcs []BoardSourceRecord
 			if err := json.Unmarshal(data, &srcs); err == nil {
-				sourcesByOrigID[origID] = sanitizeImportedSources(srcs)
+				sourcesByOrigID[origID] = sanitizeImportedSources(srcs, locale)
 			}
 
 		case strings.HasPrefix(f.Name, "boards/") && strings.HasSuffix(f.Name, ".json"):
@@ -213,26 +237,48 @@ func (s *BoardStorage) ImportWorkspaceZip(raw []byte) (ImportWorkspaceZipResult,
 
 	now := time.Now().UTC()
 	nowISO := now.Format(time.RFC3339Nano)
+	origToNewID := make(map[string]string, len(orderedOrigIDs))
 	newIDs := make([]string, 0, len(orderedOrigIDs))
+	for i, origID := range orderedOrigIDs {
+		newID := generateFreshBoardID(now.Add(time.Duration(i) * time.Millisecond))
+		origToNewID[origID] = newID
+		newIDs = append(newIDs, newID)
+	}
+	defaultBoardName := "Restored board"
+	if isZhLocale(locale) {
+		defaultBoardName = "恢复盘面"
+	}
+
+	var writtenIDs []string
+	rollbackWritten := func() {
+		for _, wid := range writtenIDs {
+			_ = os.Remove(s.boardJSONPath(wid))
+			_ = os.Remove(s.boardMDPath(wid))
+			_ = os.Remove(s.boardSourcesPath(wid))
+			delete(s.cache, wid)
+		}
+	}
+
 	var firstBoard model.Board
 
 	for i, origID := range orderedOrigIDs {
 		payload := boardsByOrigID[origID]
 		name := strings.TrimSpace(payload.Name)
 		if name == "" {
-			name = "恢复盘面"
+			name = defaultBoardName
 		}
-		if runes := []rune(name); len(runes) > 120 {
-			name = string(runes[:120])
+		if runes := []rune(name); len(runes) > 160 {
+			name = string(runes[:160])
 		}
 		root := cloneLayer(payload.Root)
+		remapLayerPortalBoards(&root, origToNewID)
 		model.NormalizeCanvasLayer(&root)
 		sanitize.CanvasLayer(&root)
 		schemaVer := payload.SchemaVersion
 		if schemaVer != 1 && schemaVer != 2 {
 			schemaVer = 2
 		}
-		newID := generateFreshBoardID(now.Add(time.Duration(i) * time.Millisecond))
+		newID := origToNewID[origID]
 		imported := model.Board{
 			ID:            newID,
 			Name:          name,
@@ -245,27 +291,31 @@ func (s *BoardStorage) ImportWorkspaceZip(raw []byte) (ImportWorkspaceZipResult,
 			Root:          root,
 		}
 		if err := s.writeBoardFilesLocked(imported); err != nil {
+			rollbackWritten()
 			return ImportWorkspaceZipResult{}, err
 		}
+		writtenIDs = append(writtenIDs, newID)
 		if srcs := sourcesByOrigID[origID]; len(srcs) > 0 {
 			if err := s.writeSourcesLocked(newID, srcs); err != nil {
+				rollbackWritten()
 				return ImportWorkspaceZipResult{}, err
 			}
 		}
 		if i == 0 {
 			firstBoard = imported
 		}
-		newIDs = append(newIDs, newID)
 	}
 
 	idx, err := s.readIndexLocked()
 	if err != nil {
+		rollbackWritten()
 		return ImportWorkspaceZipResult{}, err
 	}
 	idx.Order = append(newIDs, idx.Order...)
 	activeID := firstBoard.ID
 	idx.ActiveBoardID = &activeID
 	if err := s.writeIndexLocked(idx); err != nil {
+		rollbackWritten()
 		return ImportWorkspaceZipResult{}, err
 	}
 
@@ -278,10 +328,18 @@ func (s *BoardStorage) ImportWorkspaceZip(raw []byte) (ImportWorkspaceZipResult,
 	for _, ce := range entries {
 		allSummaries = append(allSummaries, SummarizeBoard(ce.board, summaryNow))
 	}
+	attachBacklinksToSummaries(entries, allSummaries)
+	activeSummary := SummarizeBoard(firstBoard, summaryNow)
+	for _, sm := range allSummaries {
+		if sm.ID == firstBoard.ID {
+			activeSummary = sm
+			break
+		}
+	}
 	return ImportWorkspaceZipResult{
 		ImportedCount: len(newIDs),
 		ActiveBoard:   firstBoard,
-		ActiveSummary: SummarizeBoard(firstBoard, summaryNow),
+		ActiveSummary: activeSummary,
 		Boards:        allSummaries,
 	}, nil
 }

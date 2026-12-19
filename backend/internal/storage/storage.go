@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/zongqir/deskflow/backend/internal/model"
@@ -22,17 +23,27 @@ type BoardStorage struct {
 	snapshotsDir     string
 	snapshotInterval time.Duration
 	cache            map[string]cachedBoard
+	corruptCache     map[string]corruptCacheEntry
+	snapshotCache    map[string]cachedSnapshotMeta
+	cacheSeq         uint64
 	mu               sync.RWMutex
-	inited           bool
-	initLocale       string
+	inited           atomic.Bool
+	initLocale       atomic.Value
 }
 
 func (s *BoardStorage) SetPreferredLocale(locale string) {
-	s.mu.Lock()
-	if !s.inited {
-		s.initLocale = locale
+	if !s.inited.Load() {
+		s.initLocale.Store(locale)
 	}
-	s.mu.Unlock()
+}
+
+func (s *BoardStorage) preferredLocale() string {
+	if v := s.initLocale.Load(); v != nil {
+		if str, ok := v.(string); ok {
+			return str
+		}
+	}
+	return ""
 }
 
 func New(dataDir string) *BoardStorage {
@@ -43,6 +54,8 @@ func New(dataDir string) *BoardStorage {
 		snapshotsDir:     filepath.Join(dataDir, ".snapshots"),
 		snapshotInterval: defaultAutoSnapshotInterval,
 		cache:            make(map[string]cachedBoard),
+		corruptCache:     make(map[string]corruptCacheEntry),
+		snapshotCache:    make(map[string]cachedSnapshotMeta),
 	}
 }
 
@@ -210,6 +223,12 @@ func (s *BoardStorage) SaveBoard(id string, payload model.SaveBoardPayload) (mod
 		return model.Board{}, err
 	}
 
+	if payload.Name != nil && len([]rune(strings.TrimSpace(*payload.Name))) > 160 {
+		return model.Board{}, &ValidationError{Msg: "Board name exceeds 160 characters"}
+	}
+	if existing == nil && (payload.ExpectedRev != nil || payload.ExpectedUpdatedAt != nil) {
+		return model.Board{}, &NotFoundError{Msg: "Board not found"}
+	}
 	if existing != nil {
 		if payload.ExpectedRev != nil {
 			if existing.Rev != *payload.ExpectedRev {
@@ -227,8 +246,6 @@ func (s *BoardStorage) SaveBoard(id string, payload model.SaveBoardPayload) (mod
 		nextRoot = *preparedRoot
 	} else if existing != nil {
 		nextRoot = existing.Root
-		model.NormalizeCanvasLayer(&nextRoot)
-		sanitize.CanvasLayer(&nextRoot)
 	} else {
 		nextRoot = model.CanvasLayer{
 			Nodes:    []model.CardNode{},
@@ -375,6 +392,13 @@ func (s *BoardStorage) DeleteBoard(id string) error {
 		s.maybeRecordSnapshotLocked(*existing, "pre_delete", true)
 	}
 	delete(s.cache, cleanID)
+	delete(s.corruptCache, cleanID)
+	prefix := cleanID + "/"
+	for k := range s.snapshotCache {
+		if strings.HasPrefix(k, prefix) {
+			delete(s.snapshotCache, k)
+		}
+	}
 	s.moveBoardFilesToTrashLocked(cleanID)
 	return s.writeIndexLocked(idx)
 }

@@ -15,12 +15,13 @@ func deadlineDiffDays(iso string, now time.Time) (int, bool) {
 	if len(iso) != 10 {
 		return 0, false
 	}
-	target, err := time.ParseInLocation("2006-01-02", iso, now.Location())
+	target, err := time.Parse("2006-01-02", iso)
 	if err != nil {
 		return 0, false
 	}
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	diff := int(target.Sub(today).Hours() / 24)
+	targetUTC := time.Date(target.Year(), target.Month(), target.Day(), 0, 0, 0, 0, time.UTC)
+	todayUTC := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	diff := int(targetUTC.Sub(todayUTC) / (24 * time.Hour))
 	return diff, true
 }
 

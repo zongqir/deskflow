@@ -21,7 +21,7 @@ func (a *App) handleListBoardSources(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleAddBoardSource(w http.ResponseWriter, r *http.Request) {
-	store := a.requireStorage(w, r)
+	userKey, store := a.requireStorageWithUser(w, r)
 	if store == nil {
 		return
 	}
@@ -36,6 +36,7 @@ func (a *App) handleAddBoardSource(w http.ResponseWriter, r *http.Request) {
 		a.writeStorageError(w, r, err)
 		return
 	}
+	a.publishBoardEvent(userKey, BoardEvent{Type: "board_updated", BoardID: boardID})
 	writeJSON(w, r, http.StatusCreated, map[string]any{
 		"source":  rec,
 		"sources": sources,
@@ -43,7 +44,7 @@ func (a *App) handleAddBoardSource(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleDeleteBoardSource(w http.ResponseWriter, r *http.Request) {
-	store := a.requireStorage(w, r)
+	userKey, store := a.requireStorageWithUser(w, r)
 	if store == nil {
 		return
 	}
@@ -54,5 +55,6 @@ func (a *App) handleDeleteBoardSource(w http.ResponseWriter, r *http.Request) {
 		a.writeStorageError(w, r, err)
 		return
 	}
+	a.publishBoardEvent(userKey, BoardEvent{Type: "board_updated", BoardID: boardID})
 	writeJSON(w, r, http.StatusOK, map[string]any{"sources": sources})
 }

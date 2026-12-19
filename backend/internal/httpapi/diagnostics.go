@@ -45,20 +45,12 @@ func roundMB(bytes uint64) float64 {
 }
 
 func (a *App) handleDiagnostics(w http.ResponseWriter, r *http.Request) {
-	_, store := a.requireStorageWithUser(w, r)
+	userKey, store := a.requireStorageWithUser(w, r)
 	if store == nil {
 		return
 	}
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
-
-	a.poolMu.Lock()
-	poolCount := len(a.storagePool)
-	cachedBoards := 0
-	for _, st := range a.storagePool {
-		cachedBoards += st.CachedBoardCount()
-	}
-	a.poolMu.Unlock()
 
 	uptimeSec := int64(0)
 	if !a.startedAt.IsZero() {
@@ -75,9 +67,9 @@ func (a *App) handleDiagnostics(w http.ResponseWriter, r *http.Request) {
 		"heapInuseMB":  roundMB(ms.HeapInuse),
 		"sysMB":        roundMB(ms.Sys),
 		"numGC":        ms.NumGC,
-		"sseClients":   a.events.ClientCount(),
-		"storagePools": poolCount,
-		"cachedBoards": cachedBoards,
+		"sseClients":   a.events.ClientCountForUser(userKey),
+		"storagePools": 1,
+		"cachedBoards": store.CachedBoardCount(),
 		"aiEnabled":    a.aiJobs != nil,
 	})
 }

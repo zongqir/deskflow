@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -11,7 +12,11 @@ import (
 	"github.com/zongqir/deskflow/backend/internal/model"
 )
 
-const trashRetention = 14 * 24 * time.Hour
+const (
+	trashRetention  = 14 * 24 * time.Hour
+	maxTrashEntries = 100
+	maxCachedBoards = 64
+)
 
 type cachedSearchDoc struct {
 	nodeID        string
@@ -32,8 +37,15 @@ type cachedSearchDoc struct {
 type cachedBoard struct {
 	modTimeNano int64
 	size        int64
+	lastAccess  uint64
 	board       model.Board
 	searchDocs  []cachedSearchDoc
+}
+
+type corruptCacheEntry struct {
+	modTimeNano int64
+	size        int64
+	err         error
 }
 
 func buildBoardSearchDocs(board model.Board) []cachedSearchDoc {
@@ -137,6 +149,25 @@ func cloneBoard(b model.Board) model.Board {
 	return out
 }
 
+func (s *BoardStorage) evictCacheLocked() {
+	for len(s.cache) > maxCachedBoards {
+		oldestID := ""
+		var oldestAccess uint64
+		first := true
+		for id, entry := range s.cache {
+			if first || entry.lastAccess < oldestAccess {
+				oldestID = id
+				oldestAccess = entry.lastAccess
+				first = false
+			}
+		}
+		if oldestID == "" {
+			break
+		}
+		delete(s.cache, oldestID)
+	}
+}
+
 func (s *BoardStorage) cacheBoardLocked(board model.Board) {
 	if s.cache == nil {
 		s.cache = make(map[string]cachedBoard)
@@ -146,13 +177,19 @@ func (s *BoardStorage) cacheBoardLocked(board model.Board) {
 		delete(s.cache, board.ID)
 		return
 	}
+	if s.corruptCache != nil {
+		delete(s.corruptCache, board.ID)
+	}
+	s.cacheSeq++
 	cloned := cloneBoard(board)
 	s.cache[board.ID] = cachedBoard{
 		modTimeNano: info.ModTime().UnixNano(),
 		size:        info.Size(),
+		lastAccess:  s.cacheSeq,
 		board:       cloned,
 		searchDocs:  buildBoardSearchDocs(cloned),
 	}
+	s.evictCacheLocked()
 }
 
 func (s *BoardStorage) CachedBoardCount() int {
@@ -201,6 +238,11 @@ func (s *BoardStorage) pruneTrashLocked(now time.Time) {
 	entries, err := os.ReadDir(s.trashDir)
 	if err == nil {
 		cutoff := now.Add(-trashRetention)
+		type trashEntryMeta struct {
+			name    string
+			modTime time.Time
+		}
+		var remaining []trashEntryMeta
 		for _, e := range entries {
 			info, err := e.Info()
 			if err != nil {
@@ -208,6 +250,16 @@ func (s *BoardStorage) pruneTrashLocked(now time.Time) {
 			}
 			if info.ModTime().Before(cutoff) {
 				_ = os.RemoveAll(filepath.Join(s.trashDir, e.Name()))
+				continue
+			}
+			remaining = append(remaining, trashEntryMeta{name: e.Name(), modTime: info.ModTime()})
+		}
+		if len(remaining) > maxTrashEntries {
+			sort.Slice(remaining, func(i, j int) bool {
+				return remaining[i].modTime.After(remaining[j].modTime)
+			})
+			for _, old := range remaining[maxTrashEntries:] {
+				_ = os.RemoveAll(filepath.Join(s.trashDir, old.name))
 			}
 		}
 	}

@@ -27,7 +27,7 @@ func (a *App) handleGetBoardMeta(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	if !model.BoardIDRe.MatchString(id) {
-		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": "Invalid board id"})
+		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": localizedMsg(r, "Invalid board id", "盘面 ID 格式非法")})
 		return
 	}
 	meta, err := store.GetBoardMeta(id)
@@ -36,7 +36,7 @@ func (a *App) handleGetBoardMeta(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if meta == nil {
-		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": "Board not found"})
+		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": localizedMsg(r, "Board not found", "盘面不存在")})
 		return
 	}
 	writeJSON(w, r, http.StatusOK, meta)
@@ -88,7 +88,7 @@ func (a *App) handlePatchBoardOps(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	if !model.BoardIDRe.MatchString(id) {
-		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": "Invalid board id"})
+		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": localizedMsg(r, "Invalid board id", "盘面 ID 格式非法")})
 		return
 	}
 	var body patchBoardOpsReq

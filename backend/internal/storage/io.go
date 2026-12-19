@@ -43,7 +43,7 @@ type indexFile struct {
 
 func safeID(id string) (string, error) {
 	if !model.BoardIDRe.MatchString(id) {
-		return "", &ValidationError{Msg: fmt.Sprintf("Invalid board id: %s", id)}
+		return "", &ValidationError{Msg: "Invalid board id"}
 	}
 	return id, nil
 }
@@ -116,12 +116,26 @@ func normalizeSweptLog(items []model.SweptItem) []model.SweptItem {
 		if len(titleRunes) > 120 {
 			it.Title = string(titleRunes[:120])
 		}
-		trail := it.Path
-		if trail == nil {
-			trail = []string{}
+		if r := []rune(it.SweptAt); len(r) > 64 {
+			it.SweptAt = string(r[:64])
 		}
-		if len(trail) > 16 {
-			trail = trail[:16]
+		if r := []rune(it.Deadline); len(r) > 16 {
+			it.Deadline = string(r[:16])
+		}
+		rawTrail := it.Path
+		if rawTrail == nil {
+			rawTrail = []string{}
+		}
+		if len(rawTrail) > 16 {
+			rawTrail = rawTrail[:16]
+		}
+		trail := make([]string, len(rawTrail))
+		for j, seg := range rawTrail {
+			if sr := []rune(seg); len(sr) > 120 {
+				trail[j] = string(sr[:120])
+			} else {
+				trail[j] = seg
+			}
 		}
 		out = append(out, model.SweptItem{
 			Title:    it.Title,

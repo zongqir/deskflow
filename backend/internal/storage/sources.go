@@ -89,21 +89,47 @@ func (s *BoardStorage) writeSourcesLocked(boardID string, list []BoardSourceReco
 	return atomicWriteFile(s.boardSourcesPath(boardID), data)
 }
 
+func (s *BoardStorage) boardExistsLocked(cleanID string) (bool, error) {
+	_, err := os.Stat(s.boardJSONPath(cleanID))
+	if err == nil {
+		return true, nil
+	}
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	return false, err
+}
+
 func (s *BoardStorage) ListBoardSources(boardID string) ([]BoardSourceRecord, error) {
 	cleanID, err := safeID(boardID)
 	if err != nil {
 		return nil, err
 	}
+	s.mu.RLock()
+	if s.inited.Load() {
+		exists, statErr := s.boardExistsLocked(cleanID)
+		if statErr == nil && exists {
+			sources, readErr := s.readSourcesLocked(cleanID)
+			s.mu.RUnlock()
+			return sources, readErr
+		}
+		if statErr == nil && !exists {
+			s.mu.RUnlock()
+			return nil, &NotFoundError{Msg: "Board not found"}
+		}
+	}
+	s.mu.RUnlock()
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.ensureInitLocked(); err != nil {
 		return nil, err
 	}
-	board, err := s.readBoardUnsafeLocked(cleanID)
+	exists, err := s.boardExistsLocked(cleanID)
 	if err != nil {
 		return nil, err
 	}
-	if board == nil {
+	if !exists {
 		return nil, &NotFoundError{Msg: "Board not found"}
 	}
 	return s.readSourcesLocked(cleanID)
@@ -138,11 +164,11 @@ func (s *BoardStorage) AddBoardSource(boardID string, input CreateBoardSourceInp
 	if err := s.ensureInitLocked(); err != nil {
 		return BoardSourceRecord{}, nil, err
 	}
-	board, err := s.readBoardUnsafeLocked(cleanID)
+	exists, err := s.boardExistsLocked(cleanID)
 	if err != nil {
 		return BoardSourceRecord{}, nil, err
 	}
-	if board == nil {
+	if !exists {
 		return BoardSourceRecord{}, nil, &NotFoundError{Msg: "Board not found"}
 	}
 
@@ -191,11 +217,11 @@ func (s *BoardStorage) DeleteBoardSource(boardID, sourceID string) ([]BoardSourc
 	if err := s.ensureInitLocked(); err != nil {
 		return nil, err
 	}
-	board, err := s.readBoardUnsafeLocked(cleanID)
+	exists, err := s.boardExistsLocked(cleanID)
 	if err != nil {
 		return nil, err
 	}
-	if board == nil {
+	if !exists {
 		return nil, &NotFoundError{Msg: "Board not found"}
 	}
 

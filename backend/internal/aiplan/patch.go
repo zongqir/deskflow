@@ -3,6 +3,7 @@ package aiplan
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/zongqir/deskflow/backend/internal/markdown"
 	"github.com/zongqir/deskflow/backend/internal/model"
@@ -220,9 +221,15 @@ func ValidateAndCompilePatch(raw RawLayerPatch, ctx LayerContext, existingBoardI
 		}
 		if un.Deadline != nil {
 			dl := strings.TrimSpace(*un.Deadline)
-			if dl != "" && !isoDateRe.MatchString(dl) {
-				errs = append(errs, Issue{Severity: "error", Path: up + ".deadline", Message: fmt.Sprintf("invalid deadline %q", dl)})
-				continue
+			if dl != "" {
+				if !isoDateRe.MatchString(dl) {
+					errs = append(errs, Issue{Severity: "error", Path: up + ".deadline", Message: fmt.Sprintf("invalid deadline %q", dl)})
+					continue
+				}
+				if _, err := time.Parse("2006-01-02", dl); err != nil {
+					errs = append(errs, Issue{Severity: "error", Path: up + ".deadline", Message: fmt.Sprintf("invalid calendar deadline %q", dl)})
+					continue
+				}
 			}
 			cu.Deadline = &dl
 			hasChange = true
@@ -329,6 +336,10 @@ func ValidateAndCompilePatch(raw RawLayerPatch, ctx LayerContext, existingBoardI
 			Nodes:         resolvedNodes,
 		})
 	}
+	existingFrameParent := make(map[string]string, len(ctx.Frames))
+	for _, f := range ctx.Frames {
+		existingFrameParent[f.ID] = strings.TrimSpace(f.ParentFrameID)
+	}
 	for i := range compiledStages {
 		if pid := compiledStages[i].ParentFrameID; pid != "" {
 			if mapped, ok := stageIDMap[pid]; ok {
@@ -336,6 +347,24 @@ func ValidateAndCompilePatch(raw RawLayerPatch, ctx LayerContext, existingBoardI
 			} else if !existingLayerFrames[pid] {
 				compiledStages[i].ParentFrameID = ""
 			}
+		}
+	}
+	compiledFrameParent := make(map[string]string, len(compiledStages))
+	for _, st := range compiledStages {
+		compiledFrameParent[st.ID] = st.ParentFrameID
+	}
+	for i := range compiledStages {
+		pid := compiledStages[i].ParentFrameID
+		if pid == "" {
+			continue
+		}
+		if pid == compiledStages[i].ID {
+			errs = append(errs, Issue{Severity: "error", Path: fmt.Sprintf("addStages[%d].parent", i), Message: fmt.Sprintf("stage %q cannot parent itself", compiledStages[i].ID)})
+			continue
+		}
+		// Reject nesting depth > 2 or cycles across existing + newly added stages.
+		if existingFrameParent[pid] != "" || compiledFrameParent[pid] != "" {
+			errs = append(errs, Issue{Severity: "error", Path: fmt.Sprintf("addStages[%d].parent", i), Message: fmt.Sprintf("stage nesting exceeds max depth 2 or contains a cycle (parent %q)", pid)})
 		}
 	}
 

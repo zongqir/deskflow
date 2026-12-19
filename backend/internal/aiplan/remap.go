@@ -28,12 +28,18 @@ func RemapLayerIDs(layer *model.CanvasLayer, stageMembers map[string][]string, e
 		}
 		if !taken[cand] && nodeIDRe.MatchString(cand) {
 			taken[cand] = true
+			if existingIDs != nil {
+				existingIDs[cand] = true
+			}
 			return cand
 		}
 		for i := 1; ; i++ {
 			c := fmt.Sprintf("%s-%d", cleanPrefix, i)
 			if !taken[c] {
 				taken[c] = true
+				if existingIDs != nil {
+					existingIDs[c] = true
+				}
 				return c
 			}
 		}
@@ -49,6 +55,8 @@ func RemapLayerIDs(layer *model.CanvasLayer, stageMembers map[string][]string, e
 			nodeMap[oldID] = newID
 			l.Nodes[i].ID = newID
 		}
+		usedEdgeIDs := make(map[string]bool, len(l.Edges))
+		edgeSeq := 0
 		for i := range l.Edges {
 			if m, ok := nodeMap[l.Edges[i].From]; ok {
 				l.Edges[i].From = m
@@ -56,7 +64,19 @@ func RemapLayerIDs(layer *model.CanvasLayer, stageMembers map[string][]string, e
 			if m, ok := nodeMap[l.Edges[i].To]; ok {
 				l.Edges[i].To = m
 			}
-			l.Edges[i].ID = fmt.Sprintf("e-%s-%s-%d", l.Edges[i].From, l.Edges[i].To, i+1)
+			eid := fmt.Sprintf("e-%s-%s-%d", l.Edges[i].From, l.Edges[i].To, i+1)
+			if len(eid) > 128 || usedEdgeIDs[eid] {
+				for {
+					edgeSeq++
+					cand := fmt.Sprintf("e-%s-%d", cleanPrefix, edgeSeq)
+					if len(cand) <= 128 && !usedEdgeIDs[cand] {
+						eid = cand
+						break
+					}
+				}
+			}
+			usedEdgeIDs[eid] = true
+			l.Edges[i].ID = eid
 		}
 		frameMap := make(map[string]string, len(l.Frames))
 		for i := range l.Frames {

@@ -53,6 +53,8 @@ func (e *PlanEdge) UnmarshalJSON(data []byte) error {
 		if strings.Contains(raw, "-.->") {
 			dashed = true
 			sep = "-.->"
+		} else if strings.Contains(raw, "-->") {
+			sep = "-->"
 		}
 		parts := strings.SplitN(raw, sep, 2)
 		if len(parts) == 2 {
@@ -60,9 +62,15 @@ func (e *PlanEdge) UnmarshalJSON(data []byte) error {
 			right := strings.TrimSpace(parts[1])
 			to := right
 			label := ""
-			if idx := strings.Index(right, ":"); idx >= 0 {
+			idx := strings.Index(right, ":")
+			sepLen := 1
+			if fullIdx := strings.Index(right, "："); fullIdx >= 0 && (idx < 0 || fullIdx < idx) {
+				idx = fullIdx
+				sepLen = len("：")
+			}
+			if idx >= 0 {
 				to = strings.TrimSpace(right[:idx])
-				label = strings.TrimSpace(right[idx+1:])
+				label = strings.TrimSpace(right[idx+sepLen:])
 			}
 			*e = PlanEdge{From: from, To: to, Label: label, Dashed: dashed}
 			return nil
@@ -323,6 +331,22 @@ func validateGenerateInput(input *GenerateInput) error {
 		if len(input.LayerContext.Nodes) == 0 {
 			return fmt.Errorf("%w: %s", ErrInvalidJobInput, aiMsg(loc, "current canvas is empty; use full board generation instead", "当前画布为空，请使用全盘生成"))
 		}
+	}
+	if len(input.LayerContext.Nodes) > 400 {
+		input.LayerContext.Nodes = input.LayerContext.Nodes[:400]
+	}
+	for i := range input.LayerContext.Nodes {
+		input.LayerContext.Nodes[i].Title = truncateRunes(input.LayerContext.Nodes[i].Title, 160)
+		input.LayerContext.Nodes[i].Text = truncateRunes(input.LayerContext.Nodes[i].Text, 400)
+	}
+	if len(input.LayerContext.Edges) > 800 {
+		input.LayerContext.Edges = input.LayerContext.Edges[:800]
+	}
+	if len(input.LayerContext.Frames) > 200 {
+		input.LayerContext.Frames = input.LayerContext.Frames[:200]
+	}
+	if len(input.LayerContext.SelectedIDs) > 200 {
+		input.LayerContext.SelectedIDs = input.LayerContext.SelectedIDs[:200]
 	}
 	if len(input.ExistingIDs) > 4000 {
 		input.ExistingIDs = input.ExistingIDs[:4000]

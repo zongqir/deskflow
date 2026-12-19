@@ -221,7 +221,7 @@ func (a *App) handleImportWorkspaceZip(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	res, err := store.ImportWorkspaceZip(raw)
+	res, err := store.ImportWorkspaceZipForLocale(raw, requestLocale(r))
 	if err != nil {
 		a.writeStorageError(w, r, err)
 		return

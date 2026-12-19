@@ -47,7 +47,7 @@ func (a *App) requireStorageWithUser(w http.ResponseWriter, r *http.Request) (st
 			return "", nil
 		}
 		if session == nil {
-			writeJSON(w, r, http.StatusUnauthorized, map[string]string{"error": "Unauthorized"})
+			writeJSON(w, r, http.StatusUnauthorized, map[string]string{"error": localizedMsg(r, "Unauthorized", "未登录或登录已过期")})
 			return "", nil
 		}
 		userID = session.ID
@@ -100,8 +100,8 @@ func (a *App) handleCreateBoard(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, r, status, map[string]string{"error": msg})
 		return
 	}
-	if len([]rune(body.Name)) > 120 {
-		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": "Invalid board name"})
+	if len([]rune(body.Name)) > 160 {
+		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": localizedMsg(r, "Board name exceeds 160 characters", "盘面名称不能超过 160 个字符")})
 		return
 	}
 	board, err := store.CreateBoardForLocale(body.Name, requestLocale(r))
@@ -131,7 +131,7 @@ func (a *App) handleSetActiveBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.ID == "" {
-		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": "Missing board id"})
+		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": localizedMsg(r, "Missing board id", "缺少盘面 ID")})
 		return
 	}
 	if err := store.SetActiveBoard(body.ID); err != nil {
@@ -185,7 +185,7 @@ func (a *App) handleQuickDone(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	if !model.BoardIDRe.MatchString(id) {
-		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": "Invalid board id"})
+		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": localizedMsg(r, "Invalid board id", "盘面 ID 格式非法")})
 		return
 	}
 	var body quickDoneReq
@@ -194,7 +194,7 @@ func (a *App) handleQuickDone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.NodeID == "" || len(body.Path) > model.MaxLayerDepth {
-		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": "Missing nodeId"})
+		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": localizedMsg(r, "Missing nodeId", "缺少目标卡片 ID")})
 		return
 	}
 	updated, done, err := store.ToggleNodeDoneAtPath(id, body.Path, body.NodeID, body.Done, body.ExpectedRev)
@@ -203,7 +203,7 @@ func (a *App) handleQuickDone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if updated == nil {
-		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": "Target card not found"})
+		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": localizedMsg(r, "Target card not found", "目标卡片不存在")})
 		return
 	}
 	a.publishBoardEvent(userKey, BoardEvent{Type: "board_updated", BoardID: updated.ID, Rev: updated.Rev})
@@ -221,7 +221,7 @@ func (a *App) handleGetBoard(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	if !model.BoardIDRe.MatchString(id) {
-		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": "Invalid board id"})
+		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": localizedMsg(r, "Invalid board id", "盘面 ID 格式非法")})
 		return
 	}
 	board, err := store.GetBoard(id)
@@ -230,7 +230,7 @@ func (a *App) handleGetBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if board == nil {
-		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": "Board not found"})
+		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": localizedMsg(r, "Board not found", "盘面不存在")})
 		return
 	}
 	writeJSON(w, r, http.StatusOK, board)
@@ -243,7 +243,7 @@ func (a *App) handleGetBoardRelations(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	if !model.BoardIDRe.MatchString(id) {
-		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": "Invalid board id"})
+		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": localizedMsg(r, "Invalid board id", "盘面 ID 格式非法")})
 		return
 	}
 	rel, err := store.GetBoardRelations(id)
@@ -252,7 +252,7 @@ func (a *App) handleGetBoardRelations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if rel == nil {
-		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": "Board not found"})
+		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": localizedMsg(r, "Board not found", "盘面不存在")})
 		return
 	}
 	writeJSON(w, r, http.StatusOK, rel)
@@ -265,7 +265,7 @@ func (a *App) handleSaveBoard(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	if !model.BoardIDRe.MatchString(id) {
-		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": "Invalid board id"})
+		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": localizedMsg(r, "Invalid board id", "盘面 ID 格式非法")})
 		return
 	}
 	var payload model.SaveBoardPayload
@@ -292,7 +292,7 @@ func (a *App) handleDeleteBoard(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	if !model.BoardIDRe.MatchString(id) {
-		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": "Invalid board id"})
+		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": localizedMsg(r, "Invalid board id", "盘面 ID 格式非法")})
 		return
 	}
 	if err := store.DeleteBoard(id); err != nil {

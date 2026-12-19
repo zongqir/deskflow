@@ -197,6 +197,9 @@ func (s *BoardStorage) TransferCards(
 		return TransferResult{}, &NotFoundError{Msg: "目标盘面不存在"}
 	}
 
+	if len(srcPath) > model.MaxLayerDepth {
+		return TransferResult{}, &ValidationError{Msg: "源子画布路径超过最大层级深度"}
+	}
 	srcLayer := &srcBoard.Root
 	for _, seg := range srcPath {
 		var next *model.CanvasLayer
@@ -267,6 +270,9 @@ func (s *BoardStorage) TransferCards(
 	s.maybeRecordSnapshotLocked(*dstBoard, "pre_transfer", true)
 	dstBoard.Root.Nodes = append(dstBoard.Root.Nodes, bundle.Nodes...)
 	dstBoard.Root.Edges = append(dstBoard.Root.Edges, bundle.Edges...)
+	if err := model.ValidateCanvasLayer(&dstBoard.Root, 0); err != nil {
+		return TransferResult{}, &ValidationError{Msg: "目标盘面结构超出限制: " + err.Error()}
+	}
 	dstBoard.Rev++
 	dstBoard.UpdatedAt = nowISO
 	if err := s.writeBoardFilesLocked(*dstBoard); err != nil {

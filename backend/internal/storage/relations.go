@@ -279,6 +279,26 @@ func buildBoardRelations(
 	}, true
 }
 
+func hasMissingPortalTarget(cleanID string, entries []*cachedBoard) bool {
+	byID := make(map[string]bool, len(entries))
+	var target *cachedBoard
+	for _, ce := range entries {
+		byID[ce.board.ID] = true
+		if ce.board.ID == cleanID {
+			target = ce
+		}
+	}
+	if target == nil {
+		return false
+	}
+	for _, occ := range collectBoardPortals(target.board) {
+		if !byID[occ.ref.BoardID] {
+			return true
+		}
+	}
+	return false
+}
+
 // GetBoardRelations resolves live incoming backlinks and outgoing portal target states for a board.
 func (s *BoardStorage) GetBoardRelations(boardID string) (*model.BoardRelationsResponse, error) {
 	cleanID, err := safeID(boardID)
@@ -286,13 +306,32 @@ func (s *BoardStorage) GetBoardRelations(boardID string) (*model.BoardRelationsR
 		return nil, err
 	}
 	now := time.Now()
+	s.mu.RLock()
+	_, entries, hit, err := s.tryLoadOrderedCachedEntriesRLocked()
+	if hit && err == nil {
+		var trashByBoard map[string]TrashBoardItem
+		if hasMissingPortalTarget(cleanID, entries) {
+			trashByBoard = s.scanTrashByBoardIDLocked()
+		}
+		rel, ok := buildBoardRelations(cleanID, entries, trashByBoard, now)
+		s.mu.RUnlock()
+		if !ok {
+			return nil, nil
+		}
+		return &rel, nil
+	}
+	s.mu.RUnlock()
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, entries, err := s.loadOrderedCachedEntriesLocked()
+	_, entries, err = s.loadOrderedCachedEntriesLocked()
 	if err != nil {
 		return nil, err
 	}
-	trashByBoard := s.scanTrashByBoardIDLocked()
+	var trashByBoard map[string]TrashBoardItem
+	if hasMissingPortalTarget(cleanID, entries) {
+		trashByBoard = s.scanTrashByBoardIDLocked()
+	}
 	rel, ok := buildBoardRelations(cleanID, entries, trashByBoard, now)
 	if !ok {
 		return nil, nil

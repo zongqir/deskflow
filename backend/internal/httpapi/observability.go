@@ -128,10 +128,11 @@ type clientErrorReport struct {
 }
 
 func truncateStr(s string, max int) string {
-	if len(s) <= max {
+	r := []rune(s)
+	if len(r) <= max {
 		return s
 	}
-	return s[:max]
+	return string(r[:max])
 }
 
 func (a *App) handleClientError(w http.ResponseWriter, r *http.Request) {

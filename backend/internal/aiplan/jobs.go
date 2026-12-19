@@ -76,8 +76,10 @@ type JobManager struct {
 	baseCtx    context.Context
 	baseCancel context.CancelFunc
 	wg         sync.WaitGroup
+	closeOnce  sync.Once
 
 	mu           sync.Mutex
+	closed       bool
 	jobs         map[string]*managedJob
 	activeByUser map[string]string
 	usageByUser  map[string]dailyUsage
@@ -152,28 +154,37 @@ func (m *JobManager) Close() {
 	if m == nil {
 		return
 	}
-	m.baseCancel()
-	done := make(chan struct{})
-	go func() {
-		m.wg.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(4 * time.Second):
-	}
+	m.closeOnce.Do(func() {
+		m.mu.Lock()
+		m.closed = true
+		m.mu.Unlock()
+		m.baseCancel()
+		done := make(chan struct{})
+		go func() {
+			m.wg.Wait()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(4 * time.Second):
+		}
+	})
 }
 
-func (m *JobManager) refundQuotaLocked(mj *managedJob) {
+func (m *JobManager) refundQuotaLocked(mj *managedJob, now time.Time) {
 	if mj == nil || mj.refunded || mj.usageDay == "" {
 		return
 	}
 	mj.refunded = true
+	curDay := m.dayKey(now)
+	if mj.usageDay != curDay {
+		return
+	}
 	u := m.usageByUser[mj.userID]
-	if u.Day == mj.usageDay && u.Count > 0 {
+	if u.Day == curDay && u.Count > 0 {
 		u.Count--
 		m.usageByUser[mj.userID] = u
-		savePersistedUsage(m.usageFile, mj.usageDay, m.usageByUser)
+		savePersistedUsage(m.usageFile, curDay, m.usageByUser)
 	}
 }
 
@@ -253,6 +264,10 @@ func (m *JobManager) Start(userID string, input GenerateInput) (*JobSnapshot, er
 	}
 
 	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return nil, ErrAINotEnabled
+	}
 	now := m.nowFn()
 	m.pruneLocked(now)
 
@@ -306,9 +321,9 @@ func (m *JobManager) Start(userID string, input GenerateInput) (*JobSnapshot, er
 	}
 	m.jobs[jobID] = mj
 	m.activeByUser[userID] = jobID
+	m.wg.Add(1)
 	m.mu.Unlock()
 
-	m.wg.Add(1)
 	go m.runJob(jobCtx, cancel, userID, jobID, input)
 
 	cp := snap
@@ -322,19 +337,20 @@ func (m *JobManager) runJob(ctx context.Context, cancel context.CancelFunc, user
 		if r := recover(); r != nil {
 			log.Printf("[desk-flow] ERROR: panic in AI job %s: %v\n%s", jobID, r, string(debug.Stack()))
 			m.mu.Lock()
-			defer m.mu.Unlock()
 			now := m.nowFn()
 			if m.activeByUser[userID] == jobID {
 				delete(m.activeByUser, userID)
 			}
 			if mj, ok := m.jobs[jobID]; ok {
-				m.refundQuotaLocked(mj)
+				m.refundQuotaLocked(mj, now)
 				mj.updatedAt = now
 				mj.snapshot.UpdatedAt = now.UTC().Format(time.RFC3339)
 				mj.snapshot.Status = "error"
 				mj.snapshot.Error = aiMsg(mj.locale, "Internal AI job error—please try again", "AI 生成任务内部异常，请稍后重试")
 				mj.snapshot.QuotaRemaining = m.remainingLocked(userID, now)
 			}
+			m.mu.Unlock()
+			m.notifyProgress(userID, jobID, "error", "error")
 		}
 	}()
 
@@ -366,11 +382,11 @@ func (m *JobManager) runJob(ctx context.Context, cancel context.CancelFunc, user
 	mj.snapshot.UpdatedAt = now.UTC().Format(time.RFC3339)
 
 	if mj.snapshot.Status == "canceled" {
-		m.refundQuotaLocked(mj)
+		m.refundQuotaLocked(mj, now)
 		mj.snapshot.QuotaRemaining = m.remainingLocked(userID, now)
 		finalStatus = "canceled"
 	} else if err != nil {
-		m.refundQuotaLocked(mj)
+		m.refundQuotaLocked(mj, now)
 		mj.snapshot.QuotaRemaining = m.remainingLocked(userID, now)
 		if errors.Is(ctx.Err(), context.Canceled) {
 			mj.snapshot.Status = "canceled"
@@ -442,10 +458,10 @@ func (m *JobManager) Cancel(userID, jobID string) bool {
 	}
 	cancel := mj.cancel
 	if mj.snapshot.Status == "pending" || mj.snapshot.Status == "running" {
-		m.refundQuotaLocked(mj)
+		now := m.nowFn()
+		m.refundQuotaLocked(mj, now)
 		mj.snapshot.Status = "canceled"
 		mj.snapshot.Error = aiMsg(mj.locale, "Generation cancelled", "已取消生成")
-		now := m.nowFn()
 		mj.updatedAt = now
 		mj.snapshot.UpdatedAt = now.UTC().Format(time.RFC3339)
 		mj.snapshot.QuotaRemaining = m.remainingLocked(userID, now)

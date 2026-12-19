@@ -42,9 +42,18 @@ func canonicalHostPort(scheme, hostport string) string {
 	}
 	host, port, err := net.SplitHostPort(h)
 	if err != nil {
+		if strings.HasPrefix(h, "[") && strings.HasSuffix(h, "]") {
+			return h
+		}
+		if strings.Contains(h, ":") {
+			return "[" + h + "]"
+		}
 		return h
 	}
 	if (scheme == "https" && port == "443") || (scheme == "http" && port == "80") {
+		if strings.Contains(host, ":") {
+			return "[" + host + "]"
+		}
 		return host
 	}
 	return net.JoinHostPort(host, port)

@@ -13,12 +13,13 @@ func deadlineUrgency(iso string, now time.Time) (urgent bool, overdue bool) {
 	if len(iso) != 10 {
 		return false, false
 	}
-	target, err := time.ParseInLocation("2006-01-02", iso, now.Location())
+	target, err := time.Parse("2006-01-02", iso)
 	if err != nil {
 		return false, false
 	}
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	diffDays := int(target.Sub(today).Hours() / 24)
+	targetUTC := time.Date(target.Year(), target.Month(), target.Day(), 0, 0, 0, 0, time.UTC)
+	todayUTC := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	diffDays := int(targetUTC.Sub(todayUTC) / (24 * time.Hour))
 	if diffDays < 0 {
 		return true, true
 	}

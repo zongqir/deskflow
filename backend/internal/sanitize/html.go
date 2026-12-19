@@ -86,12 +86,25 @@ func CardHTML(raw string) string {
 	return cleaned
 }
 
+var allowedCardTags = map[string]bool{
+	"p": true, "h1": true, "h2": true, "h3": true,
+	"strong": true, "b": true, "em": true, "i": true,
+	"s": true, "del": true, "mark": true, "code": true, "blockquote": true,
+	"ul": true, "ol": true, "li": true, "a": true, "br": true,
+	"label": true, "span": true, "div": true, "input": true,
+}
+
 func enforceNodeRules(parent *html.Node) {
 	for n := parent.FirstChild; n != nil; {
 		next := n.NextSibling
+		if n.Type == html.CommentNode {
+			parent.RemoveChild(n)
+			n = next
+			continue
+		}
 		if n.Type == html.ElementNode {
 			tag := strings.ToLower(n.Data)
-			if !filterElementAttrs(n, tag) {
+			if !allowedCardTags[tag] || !filterElementAttrs(n, tag) {
 				parent.RemoveChild(n)
 				n = next
 				continue

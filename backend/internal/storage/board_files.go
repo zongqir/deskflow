@@ -2,6 +2,7 @@ package storage
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -22,7 +23,7 @@ func (s *BoardStorage) boardMDPath(id string) string {
 }
 
 func (s *BoardStorage) ensureInitLocked() error {
-	if s.inited {
+	if s.inited.Load() {
 		return nil
 	}
 	if err := os.MkdirAll(s.boardsDir, 0o700); err != nil {
@@ -30,7 +31,7 @@ func (s *BoardStorage) ensureInitLocked() error {
 	}
 	if _, err := os.Stat(s.indexPath); os.IsNotExist(err) {
 		starterID := "board-" + strconv.FormatInt(time.Now().UnixMilli(), 36)
-		starter := CreateStarterBoardForLocale(starterID, s.initLocale)
+		starter := CreateStarterBoardForLocale(starterID, s.preferredLocale())
 		if err := s.writeBoardFilesLocked(starter); err != nil {
 			return err
 		}
@@ -39,7 +40,7 @@ func (s *BoardStorage) ensureInitLocked() error {
 			return err
 		}
 	}
-	s.inited = true
+	s.inited.Store(true)
 	return nil
 }
 
@@ -101,17 +102,25 @@ func (s *BoardStorage) readCachedEntryLocked(id string) (*cachedBoard, error) {
 	if err != nil {
 		if os.IsNotExist(err) {
 			delete(s.cache, id)
+			delete(s.corruptCache, id)
 			return nil, nil
 		}
 		return nil, err
 	}
 	if entry, ok := s.cache[id]; ok && entry.modTimeNano == info.ModTime().UnixNano() && entry.size == info.Size() {
+		s.cacheSeq++
+		entry.lastAccess = s.cacheSeq
+		s.cache[id] = entry
 		return &entry, nil
+	}
+	if bad, ok := s.corruptCache[id]; ok && bad.modTimeNano == info.ModTime().UnixNano() && bad.size == info.Size() {
+		return nil, bad.err
 	}
 	raw, err := os.ReadFile(p)
 	if err != nil {
 		if os.IsNotExist(err) {
 			delete(s.cache, id)
+			delete(s.corruptCache, id)
 			return nil, nil
 		}
 		return nil, err
@@ -119,20 +128,33 @@ func (s *BoardStorage) readCachedEntryLocked(id string) (*cachedBoard, error) {
 	var b model.Board
 	if err := json.Unmarshal(raw, &b); err != nil {
 		delete(s.cache, id)
+		cerr := &CorruptDataError{Path: p, Err: err}
+		if s.corruptCache == nil {
+			s.corruptCache = make(map[string]corruptCacheEntry)
+		}
+		s.corruptCache[id] = corruptCacheEntry{
+			modTimeNano: info.ModTime().UnixNano(),
+			size:        info.Size(),
+			err:         cerr,
+		}
 		log.Printf("[desk-flow] ERROR: corrupt board file %s: %v", p, err)
-		return nil, &CorruptDataError{Path: p, Err: err}
+		return nil, cerr
 	}
+	delete(s.corruptCache, id)
 	model.NormalizeCanvasLayer(&b.Root)
 	if s.cache == nil {
 		s.cache = make(map[string]cachedBoard)
 	}
+	s.cacheSeq++
 	entry := cachedBoard{
 		modTimeNano: info.ModTime().UnixNano(),
 		size:        info.Size(),
+		lastAccess:  s.cacheSeq,
 		board:       b,
 		searchDocs:  buildBoardSearchDocs(b),
 	}
 	s.cache[id] = entry
+	s.evictCacheLocked()
 	return &entry, nil
 }
 
@@ -214,7 +236,7 @@ func (s *BoardStorage) loadOrderedBoardsLocked() (indexFile, []model.Board, erro
 
 // tryReadCachedEntryRLocked checks the stat-verified cache under RLock without mutating s.cache or disk.
 func (s *BoardStorage) tryReadCachedEntryRLocked(id string) (*cachedBoard, bool, error) {
-	if !s.inited {
+	if !s.inited.Load() {
 		return nil, false, nil
 	}
 	p := s.boardJSONPath(id)
@@ -232,12 +254,15 @@ func (s *BoardStorage) tryReadCachedEntryRLocked(id string) (*cachedBoard, bool,
 		copyEntry := entry
 		return &copyEntry, true, nil
 	}
+	if bad, ok := s.corruptCache[id]; ok && bad.modTimeNano == info.ModTime().UnixNano() && bad.size == info.Size() {
+		return nil, true, bad.err
+	}
 	return nil, false, nil
 }
 
 // tryLoadOrderedCachedEntriesRLocked returns ordered cached entries under RLock, or hit=false on any miss.
 func (s *BoardStorage) tryLoadOrderedCachedEntriesRLocked() (indexFile, []*cachedBoard, bool, error) {
-	if !s.inited {
+	if !s.inited.Load() {
 		return indexFile{}, nil, false, nil
 	}
 	raw, err := os.ReadFile(s.indexPath)
@@ -289,8 +314,15 @@ func (s *BoardStorage) tryLoadOrderedCachedEntriesRLocked() (indexFile, []*cache
 	out := make([]*cachedBoard, 0, len(ordered))
 	for _, id := range ordered {
 		ce, hit, err := s.tryReadCachedEntryRLocked(id)
-		if err != nil || !hit {
+		if err != nil {
+			var corruptErr *CorruptDataError
+			if errors.As(err, &corruptErr) {
+				continue
+			}
 			return idx, nil, false, err
+		}
+		if !hit {
+			return idx, nil, false, nil
 		}
 		if ce != nil {
 			out = append(out, ce)

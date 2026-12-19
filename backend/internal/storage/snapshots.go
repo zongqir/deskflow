@@ -22,6 +22,12 @@ const (
 
 var snapshotIDRe = regexp.MustCompile(`^[0-9]{10,16}-r[0-9]{1,9}-[a-z_]{2,24}$`)
 
+type cachedSnapshotMeta struct {
+	modTimeNano int64
+	size        int64
+	meta        BoardSnapshotMeta
+}
+
 // BoardSnapshotMeta summarizes a point-in-time recovery snapshot stored under .snapshots/<boardId>/.
 type BoardSnapshotMeta struct {
 	ID        string `json:"id"`
@@ -182,7 +188,17 @@ func (s *BoardStorage) ListBoardSnapshots(boardID string) ([]BoardSnapshotMeta, 
 		if !ok {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		snapPath := filepath.Join(dir, e.Name())
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		cacheKey := cleanID + "/" + e.Name()
+		if cached, hit := s.snapshotCache[cacheKey]; hit && cached.modTimeNano == info.ModTime().UnixNano() && cached.size == info.Size() {
+			items = append(items, metaWithTs{tsMs: tsMs, meta: cached.meta})
+			continue
+		}
+		raw, err := os.ReadFile(snapPath)
 		if err != nil {
 			continue
 		}
@@ -191,17 +207,29 @@ func (s *BoardStorage) ListBoardSnapshots(boardID string) ([]BoardSnapshotMeta, 
 			continue
 		}
 		sm := SummarizeBoard(b, now)
+		meta := BoardSnapshotMeta{
+			ID:        snapID,
+			BoardID:   cleanID,
+			Rev:       rev,
+			Name:      b.Name,
+			CardCount: sm.CardCount,
+			Reason:    reason,
+			CreatedAt: time.UnixMilli(tsMs).UTC().Format(time.RFC3339Nano),
+		}
+		if s.snapshotCache == nil {
+			s.snapshotCache = make(map[string]cachedSnapshotMeta)
+		}
+		if len(s.snapshotCache) > 512 {
+			clear(s.snapshotCache)
+		}
+		s.snapshotCache[cacheKey] = cachedSnapshotMeta{
+			modTimeNano: info.ModTime().UnixNano(),
+			size:        info.Size(),
+			meta:        meta,
+		}
 		items = append(items, metaWithTs{
 			tsMs: tsMs,
-			meta: BoardSnapshotMeta{
-				ID:        snapID,
-				BoardID:   cleanID,
-				Rev:       rev,
-				Name:      b.Name,
-				CardCount: sm.CardCount,
-				Reason:    reason,
-				CreatedAt: time.UnixMilli(tsMs).UTC().Format(time.RFC3339Nano),
-			},
+			meta: meta,
 		})
 	}
 	sort.Slice(items, func(i, j int) bool {

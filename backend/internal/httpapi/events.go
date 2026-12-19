@@ -124,6 +124,15 @@ func (b *eventBroker) ClientCount() int {
 	return total
 }
 
+func (b *eventBroker) ClientCountForUser(userKey string) int {
+	if b == nil {
+		return 0
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.subs[userKey])
+}
+
 func (a *App) publishBoardEvent(userKey string, ev BoardEvent) {
 	if a != nil && a.events != nil {
 		a.events.Publish(userKey, ev)
@@ -135,29 +144,36 @@ func (a *App) handleEvents(w http.ResponseWriter, r *http.Request) {
 	if store == nil {
 		return
 	}
-	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store, no-cache")
-	w.Header().Set("X-Accel-Buffering", "no")
 	if r.Method == http.MethodHead {
+		w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store, no-cache")
+		w.Header().Set("X-Accel-Buffering", "no")
 		w.WriteHeader(http.StatusOK)
 		return
 	}
 
 	ch, unsub, ok := a.events.Subscribe(userKey)
 	if !ok {
-		writeJSON(w, r, http.StatusTooManyRequests, map[string]string{"error": "Too many active event streams"})
+		writeJSON(w, r, http.StatusTooManyRequests, map[string]string{"error": localizedMsg(r, "Too many active event streams", "实时连接数量已达上限")})
 		return
 	}
 	defer unsub()
 
+	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store, no-cache")
+	w.Header().Set("X-Accel-Buffering", "no")
+
 	rc := http.NewResponseController(w)
-	_ = rc.SetWriteDeadline(time.Time{})
+	writeChunk := func(data []byte) bool {
+		_ = rc.SetWriteDeadline(time.Now().Add(15 * time.Second))
+		if _, err := w.Write(data); err != nil {
+			return false
+		}
+		return rc.Flush() == nil
+	}
 
 	w.WriteHeader(http.StatusOK)
-	if _, err := w.Write([]byte(": connected\n\n")); err != nil {
-		return
-	}
-	if err := rc.Flush(); err != nil {
+	if !writeChunk([]byte(": connected\n\n")) {
 		return
 	}
 
@@ -175,17 +191,11 @@ func (a *App) handleEvents(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				continue
 			}
-			if _, err := w.Write([]byte("data: " + string(payload) + "\n\n")); err != nil {
-				return
-			}
-			if err := rc.Flush(); err != nil {
+			if !writeChunk([]byte("data: " + string(payload) + "\n\n")) {
 				return
 			}
 		case <-ticker.C:
-			if _, err := w.Write([]byte(": ping\n\n")); err != nil {
-				return
-			}
-			if err := rc.Flush(); err != nil {
+			if !writeChunk([]byte(": ping\n\n")) {
 				return
 			}
 		}

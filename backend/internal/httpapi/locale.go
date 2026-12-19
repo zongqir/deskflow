@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -42,7 +43,7 @@ func requestLocale(r *http.Request) string {
 		return localeEn
 	}
 	bestLocale := ""
-	bestQ := -1.0
+	bestQ := 0.0
 	for _, part := range strings.Split(accept, ",") {
 		part = strings.TrimSpace(part)
 		if part == "" {
@@ -54,13 +55,20 @@ func requestLocale(r *http.Request) string {
 			continue
 		}
 		q := 1.0
+		invalidQ := false
 		for _, param := range segs[1:] {
 			param = strings.TrimSpace(param)
 			if strings.HasPrefix(strings.ToLower(param), "q=") {
-				if parsed, err := strconv.ParseFloat(strings.TrimSpace(param[2:]), 64); err == nil {
-					q = parsed
+				parsed, err := strconv.ParseFloat(strings.TrimSpace(param[2:]), 64)
+				if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
+					invalidQ = true
+					break
 				}
+				q = parsed
 			}
+		}
+		if invalidQ || q <= 0 {
+			continue
 		}
 		if q > bestQ {
 			bestQ = q

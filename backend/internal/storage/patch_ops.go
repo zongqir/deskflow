@@ -154,6 +154,9 @@ func applySinglePatchOp(board *model.Board, allIDs map[string]bool, op PatchOp) 
 		existingPairs := make(map[string]bool, len(layer.Edges))
 		for _, e := range layer.Edges {
 			existingPairs[e.From+"->"+e.To] = true
+			if e.Dashed {
+				continue
+			}
 			if e.To == op.NodeID && e.From != op.NodeID {
 				incomingParents = append(incomingParents, e.From)
 			}
@@ -285,11 +288,73 @@ func applyUpdateNodeOp(board *model.Board, op PatchOp) error {
 		target.Title = markdown.ExtractTitleFromHTML(target.HTML, target.Title)
 	}
 	if op.Orb != nil {
-		w, f, d, ok := aiplan.OrbToFlags(*op.Orb)
-		if !ok {
+		orb := strings.TrimSpace(*op.Orb)
+		switch orb {
+		case "core":
+			target.Weight = 1
+			target.Done = false
+		case "recede":
+			target.Weight = -1
+			if target.Flow == "active" {
+				target.Flow = "none"
+			}
+			target.Done = false
+		case "active":
+			target.Flow = "active"
+			if target.Weight == -1 {
+				target.Weight = 0
+			}
+			target.Done = false
+		case "fuzzy":
+			target.Flow = "fuzzy"
+			target.Done = false
+		case "waiting":
+			target.Flow = "waiting"
+			target.Done = false
+		case "done":
+			target.Done = true
+		case "", "none", "clear", "reset":
+			target.Weight = 0
+			target.Flow = "none"
+			target.Done = false
+		default:
 			return &ValidationError{Msg: fmt.Sprintf("invalid orb %q", *op.Orb)}
 		}
-		target.Weight, target.Flow, target.Done = w, f, d
+	}
+	if op.FrameID != nil {
+		fid := strings.TrimSpace(*op.FrameID)
+		if fid != "" {
+			foundFrame := false
+			for _, f := range layer.Frames {
+				if f.ID == fid {
+					foundFrame = true
+					break
+				}
+			}
+			if !foundFrame {
+				return &ValidationError{Msg: fmt.Sprintf("stage frame %q not found in target layer", fid)}
+			}
+		}
+		target.FrameID = fid
+	}
+	if op.Portal != nil {
+		bid := strings.TrimSpace(op.Portal.BoardID)
+		nid := strings.TrimSpace(op.Portal.NodeID)
+		ft := strings.TrimSpace(op.Portal.FallbackTitle)
+		if bid == "" {
+			target.Portal = nil
+		} else {
+			if !model.BoardIDRe.MatchString(bid) {
+				return &ValidationError{Msg: fmt.Sprintf("invalid portal boardId %q", op.Portal.BoardID)}
+			}
+			if len(nid) > 128 {
+				return &ValidationError{Msg: "portal nodeId too long"}
+			}
+			if len([]rune(ft)) > 240 {
+				return &ValidationError{Msg: "portal fallbackTitle exceeds 240 chars"}
+			}
+			target.Portal = &model.CardPortalRef{BoardID: bid, NodeID: nid, FallbackTitle: ft}
+		}
 	}
 	if op.Shape != nil {
 		sh := *op.Shape
@@ -329,106 +394,5 @@ func applyUpdateNodeOp(board *model.Board, op PatchOp) error {
 			target.H = &rounded
 		}
 	}
-	return nil
-}
-
-func applyUpsertEdgeOp(board *model.Board, op PatchOp) error {
-	if op.Edge == nil {
-		return &ValidationError{Msg: "upsert_edge requires edge payload"}
-	}
-	layer, err := resolveLayerByPath(&board.Root, op.Path)
-	if err != nil {
-		return err
-	}
-	if op.Edge.From == "" || op.Edge.To == "" || op.Edge.From == op.Edge.To {
-		return &ValidationError{Msg: "invalid edge endpoints"}
-	}
-	hasFrom, hasTo := false, false
-	for _, n := range layer.Nodes {
-		if n.ID == op.Edge.From {
-			hasFrom = true
-		}
-		if n.ID == op.Edge.To {
-			hasTo = true
-		}
-	}
-	if !hasFrom || !hasTo {
-		return &ValidationError{Msg: "edge endpoints must exist in target layer"}
-	}
-	for i := range layer.Edges {
-		e := &layer.Edges[i]
-		if (op.Edge.ID != "" && e.ID == op.Edge.ID) || (e.From == op.Edge.From && e.To == op.Edge.To) {
-			e.Label = strings.TrimSpace(op.Edge.Label)
-			e.Dashed = op.Edge.Dashed
-			e.Routing = op.Edge.Routing
-			return nil
-		}
-	}
-	eid := op.Edge.ID
-	if eid == "" {
-		eid = fmt.Sprintf("e-%s-%s-%d", op.Edge.From, op.Edge.To, len(layer.Edges)+1)
-	}
-	layer.Edges = append(layer.Edges, model.EdgeItem{
-		ID:      eid,
-		From:    op.Edge.From,
-		To:      op.Edge.To,
-		Label:   strings.TrimSpace(op.Edge.Label),
-		Dashed:  op.Edge.Dashed,
-		Routing: op.Edge.Routing,
-	})
-	return nil
-}
-
-func applyUpsertStageOp(board *model.Board, op PatchOp) error {
-	if op.Stage == nil {
-		return &ValidationError{Msg: "upsert_stage requires stage payload"}
-	}
-	layer, err := resolveLayerByPath(&board.Root, op.Path)
-	if err != nil {
-		return err
-	}
-	if op.Stage.Rect.W <= 0 || op.Stage.Rect.H <= 0 {
-		return &ValidationError{Msg: "stage rect requires positive w and h"}
-	}
-	for i := range layer.Frames {
-		if op.Stage.ID != "" && layer.Frames[i].ID == op.Stage.ID {
-			layer.Frames[i].Title = strings.TrimSpace(op.Stage.Title)
-			layer.Frames[i].Tint = op.Stage.Tint
-			if op.Stage.ParentFrameID != nil {
-				layer.Frames[i].ParentFrameID = strings.TrimSpace(*op.Stage.ParentFrameID)
-			}
-			if op.Stage.Collapsed != nil {
-				layer.Frames[i].Collapsed = *op.Stage.Collapsed
-			}
-			layer.Frames[i].X = op.Stage.Rect.X
-			layer.Frames[i].Y = op.Stage.Rect.Y
-			layer.Frames[i].W = op.Stage.Rect.W
-			layer.Frames[i].H = op.Stage.Rect.H
-			return nil
-		}
-	}
-	sid := op.Stage.ID
-	if sid == "" {
-		sid = fmt.Sprintf("st-%d", len(layer.Frames)+1)
-	}
-	parentFID := ""
-	if op.Stage.ParentFrameID != nil {
-		parentFID = strings.TrimSpace(*op.Stage.ParentFrameID)
-	}
-	collapsed := false
-	if op.Stage.Collapsed != nil {
-		collapsed = *op.Stage.Collapsed
-	}
-	layer.Frames = append(layer.Frames, model.StageFrame{
-		ID:            sid,
-		Title:         strings.TrimSpace(op.Stage.Title),
-		Tint:          op.Stage.Tint,
-		ParentFrameID: parentFID,
-		Collapsed:     collapsed,
-		X:             op.Stage.Rect.X,
-		Y:             op.Stage.Rect.Y,
-		W:             op.Stage.Rect.W,
-		H:             op.Stage.Rect.H,
-	})
 	return nil
 }

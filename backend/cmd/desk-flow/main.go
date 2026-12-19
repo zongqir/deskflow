@@ -186,13 +186,15 @@ func runServe() int {
 		}
 	case sig := <-stop:
 		log.Printf("[desk-flow] received %s, shutting down gracefully...", sig)
-		app.Close()
+		app.CloseEvents()
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(ctx); err != nil {
 			log.Printf("[desk-flow] shutdown error: %v", err)
+			app.Close()
 			return 1
 		}
+		app.Close()
 	}
 	return 0
 }

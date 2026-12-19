@@ -77,22 +77,33 @@ func (a *App) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 	sources := []storage.BoardSourceRecord{}
 
 	if targetID != "" {
-		board, err = store.GetBoard(targetID)
-		if err != nil {
-			a.writeStorageError(w, r, err)
+		meta, metaErr := store.GetBoardMeta(targetID)
+		if metaErr != nil {
+			a.writeStorageError(w, r, metaErr)
 			return
 		}
-		if board == nil && len(boards) > 0 && targetID != boards[0].ID {
+		if meta == nil && len(boards) > 0 && targetID != boards[0].ID {
 			targetID = boards[0].ID
-			board, err = store.GetBoard(targetID)
-			if err != nil {
-				a.writeStorageError(w, r, err)
+			meta, metaErr = store.GetBoardMeta(targetID)
+			if metaErr != nil {
+				a.writeStorageError(w, r, metaErr)
 				return
 			}
 		}
-		if board != nil && knownBoardID == board.ID && knownRev > 0 && board.Rev == knownRev {
-			boardUnchanged = true
-			board = nil
+		if meta != nil {
+			if knownBoardID == meta.ID && knownRev > 0 && meta.Rev == knownRev {
+				boardUnchanged = true
+			} else {
+				board, err = store.GetBoard(targetID)
+				if err != nil {
+					a.writeStorageError(w, r, err)
+					return
+				}
+				if board != nil && knownBoardID == board.ID && knownRev > 0 && board.Rev == knownRev {
+					boardUnchanged = true
+					board = nil
+				}
+			}
 		}
 		if srcList, srcErr := store.ListBoardSources(targetID); srcErr == nil && srcList != nil {
 			sources = srcList

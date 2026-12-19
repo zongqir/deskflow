@@ -166,6 +166,13 @@ func NewApp(dataDir string, opts Options) *App {
 	return app
 }
 
+// CloseEvents closes active SSE event streams so srv.Shutdown can drain cleanly.
+func (a *App) CloseEvents() {
+	if a != nil && a.events != nil {
+		a.events.Close()
+	}
+}
+
 func (a *App) Close() {
 	if a == nil {
 		return
