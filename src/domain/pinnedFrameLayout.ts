@@ -125,7 +125,18 @@ export function refitAffectedStageFrames(
     const members = activeFrameMembers.get(f.id) ?? [];
     const childIds = getChildFrameIds(f.id, frames);
     if (members.length === 0 && childIds.length === 0) continue;
-    if (isPartial && !members.some((id) => scopeIdSet.has(id))) continue;
+    const childAffected = childIds.some((cid) => computedRects.has(cid) && (() => {
+      const cf = frames.find((item) => item.id === cid);
+      const prev = cf ? `${cf.x},${cf.y},${cf.w},${cf.h}` : "";
+      const next = computedRects.get(cid)!;
+      return `${next.x},${next.y},${next.w},${next.h}` !== prev;
+    })());
+    const anySubtreeInScope =
+      members.some((id) => scopeIdSet.has(id)) ||
+      Array.from(getFrameSubtreeFrameIds(f.id, frames)).some((sid) =>
+        (activeFrameMembers.get(sid) ?? []).some((id) => scopeIdSet.has(id))
+      );
+    if (isPartial && !anySubtreeInScope && !childAffected) continue;
     let fMinX = Infinity;
     let fMaxX = -Infinity;
     let fMinY = Infinity;

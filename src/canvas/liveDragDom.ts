@@ -189,6 +189,26 @@ export function createLiveDragSession(params: LiveDragSessionParams): LiveDragSe
   }
 
   const nodeMap = new Map(layer.nodes.map((n) => [n.id, n]));
+  const isMacroRelevant = (() => {
+    if (macroBindings.size === 0) return false;
+    if (movedFrameSet.size > 0 || zoomLod !== "detail") return true;
+    const frameById = new Map((layer.frames ?? []).map((f) => [f.id, f]));
+    for (const nid of movedNodeIds) {
+      const n = nodeMap.get(nid);
+      if (n?.frameId) {
+        let cur: string | undefined = n.frameId;
+        const seen = new Set<string>();
+        while (cur && !seen.has(cur)) {
+          seen.add(cur);
+          const f = frameById.get(cur);
+          if (!f) break;
+          if (f.collapsed) return true;
+          cur = f.parentFrameId;
+        }
+      }
+    }
+    return false;
+  })();
   const incidentEdges: IncidentEdgeBinding[] = [];
   for (const edge of resolved.allEdges) {
     const fromMoved = movedNodeIds.has(edge.from);
@@ -280,7 +300,7 @@ export function createLiveDragSession(params: LiveDragSessionParams): LiveDragSe
         item.handleEl.style.top = `${geom.mid.y}px`;
       }
     }
-    if (macroBindings.size > 0) {
+    if (macroBindings.size > 0 && isMacroRelevant) {
       const shiftedRects = new Map<string, NodeRect>(resolved.rects);
       for (const nid of movedNodeIds) {
         const base = shiftedRects.get(nid);

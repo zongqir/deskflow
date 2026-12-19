@@ -369,7 +369,7 @@ export function syncFrameMembershipForRect(
     rects.set(n.id, getNodeRect({ x: n.x, y: n.y }, resolveCardBox(n, measuredSizes)));
   }
 
-  const allRects = computeAllStageFrameRects(layer, rects, { respectCollapsed: false });
+  const allRects = computeAllStageFrameRects(layer, rects, { respectCollapsed: true });
   const otherFrameRects = new Map<string, FrameRect>();
   for (const f of layer.frames ?? []) {
     if (f.id === frameId) continue;
@@ -435,17 +435,34 @@ export function syncNestedFrameParentForRect(
   for (const n of layer.nodes) {
     rects.set(n.id, getNodeRect({ x: n.x, y: n.y }, resolveCardBox(n, measuredSizes)));
   }
-  const allRects = computeAllStageFrameRects(layer, rects, { respectCollapsed: true });
+  const detachedFrames = frames.map((f) =>
+    f.id === frameId && f.parentFrameId ? { ...f, parentFrameId: undefined } : f
+  );
+  const detachedLayer: CanvasLayer = { ...layer, frames: detachedFrames };
+  const allRects = computeAllStageFrameRects(detachedLayer, rects, { respectCollapsed: true });
+  const frameById = buildFrameMap(frames);
   const center = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
-  const candidateId = findFrameContainingPoint(center, layer, allRects, frameId, frameId);
-  const candidate = candidateId ? frames.find((f) => f.id === candidateId) : null;
-  if (candidate && !candidate.collapsed && canNestStageFrame(frames, frameId, candidate.id)) {
-    target.parentFrameId = candidate.id;
+  const candidateId = findFrameContainingPoint(center, detachedLayer, allRects, frameId, frameId);
+  let curId: string | undefined = candidateId ?? undefined;
+  let eligible: StageFrame | null = null;
+  const seen = new Set<string>();
+  while (curId && !seen.has(curId)) {
+    seen.add(curId);
+    const cand = frameById.get(curId);
+    if (!cand) break;
+    if (!cand.collapsed && canNestStageFrame(frames, frameId, cand.id)) {
+      eligible = cand;
+      break;
+    }
+    curId = cand.parentFrameId;
+  }
+  if (eligible) {
+    target.parentFrameId = eligible.id;
     expandStageFramesToFit(layer, measuredSizes);
-    return candidate;
+    return eligible;
   }
   if (target.parentFrameId) {
-    const prevParent = frames.find((f) => f.id === target.parentFrameId);
+    const prevParent = frameById.get(target.parentFrameId);
     const pr = prevParent ? allRects.get(prevParent.id) : null;
     const stillInside =
       pr && center.x >= pr.x && center.x <= pr.x + pr.w && center.y >= pr.y && center.y <= pr.y + pr.h;

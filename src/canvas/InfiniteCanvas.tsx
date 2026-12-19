@@ -1,14 +1,9 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CardNode } from "../../shared/types.js";
 import {
-  computeParallelSpreadMap,
-  formatWorldTransform,
-  resolveLayerGeometry,
-  resolveOrbPeekMatchIds,
-  resolvePortalView,
-  type BackdropIntent,
-  type CardBoxSize,
-  type Point,
+  buildFrameMap, computeParallelSpreadMap, formatWorldTransform, isNodeHiddenByCollapsedFrame,
+  resolveLayerGeometry, resolveOrbPeekMatchIds, resolvePortalView,
+  type BackdropIntent, type CardBoxSize, type Point,
 } from "../domain/index.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import type { BranchSide } from "../domain/branchLayout.js";
@@ -98,7 +93,13 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
 
   const lodFlagsProxyRef = useRef<{ hasStages?: boolean; hasZones?: boolean; locked?: boolean }>({});
   const onLodChangeRef = useRef<((lod: "detail" | "macro" | "stage" | "zone") => void) | null>(null);
-  const cullingActive = layer.nodes.length > VIEWPORT_CULL_THRESHOLD && !disableViewportCulling;
+  const cullingActive = useMemo(() => {
+    if (disableViewportCulling) return false;
+    const f = layer.frames ?? [];
+    if (!f.some((x) => Boolean(x.collapsed))) return layer.nodes.length > VIEWPORT_CULL_THRESHOLD;
+    const fb = buildFrameMap(f);
+    return layer.nodes.filter((n) => !isNodeHiddenByCollapsedFrame(n, fb)).length > VIEWPORT_CULL_THRESHOLD;
+  }, [disableViewportCulling, layer.frames, layer.nodes]);
   const liveVp = useCanvasLiveViewport({
     stageRef, viewport, viewportRef, zoomPctRef, cullingActive,
     lodFlagsRef: lodFlagsProxyRef,
@@ -236,11 +237,16 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
   const { fitInsets, visibleNodes, visibleEdges } = useCanvasVisibility({
     stageRef, stageSize, hasMasthead, isMobile, layer, nodeMap, allEdges: resolved.allEdges,
     resolvedRects: resolved.rects, viewport, selectedIds, editingId, poppedId,
-    absorbTargetId: nodeDrag.absorbTargetId, draggingNodeIds: nodeDrag.draggingNodeIds,
+    absorbTargetId: nodeDrag.absorbTargetId, draggingNodeIds: nodeDrag.draggingNodeIds, draggingFrameId: ef.draggingFrameId,
     liveLink: ef.liveLink, spotlightNodeId, spotlightChain,
     selectedEdgeId: ef.selectedEdgeId, editingEdgeId: ef.editingEdgeId, draggingEdgeId: ef.draggingEdgeId,
     disableViewportCulling,
   });
+  const portalViews = useMemo(() => {
+    const m = new Map<string, ReturnType<typeof resolvePortalView>>();
+    for (const n of layer.nodes) if (n.portal) m.set(n.id, resolvePortalView(n.portal, boards, portalRelations));
+    return m;
+  }, [boards, layer.nodes, portalRelations]);
   const semantic = useCanvasSemanticZoom({
     layer, nodeMap, visibleEdges, resolvedRects: resolved.rects, resolvedFrameRects: resolved.frameRects,
     viewport, stageSize, editingId, spotlightChain, isMobile, onSelectClear: clearSelection, worldNodeHalfSizes: vpGestures.worldNodeHalfSizes,
@@ -366,7 +372,7 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
       <div className="df-stage-scene">
         <StageFrameLayer
           layer={layer} frames={layer.frames ?? []} resolvedFrameRects={resolved.frameRects}
-          viewport={viewport} framesWorldRef={liveVp.framesWorldRef} dimmed={Boolean(spotlightChain)}
+          viewport={viewport} stageSize={stageSize} cullingActive={cullingActive} framesWorldRef={liveVp.framesWorldRef} dimmed={Boolean(spotlightChain)}
           draggingFrameId={ef.draggingFrameId} resizingFrameId={ef.frameResizePreview?.frameId ?? null}
           dropHoverFrameId={nodeDrag.hoveredFrameId ?? ef.frameDropHoverId} frameResizePreview={ef.frameResizePreview}
           editingFrameId={ef.editingFrameId} frameDraft={ef.frameDraft}
@@ -441,7 +447,7 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
               isMobile={isMobile}
               inFrame={Boolean(node.frameId)}
               frameDepth={node.frameId ? semantic.frameDepthById.get(node.frameId) : undefined}
-              portalView={node.portal ? resolvePortalView(node.portal, boards, portalRelations) : null}
+              portalView={node.portal ? (portalViews.get(node.id) ?? null) : null}
               tabBranchRef={editingId === node.id ? editBranchRef : undefined}
               onOpenPortal={onOpenPortal}
               onPointerDown={nodeDrag.handleNodePointerDown}

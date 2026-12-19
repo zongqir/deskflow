@@ -1,14 +1,8 @@
 import type { CardNode, StageFrame, ViewportState } from "../../shared/types.js";
-import {
-  getStageFramePadTop,
-  resolveCardBox,
-  STAGE_FRAME_MIN_H,
-  STAGE_FRAME_MIN_W,
-  STAGE_FRAME_PAD_BOTTOM,
-  STAGE_FRAME_PAD_X,
-  type CardBoxSize,
-} from "./cardBox.js";
+import { getNodeRect, resolveCardBox, type CardBoxSize, type NodeRect } from "./cardBox.js";
 import { clamp, worldToScreen } from "./coordinates.js";
+import { buildFrameMap, isFrameHiddenByAncestor, isNodeHiddenByCollapsedFrame } from "./frameTree.js";
+import { computeAllStageFrameRects } from "./layerGeometry.js";
 import { MACRO_ENTER_SCALE } from "./wheelPhysics.js";
 
 export type BackdropIntent = "normal" | "editing" | "dragging";
@@ -72,47 +66,31 @@ export function computeBackdropContentBounds(
   let minY = Infinity;
   let maxY = -Infinity;
 
-  const byNodeId = new Map<string, { left: number; top: number; right: number; bottom: number }>();
+  const frameById = buildFrameMap(frames);
+  const nodeRects = new Map<string, NodeRect>();
   for (const n of nodes) {
-    const box = resolveCardBox(n, measuredSizes);
-    const left = n.x;
-    const top = n.y;
-    const right = n.x + box.w;
-    const bottom = n.y + box.h;
-    byNodeId.set(n.id, { left, top, right, bottom });
-    if (left < minX) minX = left;
-    if (right > maxX) maxX = right;
-    if (top < minY) minY = top;
-    if (bottom > maxY) maxY = bottom;
+    const r = getNodeRect({ x: n.x, y: n.y }, resolveCardBox(n, measuredSizes));
+    nodeRects.set(n.id, r);
+    if (isNodeHiddenByCollapsedFrame(n, frameById)) continue;
+    if (r.left < minX) minX = r.left;
+    if (r.right > maxX) maxX = r.right;
+    if (r.top < minY) minY = r.top;
+    if (r.bottom > maxY) maxY = r.bottom;
   }
 
-  for (const f of frames) {
-    let fMinL = Infinity;
-    let fMaxR = -Infinity;
-    let fMinT = Infinity;
-    let fMaxB = -Infinity;
-    for (const n of nodes) {
-      if (n.frameId !== f.id) continue;
-      const r = byNodeId.get(n.id);
-      if (!r) continue;
-      if (r.left < fMinL) fMinL = r.left;
-      if (r.right > fMaxR) fMaxR = r.right;
-      if (r.top < fMinT) fMinT = r.top;
-      if (r.bottom > fMaxB) fMaxB = r.bottom;
+  if (frames.length > 0) {
+    const frameRects = computeAllStageFrameRects({ nodes, edges: [], frames }, nodeRects, {
+      respectCollapsed: true,
+    });
+    for (const f of frames) {
+      if (isFrameHiddenByAncestor(f.id, frameById)) continue;
+      const fr = frameRects.get(f.id);
+      if (!fr) continue;
+      if (fr.x < minX) minX = fr.x;
+      if (fr.x + fr.w > maxX) maxX = fr.x + fr.w;
+      if (fr.y < minY) minY = fr.y;
+      if (fr.y + fr.h > maxY) maxY = fr.y + fr.h;
     }
-    const padTop = getStageFramePadTop(f);
-    const left = Number.isFinite(fMinL) ? Math.round(fMinL - STAGE_FRAME_PAD_X) : f.x;
-    const top = Number.isFinite(fMinT) ? Math.round(fMinT - padTop) : f.y;
-    const right = Number.isFinite(fMaxR)
-      ? left + Math.max(STAGE_FRAME_MIN_W, Math.round(fMaxR + STAGE_FRAME_PAD_X) - left)
-      : f.x + f.w;
-    const bottom = Number.isFinite(fMaxB)
-      ? top + Math.max(STAGE_FRAME_MIN_H, Math.round(fMaxB + STAGE_FRAME_PAD_BOTTOM) - top)
-      : f.y + f.h;
-    if (left < minX) minX = left;
-    if (right > maxX) maxX = right;
-    if (top < minY) minY = top;
-    if (bottom > maxY) maxY = bottom;
   }
 
   if (!Number.isFinite(minX) || !Number.isFinite(maxX)) {

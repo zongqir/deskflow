@@ -311,7 +311,7 @@ export async function autoLayoutLayer(
     // During full-layer layout, keep EVERY self-contained unlocked StageFrame cohesive & padded
     if (!isPartial && (layer.frames?.length ?? 0) > 0) {
       for (const f of layer.frames ?? []) {
-        if (pinnedFrameIds.has(f.id)) continue;
+        if (pinnedFrameIds.has(f.id) || f.collapsed || isFrameHiddenByAncestor(f.id, buildFrameMap(layer.frames))) continue;
         const members = activeFrameMembers.get(f.id);
         if (!members || members.length === 0) continue;
         if (members.some((id) => claimedNodeIds.has(id))) continue;

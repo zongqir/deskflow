@@ -1,5 +1,6 @@
 import type { CanvasLayer, CardNode, StageFrame } from "../../shared/types.js";
 import { LAYOUT_ROW_GAP, type CardBoxSize } from "./cardBox.js";
+import { buildFrameMap, getFrameSubtreeFrameIds, getRootFrameId } from "./frameTree.js";
 
 const CROSS_TREE_MARGIN_X = 28;
 
@@ -58,6 +59,7 @@ interface ComponentCluster {
   nodes: CardNode[];
   frames: StageFrame[];
   boxes: Box2D[];
+  pinned: boolean;
   minX: number;
   maxX: number;
   minY: number;
@@ -101,6 +103,7 @@ function buildComponentCluster(
     nodes,
     frames,
     boxes,
+    pinned: frames.some((f) => Boolean(f.pinned)),
     minX,
     maxX,
     minY,
@@ -219,7 +222,7 @@ function runClusterFrontierCascade(
     inFrontier.delete(src);
 
     for (const target of clusters) {
-      if (target === src || target === ownCluster || upperLocked.has(target)) continue;
+      if (target === src || target === ownCluster || upperLocked.has(target) || target.pinned) continue;
       const clr = computePairwiseClearances(src, target);
       if (!clr.overlaps) continue;
 
@@ -259,12 +262,15 @@ export function resolveExternalTreeCollisions(
 ): ExternalCollisionShifts {
   const shifts: ExternalCollisionShifts = { nodes: new Map(), frames: new Map() };
 
+  const frames = layer.frames ?? [];
+  const frameById = buildFrameMap(frames);
   const frameMembersByFrame = new Map<string, string[]>();
   for (const n of layer.nodes) {
     if (!n.frameId) continue;
-    const list = frameMembersByFrame.get(n.frameId);
+    const rootFid = getRootFrameId(n.frameId, frameById);
+    const list = frameMembersByFrame.get(rootFid);
     if (list) list.push(n.id);
-    else frameMembersByFrame.set(n.frameId, [n.id]);
+    else frameMembersByFrame.set(rootFid, [n.id]);
   }
 
   const visited = new Set<string>();
@@ -278,11 +284,18 @@ export function resolveExternalTreeCollisions(
     ids.forEach((id) => visited.add(id));
     const members = layer.nodes.filter((item) => ids.has(item.id));
     const ownedFrames: StageFrame[] = [];
-    for (const f of layer.frames ?? []) {
+    for (const f of frames) {
       if (claimedFrameIds.has(f.id)) continue;
-      if (members.some((m) => m.frameId === f.id)) {
-        claimedFrameIds.add(f.id);
-        ownedFrames.push(f);
+      if (members.some((m) => m.frameId && getRootFrameId(m.frameId, frameById) === getRootFrameId(f.id, frameById))) {
+        const rootFid = getRootFrameId(f.id, frameById);
+        for (const sid of getFrameSubtreeFrameIds(rootFid, frames)) {
+          if (claimedFrameIds.has(sid)) continue;
+          const sf = frameById.get(sid);
+          if (sf) {
+            claimedFrameIds.add(sid);
+            ownedFrames.push(sf);
+          }
+        }
       }
     }
     const cluster = buildComponentCluster(members, ownedFrames, sizeOf, frameRects);
@@ -312,12 +325,20 @@ export function resolveSubsetExternalCollisions(
   const ownCluster = buildComponentCluster(movedNodes, [], sizeOf, frameRects);
   const clusters: ComponentCluster[] = [ownCluster];
 
+  const frames = layer.frames ?? [];
+  const frameById = buildFrameMap(frames);
   const frameMembersByFrame = new Map<string, string[]>();
   for (const n of externalNodes) {
     if (!n.frameId) continue;
-    const list = frameMembersByFrame.get(n.frameId);
+    const rootFid = getRootFrameId(n.frameId, frameById);
+    const list = frameMembersByFrame.get(rootFid);
     if (list) list.push(n.id);
-    else frameMembersByFrame.set(n.frameId, [n.id]);
+    else frameMembersByFrame.set(rootFid, [n.id]);
+  }
+
+  const movedRootFrameIds = new Set<string>();
+  for (const m of movedNodes) {
+    if (m.frameId) movedRootFrameIds.add(getRootFrameId(m.frameId, frameById));
   }
 
   const extIdSet = new Set(externalNodes.map((n) => n.id));
@@ -343,7 +364,7 @@ export function resolveSubsetExternalCollisions(
       }
       const cn = externalNodes.find((x) => x.id === cur);
       if (cn?.frameId) {
-        for (const pid of frameMembersByFrame.get(cn.frameId) ?? []) {
+        for (const pid of frameMembersByFrame.get(getRootFrameId(cn.frameId, frameById)) ?? []) {
           if (extIdSet.has(pid) && !visited.has(pid)) {
             visited.add(pid);
             ids.add(pid);
@@ -354,11 +375,19 @@ export function resolveSubsetExternalCollisions(
     }
     const members = externalNodes.filter((item) => ids.has(item.id));
     const ownedFrames: StageFrame[] = [];
-    for (const f of layer.frames ?? []) {
+    for (const f of frames) {
       if (claimedFrames.has(f.id)) continue;
-      if (members.some((m) => m.frameId === f.id) && !movedNodes.some((m) => m.frameId === f.id)) {
-        claimedFrames.add(f.id);
-        ownedFrames.push(f);
+      const rootFid = getRootFrameId(f.id, frameById);
+      if (movedRootFrameIds.has(rootFid)) continue;
+      if (members.some((m) => m.frameId && getRootFrameId(m.frameId, frameById) === rootFid)) {
+        for (const sid of getFrameSubtreeFrameIds(rootFid, frames)) {
+          if (claimedFrames.has(sid)) continue;
+          const sf = frameById.get(sid);
+          if (sf) {
+            claimedFrames.add(sid);
+            ownedFrames.push(sf);
+          }
+        }
       }
     }
     clusters.push(buildComponentCluster(members, ownedFrames, sizeOf, frameRects));

@@ -10,6 +10,7 @@ import { isDeadlineUrgent } from "../../shared/deadline.js";
 import type { CardBoxSize, NodeRect } from "./cardBox.js";
 import { clamp, type Point } from "./coordinates.js";
 import { computeCurvedEdge, computeParallelSpreadMap } from "./edgeRouting.js";
+import { buildFrameMap, isFrameHiddenByAncestor, isNodeHiddenByCollapsedFrame } from "./frameTree.js";
 import {
   resolveLayerGeometry,
   type FrameRect,
@@ -205,15 +206,23 @@ export function buildLayerExportScene({
     if (b > maxBottom) maxBottom = b;
   };
 
-  for (const r of resolved.rects.values()) {
+  const frameById = buildFrameMap(frames);
+  const visibleNodeIds = new Set<string>();
+  for (const n of layer.nodes) {
+    if (!isNodeHiddenByCollapsedFrame(n, frameById)) visibleNodeIds.add(n.id);
+  }
+  for (const [id, r] of resolved.rects.entries()) {
+    if (!visibleNodeIds.has(id)) continue;
     expand(r.left, r.top, r.right, r.bottom);
   }
-  for (const fr of resolved.frameRects.values()) {
+  for (const [fid, fr] of resolved.frameRects.entries()) {
+    if (isFrameHiddenByAncestor(fid, frameById)) continue;
     expand(fr.x, fr.y, fr.x + fr.w, fr.y + fr.h);
   }
 
   // First pass: check edge midpoints/labels in world space so wide bends stay inside bounds
   for (const edge of resolved.allEdges) {
+    if (!visibleNodeIds.has(edge.from) || !visibleNodeIds.has(edge.to)) continue;
     const aRect = resolved.rects.get(edge.from);
     const bRect = resolved.rects.get(edge.to);
     if (!aRect || !bRect) continue;
@@ -249,6 +258,7 @@ export function buildLayerExportScene({
 
   const exportNodes: ExportNodeItem[] = [];
   for (const node of layer.nodes) {
+    if (!visibleNodeIds.has(node.id)) continue;
     const rect = resolved.rects.get(node.id);
     if (!rect) continue;
     exportNodes.push({
@@ -262,6 +272,7 @@ export function buildLayerExportScene({
 
   const exportFrames: ExportFrameItem[] = [];
   for (const frame of frames) {
+    if (isFrameHiddenByAncestor(frame.id, frameById)) continue;
     const rect = resolved.frameRects.get(frame.id) ?? {
       x: frame.x,
       y: frame.y,
@@ -281,6 +292,7 @@ export function buildLayerExportScene({
 
   const exportEdges: ExportEdgeItem[] = [];
   for (const edge of resolved.allEdges) {
+    if (!visibleNodeIds.has(edge.from) || !visibleNodeIds.has(edge.to)) continue;
     const a = nodeMap.get(edge.from);
     const b = nodeMap.get(edge.to);
     const aRect = resolved.rects.get(edge.from);

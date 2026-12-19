@@ -39,13 +39,43 @@ export function useTouchPinchZoom({
   const pinchRef = externalPinchRef ?? internalPinchRef;
 
   useEffect(() => {
-    return () => {
+    const clearTouchPtr = (ev: PointerEvent) => {
+      if (ev.pointerType !== "touch") return;
+      touchPtsRef.current.delete(ev.pointerId);
+      if (touchPtsRef.current.size < 2 && pinchRef.current) {
+        pinchRef.current = null;
+        if (pinchRafRef.current !== null) {
+          window.cancelAnimationFrame(pinchRafRef.current);
+          pinchRafRef.current = null;
+        }
+        pendingPinchVpRef.current = null;
+        commitViewport();
+      }
+      if (touchPtsRef.current.size === 0) pinchSessionActiveRef.current = false;
+    };
+    const clearAllTouches = () => {
+      touchPtsRef.current.clear();
+      pinchRef.current = null;
+      pendingPinchVpRef.current = null;
+      pinchSessionActiveRef.current = false;
       if (pinchRafRef.current !== null) {
         window.cancelAnimationFrame(pinchRafRef.current);
         pinchRafRef.current = null;
       }
     };
-  }, []);
+    window.addEventListener("pointerup", clearTouchPtr);
+    window.addEventListener("pointercancel", clearTouchPtr);
+    window.addEventListener("blur", clearAllTouches);
+    return () => {
+      window.removeEventListener("pointerup", clearTouchPtr);
+      window.removeEventListener("pointercancel", clearTouchPtr);
+      window.removeEventListener("blur", clearAllTouches);
+      if (pinchRafRef.current !== null) {
+        window.cancelAnimationFrame(pinchRafRef.current);
+        pinchRafRef.current = null;
+      }
+    };
+  }, [commitViewport, pinchRef, touchPtsRef]);
 
   const handleTouchCaptureDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== "touch" || touchPtsRef.current.size === 0) {

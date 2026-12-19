@@ -8,7 +8,11 @@ import {
   type Point,
   type Rect,
 } from "../domain/geometry.js";
-import { bindCapturedWindowPointer, collectMarqueeSelection } from "./nodeDragHelpers.js";
+import {
+  bindCapturedWindowPointer,
+  collectMarqueeSelectionFromSnapshot,
+  snapshotMarqueeRects,
+} from "./nodeDragHelpers.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import { isEditableTarget } from "../hooks/useNativeTouchGuard.js";
 import { useCanvasWheelZoom } from "./useCanvasWheelZoom.js";
@@ -80,6 +84,12 @@ export function useCanvasViewportGestures({
   const spaceDownRef = externalSpaceDownRef ?? internalSpaceDownRef;
   const spacePannedRef = useRef(false);
   const lastTouchTapRef = useRef<{ time: number; x: number; y: number; targetId: string | null } | null>(null);
+  const activePointerDisposeRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => {
+    activePointerDisposeRef.current?.();
+    activePointerDisposeRef.current = null;
+  }, []);
 
   const {
     touchPtsRef,
@@ -267,7 +277,8 @@ export function useCanvasViewportGestures({
       let panRafId: number | null = null;
       let latestPanVp: ViewportState | null = null;
 
-      bindCapturedWindowPointer(
+      activePointerDisposeRef.current?.();
+      activePointerDisposeRef.current = bindCapturedWindowPointer(
         stageEl,
         activePointerId,
         (ev) => {
@@ -293,18 +304,23 @@ export function useCanvasViewportGestures({
             });
           }
         },
-        (ev) => {
+        (ev, cancelled) => {
+          activePointerDisposeRef.current = null;
           if (panRafId !== null) {
             window.cancelAnimationFrame(panRafId);
             panRafId = null;
           }
           if (didPan) setIsPanning(false);
+          if (cancelled) {
+            if (didPan) commitViewport();
+            return;
+          }
           if (didPan && latestPanVp && !abortedByPinch) {
             commitViewport(latestPanVp);
             return;
           }
           if (abortedByPinch || pinchSessionActiveRef.current) return;
-          if (isTouch) {
+          if (isTouch && ev instanceof PointerEvent) {
             if (startedOnPoster) return;
             setSelectedEdgeId(null);
             const now = Date.now();
@@ -342,10 +358,14 @@ export function useCanvasViewportGestures({
     setSelectedEdgeId(null);
     commitViewport();
     const stageRect = stageEl.getBoundingClientRect();
+    const marqueeSnapshot = snapshotMarqueeRects(stageEl, stageRect);
     const startPt: Point = { x: e.clientX - stageRect.left, y: e.clientY - stageRect.top };
     let draggingMarquee = false;
+    let marqueeRafId: number | null = null;
+    let latestMarqueeBox: Rect | null = null;
 
-    bindCapturedWindowPointer(
+    activePointerDisposeRef.current?.();
+    activePointerDisposeRef.current = bindCapturedWindowPointer(
       stageEl,
       activePointerId,
       (ev) => {
@@ -354,13 +374,29 @@ export function useCanvasViewportGestures({
           draggingMarquee = true;
         }
         if (!draggingMarquee) return;
-        const box = normalizeRect(startPt, curPt);
-        setMarquee(box);
-        const hit = collectMarqueeSelection(stageEl, stageRect, box, layer);
-        onSelectIds(hit.nodeIds);
-        useUiTransientStore.getState().setSelectedFrameIds(hit.frameIds);
+        latestMarqueeBox = normalizeRect(startPt, curPt);
+        if (marqueeRafId === null) {
+          marqueeRafId = window.requestAnimationFrame(() => {
+            marqueeRafId = null;
+            if (!latestMarqueeBox) return;
+            setMarquee(latestMarqueeBox);
+            const hit = collectMarqueeSelectionFromSnapshot(marqueeSnapshot, latestMarqueeBox, layer);
+            onSelectIds(hit.nodeIds);
+            useUiTransientStore.getState().setSelectedFrameIds(hit.frameIds);
+          });
+        }
       },
-      () => {
+      (_ev, cancelled) => {
+        activePointerDisposeRef.current = null;
+        if (marqueeRafId !== null) {
+          window.cancelAnimationFrame(marqueeRafId);
+          marqueeRafId = null;
+          if (!cancelled && latestMarqueeBox) {
+            const hit = collectMarqueeSelectionFromSnapshot(marqueeSnapshot, latestMarqueeBox, layer);
+            onSelectIds(hit.nodeIds);
+            useUiTransientStore.getState().setSelectedFrameIds(hit.frameIds);
+          }
+        }
         setMarquee(null);
       }
     );

@@ -94,6 +94,33 @@ function cubicBezierPoint(p0: Point, p1: Point, p2: Point, p3: Point, t: number)
   };
 }
 
+/** Resolve default source/target port sides from relative endpoint geometry (shared by curve & spread). */
+export function resolveAutoEdgePorts(
+  dx: number,
+  dy: number,
+  sourceHalfW: number,
+  sourceHalfH: number,
+  targetHalfW: number,
+  targetHalfH: number,
+  fromSide?: PortSide,
+  toSide?: PortSide,
+  scale = 1
+): { horizontalFlow: boolean; from: PortSide; to: PortSide } {
+  const horizGap = Math.abs(dx) - (sourceHalfW + targetHalfW);
+  const vertGap = Math.abs(dy) - (sourceHalfH + targetHalfH);
+  const horizontalFlow =
+    horizGap >= 24 * scale || (horizGap >= 8 * scale && Math.abs(dx) >= Math.abs(dy) * 0.35)
+      ? true
+      : vertGap >= 8 * scale && Math.abs(dy) > Math.abs(dx) * 1.15
+        ? false
+        : Math.abs(dx) >= Math.abs(dy) * 0.7;
+  return {
+    horizontalFlow,
+    from: fromSide ?? (horizontalFlow ? (dx >= 0 ? "right" : "left") : dy >= 0 ? "bottom" : "top"),
+    to: toSide ?? (horizontalFlow ? (dx >= 0 ? "left" : "right") : dy >= 0 ? "top" : "bottom"),
+  };
+}
+
 /**
  * Compute edge path from source card border to target card border.
  */
@@ -114,23 +141,11 @@ export function computeCurvedEdge(
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const dist = Math.hypot(dx, dy);
-  if (dist < 12) return null;
+  if (dist < Math.max(4, 12 * scale)) return null;
 
-  const horizGap = Math.abs(dx) - (sourceHalfW + targetHalfW);
-  const vertGap = Math.abs(dy) - (sourceHalfH + targetHalfH);
-  const horizontalFlow =
-    horizGap >= 24 * scale || (horizGap >= 8 * scale && Math.abs(dx) >= Math.abs(dy) * 0.35)
-      ? true
-      : vertGap >= 8 * scale && Math.abs(dy) > Math.abs(dx) * 1.15
-        ? false
-        : Math.abs(dx) >= Math.abs(dy) * 0.7;
-
-  const resolvedFrom: PortSide =
-    fromSide ??
-    (horizontalFlow ? (dx >= 0 ? "right" : "left") : dy >= 0 ? "bottom" : "top");
-  const resolvedTo: PortSide =
-    toSide ??
-    (horizontalFlow ? (dx >= 0 ? "left" : "right") : dy >= 0 ? "top" : "bottom");
+  const { horizontalFlow, from: resolvedFrom, to: resolvedTo } = resolveAutoEdgePorts(
+    dx, dy, sourceHalfW, sourceHalfH, targetHalfW, targetHalfH, fromSide, toSide, scale
+  );
 
   const srcGap = clamp(3 * scale, 1.5, 3);
   const tgtGap = clamp(8 * scale, 4.5, 8);
@@ -138,19 +153,20 @@ export function computeCurvedEdge(
   let t = portAnchor(to, targetHalfW, targetHalfH, resolvedTo, tgtGap);
 
   if (!fromSide && !toSide) {
+    const minSpan = Math.max(2, 6 * scale);
     if (horizontalFlow) {
       const dir = dx >= 0 ? 1 : -1;
-      if ((t.x - s.x) * dir < 6) {
-        const srcSc = Math.min((sourceHalfW + 3) / Math.max(1, Math.abs(dx)), 0.44);
-        const tgtSc = Math.min((targetHalfW + 8) / Math.max(1, Math.abs(dx)), 0.44);
+      if ((t.x - s.x) * dir < minSpan) {
+        const srcSc = Math.min((sourceHalfW + srcGap) / Math.max(1, Math.abs(dx)), 0.44);
+        const tgtSc = Math.min((targetHalfW + tgtGap) / Math.max(1, Math.abs(dx)), 0.44);
         s = { x: from.x + dx * srcSc, y: from.y + dy * srcSc };
         t = { x: to.x - dx * tgtSc, y: to.y - dy * tgtSc };
       }
     } else {
       const dir = dy >= 0 ? 1 : -1;
-      if ((t.y - s.y) * dir < 6) {
-        const srcSc = Math.min((sourceHalfH + 3) / Math.max(1, Math.abs(dy)), 0.44);
-        const tgtSc = Math.min((targetHalfH + 8) / Math.max(1, Math.abs(dy)), 0.44);
+      if ((t.y - s.y) * dir < minSpan) {
+        const srcSc = Math.min((sourceHalfH + srcGap) / Math.max(1, Math.abs(dy)), 0.44);
+        const tgtSc = Math.min((targetHalfH + tgtGap) / Math.max(1, Math.abs(dy)), 0.44);
         s = { x: from.x + dx * srcSc, y: from.y + dy * srcSc };
         t = { x: to.x - dx * tgtSc, y: to.y - dy * tgtSc };
       }
@@ -174,7 +190,8 @@ export function computeCurvedEdge(
     if (routing === "ortho") {
       const fn = SIDE_NORMALS[resolvedFrom];
       const tn = SIDE_NORMALS[resolvedTo];
-      const stub = 18;
+      const stub = Math.max(6, 18 * scale);
+      const offThresh = Math.max(10, 30 * scale);
       const s1: Point = { x: s.x + fn.x * stub, y: s.y + fn.y * stub };
       const t1: Point = { x: t.x + tn.x * stub, y: t.y + tn.y * stub };
       const bothHoriz = fn.x !== 0 && tn.x !== 0;
@@ -183,14 +200,14 @@ export function computeCurvedEdge(
 
       if (bothHoriz) {
         const yOff = Math.abs(handlePt.y - (s1.y + t1.y) / 2);
-        if (yOff > Math.max(30, Math.abs(s1.y - t1.y) * 0.6)) {
+        if (yOff > Math.max(offThresh, Math.abs(s1.y - t1.y) * 0.6)) {
           pts = [s, s1, { x: s1.x, y: handlePt.y }, { x: t1.x, y: handlePt.y }, t1, t];
         } else {
           pts = [s, s1, { x: handlePt.x, y: s1.y }, { x: handlePt.x, y: t1.y }, t1, t];
         }
       } else if (bothVert) {
         const xOff = Math.abs(handlePt.x - (s1.x + t1.x) / 2);
-        if (xOff > Math.max(30, Math.abs(s1.x - t1.x) * 0.6)) {
+        if (xOff > Math.max(offThresh, Math.abs(s1.x - t1.x) * 0.6)) {
           pts = [s, s1, { x: handlePt.x, y: s1.y }, { x: handlePt.x, y: t1.y }, t1, t];
         } else {
           pts = [s, s1, { x: s1.x, y: handlePt.y }, { x: t1.x, y: handlePt.y }, t1, t];
@@ -201,7 +218,7 @@ export function computeCurvedEdge(
         pts = [s, s1, { x: s1.x, y: handlePt.y }, handlePt, { x: handlePt.x, y: t1.y }, t1, t];
       }
 
-      const built = buildRoundedPolylinePath(pts, 9);
+      const built = buildRoundedPolylinePath(pts, Math.max(3, 9 * scale));
       const snappedMid = closestPointOnPolyline(simplifyOrthoPoints(pts), handlePt);
       return { path: built.path, mid: snappedMid, baseMid };
     }
@@ -378,18 +395,23 @@ export function computeParallelSpreadMap(
     return { x: n.x + s.w / 2, y: n.y + s.h / 2 };
   };
 
+  const boxOf = (id: string): { cx: number; cy: number; hw: number; hh: number } | null => {
+    const r = resolvedRects?.get(id);
+    if (r) return { cx: r.cx, cy: r.cy, hw: r.w / 2, hh: r.h / 2 };
+    const n = nodeMap.get(id);
+    if (!n) return null;
+    const s = estimateCardBox(n);
+    return { cx: n.x + s.w / 2, cy: n.y + s.h / 2, hw: s.w / 2, hh: s.h / 2 };
+  };
+
   for (const edge of activeEdges) {
     if (edge.bend) continue;
-    const ca = centerOf(edge.from);
-    const cb = centerOf(edge.to);
-    if (!ca || !cb) continue;
-    const dx = cb.x - ca.x;
-    const dy = cb.y - ca.y;
-    const horiz = Math.abs(dx) >= Math.abs(dy) * 0.7;
-    const rFrom: PortSide =
-      edge.fromSide ?? (horiz ? (dx >= 0 ? "right" : "left") : dy >= 0 ? "bottom" : "top");
-    const rTo: PortSide =
-      edge.toSide ?? (horiz ? (dx >= 0 ? "left" : "right") : dy >= 0 ? "top" : "bottom");
+    const ba = boxOf(edge.from);
+    const bb = boxOf(edge.to);
+    if (!ba || !bb) continue;
+    const { from: rFrom, to: rTo } = resolveAutoEdgePorts(
+      bb.cx - ba.cx, bb.cy - ba.cy, ba.hw, ba.hh, bb.hw, bb.hh, edge.fromSide, edge.toSide, 1
+    );
     const ep1 = `${edge.from}:${rFrom}`;
     const ep2 = `${edge.to}:${rTo}`;
     const key = ep1 < ep2 ? `${ep1}|${ep2}` : `${ep2}|${ep1}`;

@@ -124,8 +124,8 @@ export function computeProxyRenderedEdges(params: {
   const renderedMacroEdges: RenderedMacroEdgeItem[] = [];
   for (const item of prepared) {
     const { me, fromPt, toPt, sHwFrom, sHhFrom, sHwTo, sHhTo, isBidir, toSide } = item;
-    let fromOffset: { x: number; y: number } | undefined;
-    let toOffset: { x: number; y: number } | undefined;
+    let shiftedToPt = toPt;
+    let bidirSpread: { x: number; y: number } | null = null;
     const bucket = toSideBuckets.get(`${epKey(me.to)}:${toSide}`) ?? [];
     if (bucket.length > 1) {
       const idx = bucket.indexOf(item);
@@ -134,21 +134,18 @@ export function computeProxyRenderedEdges(params: {
       const maxSpan = horizontal ? Math.max(8, sHhTo * 0.6) : Math.max(8, sHwTo * 0.6);
       const step = Math.min(11, (maxSpan * 2) / Math.max(1, bucket.length - 1));
       const shift = centered * step;
-      toOffset = horizontal ? { x: 0, y: shift } : { x: shift, y: 0 };
+      shiftedToPt = horizontal ? { x: toPt.x, y: toPt.y + shift } : { x: toPt.x + shift, y: toPt.y };
     }
     if (isBidir) {
       const dx = toPt.x - fromPt.x;
       const dy = toPt.y - fromPt.y;
       const len = Math.hypot(dx, dy) || 1;
-      const nx = (-dy / len) * 7;
-      const ny = (dx / len) * 7;
-      fromOffset = { x: (fromOffset?.x ?? 0) + nx, y: (fromOffset?.y ?? 0) + ny };
-      toOffset = { x: (toOffset?.x ?? 0) + nx, y: (toOffset?.y ?? 0) + ny };
+      bidirSpread = { x: (-dy / len) * 10, y: (dx / len) * 10 };
     }
 
     const geom = computeCurvedEdge(
       fromPt,
-      toPt,
+      shiftedToPt,
       sHwFrom,
       sHhFrom,
       sHwTo,
@@ -156,8 +153,8 @@ export function computeProxyRenderedEdges(params: {
       "curve",
       undefined,
       undefined,
-      fromOffset ?? null,
-      toOffset ?? null,
+      null,
+      bidirSpread,
       viewport.scale
     );
     if (!geom) continue;

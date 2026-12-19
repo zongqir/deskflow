@@ -127,7 +127,11 @@ export function useNodeDragSnap({
       const curSelected = selectedIdsRef.current;
 
       if (isTouch && !curSelected.has(node.id)) {
+        try {
         targetEl.setPointerCapture(e.pointerId);
+      } catch {
+        // fallback cleanly
+      }
         startTouchPanGuard({
           targetEl,
           startX: e.clientX,
@@ -158,7 +162,11 @@ export function useNodeDragSnap({
       if (selectionChanged) onSelectIds(dragSet);
       if (!startDrag) return;
 
-      targetEl.setPointerCapture(e.pointerId);
+      try {
+        targetEl.setPointerCapture(e.pointerId);
+      } catch {
+        // fallback cleanly
+      }
 
       const layer = layerRef.current;
       const resolved = resolvedRef.current;
@@ -195,7 +203,11 @@ export function useNodeDragSnap({
       let hoveredAbsorbId: string | null = null;
       let latestHoverFrame: string | null = null;
 
-      const onMove = (ev: PointerEvent) => {
+      const isCancelEnd = (ev: PointerEvent) => ev.type === "pointercancel" || ev.type === "lostpointercapture";
+      let moveRafId: number | null = null;
+      let latestEv: PointerEvent | null = null;
+
+      const processMove = (ev: PointerEvent) => {
         if (pinchRef.current || pinchSessionActiveRef.current || touchPtsRef.current.size >= 2) {
           abortedByPinch = true;
           liveSession?.finish();
@@ -272,10 +284,26 @@ export function useNodeDragSnap({
         liveSession.scheduleFrame(wdx, wdy, nextGuides);
       };
 
+      const onMove = (ev: PointerEvent) => {
+        latestEv = ev;
+        if (moveRafId !== null) return;
+        moveRafId = window.requestAnimationFrame(() => {
+          moveRafId = null;
+          if (latestEv) processMove(latestEv);
+        });
+      };
+
       const onUp = (ev: PointerEvent) => {
+        const cancelled = isCancelEnd(ev);
+        if (moveRafId !== null) {
+          window.cancelAnimationFrame(moveRafId);
+          moveRafId = null;
+          if (!cancelled && latestEv) processMove(latestEv);
+        }
         targetEl.removeEventListener("pointermove", onMove);
         targetEl.removeEventListener("pointerup", onUp);
         targetEl.removeEventListener("pointercancel", onUp);
+        targetEl.removeEventListener("lostpointercapture", onUp);
         const sessionToClose = liveSession;
         liveSession = null;
         if (activeSessionRef.current === sessionToClose) activeSessionRef.current = null;
@@ -283,7 +311,7 @@ export function useNodeDragSnap({
         setAbsorbTargetId(null);
         setHoveredFrameId(null);
         onPromoteHoverChange(null);
-        if (abortedByPinch || pinchSessionActiveRef.current) {
+        if (cancelled || abortedByPinch || pinchSessionActiveRef.current) {
           sessionToClose?.finish();
           return;
         }
@@ -373,6 +401,7 @@ export function useNodeDragSnap({
       targetEl.addEventListener("pointermove", onMove);
       targetEl.addEventListener("pointerup", onUp);
       targetEl.addEventListener("pointercancel", onUp);
+      targetEl.addEventListener("lostpointercapture", onUp);
     },
     [
       activeOrbRef,

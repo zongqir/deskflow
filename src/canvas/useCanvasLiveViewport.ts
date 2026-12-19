@@ -1,12 +1,25 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ViewportState } from "../../shared/types.js";
 import {
-  clamp, computeCameraGlideDuration, computeMacroFrameTitleScale, computeRelativeOverlayTransform,
-  computeStagePosterScale, easeCameraGlide, formatWorldTransform, interpolateCameraViewport,
-  resolveZoomLod, snapViewportToDevicePixels, type AnimateViewportOptions, type Point,
-  type ResolveZoomLodOptions, type SmoothPanToFn, type ZoomLod,
+  computeCameraGlideDuration,
+  easeCameraGlide,
+  formatWorldTransform,
+  interpolateCameraViewport,
+  resolveZoomLod,
+  snapViewportToDevicePixels,
+  type AnimateViewportOptions,
+  type Point,
+  type ResolveZoomLodOptions,
+  type SmoothPanToFn,
+  type ZoomLod,
 } from "../domain/geometry.js";
-import { DEFAULT_SINGLE_BAR_SIZE, resolveSingleBarLayout, type SingleBarAnchor } from "./canvasGeometry.js";
+import { DEFAULT_SINGLE_BAR_SIZE, type SingleBarAnchor } from "./canvasGeometry.js";
+import {
+  applyFloatingBarsDom,
+  applyOverlayAffineDom,
+  syncStageLodDom,
+  type LodDomState,
+} from "./liveViewportHelpers.js";
 import { shouldRebaseViewportForCulling, VIEWPORT_PAN_REBASE_PX } from "./viewportCulling.js";
 
 export interface UseCanvasLiveViewportParams {
@@ -48,11 +61,9 @@ export interface CanvasLiveViewportController {
 
 /**
  * GPU-composited transient camera pipeline with crisp resting text re-rasterization:
- * - Active gesture & wheel glide frames promote layers via `.is-viewport-moving` (`will-change: transform`)
- *   and mutate 3D DOM transforms directly via refs (0 React renders mid-glide)
- * - Screen-space SVG edges & overlays ride the exact affine delta transform in lockstep with cards
- * - On settle, releases `.is-viewport-moving`, snaps offsets to the physical device-pixel grid, and
- *   switches to 2D `translate() scale()` so Blink/WebKit re-rasterize crisp vector text at `scale * DPR`
+ * - Decouples React culling/LOD rebase commits from `.is-viewport-moving` so mid-glide LOD crossings
+ *   never drop GPU layer promotion or cause mid-flight re-rasterization stutter.
+ * - `commitViewport()` always releases `.is-viewport-moving` and snaps offsets to device pixels.
  */
 export function useCanvasLiveViewport({
   stageRef,
@@ -66,14 +77,8 @@ export function useCanvasLiveViewport({
   onLiveViewportFrameRef,
 }: UseCanvasLiveViewportParams): CanvasLiveViewportController {
   const [stageSize, setStageSize] = useState(() => ({
-    w:
-      typeof window !== "undefined"
-        ? Math.round(window.visualViewport?.width ?? window.innerWidth)
-        : 1200,
-    h:
-      typeof window !== "undefined"
-        ? Math.round(window.visualViewport?.height ?? window.innerHeight)
-        : 760,
+    w: typeof window !== "undefined" ? Math.round(window.visualViewport?.width ?? window.innerWidth) : 1200,
+    h: typeof window !== "undefined" ? Math.round(window.visualViewport?.height ?? window.innerHeight) : 760,
   }));
 
   const nodesWorldRef = useRef<HTMLDivElement | null>(null);
@@ -94,9 +99,11 @@ export function useCanvasLiveViewport({
   const isCameraGlidingRef = useRef(false);
   const externalVersionRef = useRef(0);
   const lastZoomPctRef = useRef(Math.round(viewport.scale * 100));
-  const zoomLodRef = useRef<ZoomLod>(resolveZoomLod(viewport.scale, "detail", lodFlagsRef?.current));
-  const lastMacroFrameScaleRef = useRef<number>(0);
-  const lastPosterScaleRef = useRef<number>(0);
+  const lodStateRef = useRef<LodDomState>({
+    zoomLod: resolveZoomLod(viewport.scale, "detail", lodFlagsRef?.current),
+    lastMacroFrameScale: 0,
+    lastPosterScale: 0,
+  });
   const onZoomLodChangeRef = useRef(onZoomLodChange);
   onZoomLodChangeRef.current = onZoomLodChange;
   const panAnimRef = useRef<{ rafId: number; version: number; active: boolean }>({
@@ -148,35 +155,13 @@ export function useCanvasLiveViewport({
 
   const syncLodDom = useCallback(
     (scale: number) => {
-      const stageEl = stageRef.current;
-      const nextLod = resolveZoomLod(scale, zoomLodRef.current, lodFlagsRef?.current);
-      if (nextLod !== zoomLodRef.current || stageEl?.dataset.zoomLod !== nextLod) {
-        const changed = nextLod !== zoomLodRef.current;
-        zoomLodRef.current = nextLod;
-        if (stageEl) stageEl.dataset.zoomLod = nextLod;
-        if (changed) onZoomLodChangeRef.current?.(nextLod);
-      }
-      if (!stageEl) return;
-      if (nextLod === "macro" || nextLod === "stage") {
-        const fs = computeMacroFrameTitleScale(scale, nextLod === "stage" ? 2.75 : undefined);
-        if (Math.abs(fs - lastMacroFrameScaleRef.current) >= 0.03) {
-          lastMacroFrameScaleRef.current = fs;
-          stageEl.style.setProperty("--macro-frame-scale", fs.toFixed(2));
-        }
-      } else if (lastMacroFrameScaleRef.current !== 0) {
-        lastMacroFrameScaleRef.current = 0;
-        stageEl.style.removeProperty("--macro-frame-scale");
-      }
-      if (nextLod === "stage" || nextLod === "zone") {
-        const ps = computeStagePosterScale(scale);
-        if (Math.abs(ps - lastPosterScaleRef.current) >= 0.04) {
-          lastPosterScaleRef.current = ps;
-          stageEl.style.setProperty("--stage-poster-scale", ps.toFixed(2));
-        }
-      } else if (lastPosterScaleRef.current !== 0) {
-        lastPosterScaleRef.current = 0;
-        stageEl.style.removeProperty("--stage-poster-scale");
-      }
+      syncStageLodDom(
+        stageRef.current,
+        scale,
+        lodStateRef.current,
+        lodFlagsRef?.current,
+        onZoomLodChangeRef.current
+      );
     },
     [lodFlagsRef, stageRef]
   );
@@ -195,101 +180,28 @@ export function useCanvasLiveViewport({
     return () => ro.disconnect();
   }, [stageRef, syncLodDom, viewportRef]);
 
-  const applyFloatingBars = useCallback(
-    (live: ViewportState, base: ViewportState) => {
-      if (isCameraGlidingRef.current) return;
-      const { w, h } = stageSizeRef.current;
-      const isAtBase =
-        live.x === base.x && live.y === base.y && live.scale === base.scale;
-      if (isAtBase) {
-        if (multiBarRef.current && multiBarPosRef.current) {
-          multiBarRef.current.style.left = `${multiBarPosRef.current.x}px`;
-          multiBarRef.current.style.top = `${multiBarPosRef.current.y}px`;
-        }
-        if (singleBarRef.current && singleBarAnchorRef.current) {
-          const lay = resolveSingleBarLayout(
-            singleBarAnchorRef.current,
-            singleBarSizeRef.current,
-            { w, h }
-          );
-          singleBarRef.current.style.left = `${lay.x}px`;
-          singleBarRef.current.style.top = `${lay.y}px`;
-          singleBarRef.current.style.visibility = lay.visible ? "visible" : "hidden";
-          singleBarRef.current.style.pointerEvents = lay.visible ? "auto" : "none";
-          singleBarRef.current.dataset.placement = lay.placement;
-        }
-        return;
-      }
-      const { tx, ty, k } = computeRelativeOverlayTransform(base, live, w, h);
-      if (multiBarRef.current && multiBarPosRef.current) {
-        const halfPad = Math.min(175, w / 2);
-        const nx = clamp(
-          multiBarPosRef.current.x * k + tx,
-          halfPad,
-          Math.max(halfPad, w - halfPad)
-        );
-        const ny = clamp(
-          multiBarPosRef.current.y * k + ty,
-          78,
-          Math.max(78, h - 110)
-        );
-        multiBarRef.current.style.left = `${nx}px`;
-        multiBarRef.current.style.top = `${ny}px`;
-      }
-      if (singleBarRef.current && singleBarAnchorRef.current) {
-        const a = singleBarAnchorRef.current;
-        const lay = resolveSingleBarLayout(
-          {
-            cx: a.cx * k + tx,
-            left: a.left * k + tx,
-            right: a.right * k + tx,
-            top: a.top * k + ty,
-            bottom: a.bottom * k + ty,
-          },
-          singleBarSizeRef.current,
-          { w, h }
-        );
-        singleBarRef.current.style.left = `${lay.x}px`;
-        singleBarRef.current.style.top = `${lay.y}px`;
-        singleBarRef.current.style.visibility = lay.visible ? "visible" : "hidden";
-        singleBarRef.current.style.pointerEvents = lay.visible ? "auto" : "none";
-        singleBarRef.current.dataset.placement = lay.placement;
-      }
-    },
-    []
-  );
+  const applyFloatingBars = useCallback((live: ViewportState, base: ViewportState) => {
+    if (isCameraGlidingRef.current) return;
+    applyFloatingBarsDom({
+      live,
+      base,
+      stageSize: stageSizeRef.current,
+      multiBarEl: multiBarRef.current,
+      multiBarPos: multiBarPosRef.current,
+      singleBarEl: singleBarRef.current,
+      singleBarAnchor: singleBarAnchorRef.current,
+      singleBarSize: singleBarSizeRef.current,
+    });
+  }, []);
 
   const applyDom = useCallback(
     (live: ViewportState, base: ViewportState, gpuPromote: boolean, syncBars = true) => {
       const worldTransform = formatWorldTransform(live, gpuPromote);
-      if (nodesWorldRef.current) {
-        nodesWorldRef.current.style.transform = worldTransform;
-      }
-      if (framesWorldRef.current) {
-        framesWorldRef.current.style.transform = worldTransform;
-      }
-
-      const { w, h } = stageSizeRef.current;
-      const isAtBase =
-        live.x === base.x && live.y === base.y && live.scale === base.scale;
-
-      if (isAtBase) {
-        if (edgeSvgRef.current) edgeSvgRef.current.style.transform = "";
-        if (edgeOverlayRef.current) edgeOverlayRef.current.style.transform = "";
-      } else {
-        const { tx, ty, k } = computeRelativeOverlayTransform(base, live, w, h);
-        const overlayTransform = gpuPromote
-          ? `translate3d(${tx}px, ${ty}px, 0) scale(${k})`
-          : `translate(${tx}px, ${ty}px) scale(${k})`;
-        if (edgeSvgRef.current) edgeSvgRef.current.style.transform = overlayTransform;
-        if (edgeOverlayRef.current) edgeOverlayRef.current.style.transform = overlayTransform;
-      }
-      if (syncBars) {
-        applyFloatingBars(live, base);
-      }
-
+      if (nodesWorldRef.current) nodesWorldRef.current.style.transform = worldTransform;
+      if (framesWorldRef.current) framesWorldRef.current.style.transform = worldTransform;
+      applyOverlayAffineDom(edgeSvgRef.current, edgeOverlayRef.current, live, base, stageSizeRef.current, gpuPromote);
+      if (syncBars) applyFloatingBars(live, base);
       onLiveViewportFrameRef?.current?.(live, gpuPromote);
-
       const pctEl = zoomPctRef?.current;
       if (pctEl) {
         const pct = Math.round(live.scale * 100);
@@ -298,7 +210,6 @@ export function useCanvasLiveViewport({
           pctEl.textContent = `${pct}%`;
         }
       }
-
       syncLodDom(live.scale);
     },
     [applyFloatingBars, onLiveViewportFrameRef, syncLodDom, zoomPctRef]
@@ -316,14 +227,20 @@ export function useCanvasLiveViewport({
   const commitViewport = useCallback(
     (next?: ViewportState) => {
       cancelPanAnim();
-      if (!next && !isLiveDirtyRef.current) {
-        setStageMoving(false);
-        return;
-      }
       const raw = next ?? viewportRef.current;
       const { w, h } = stageSizeRef.current;
       const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
       const target = snapViewportToDevicePixels(raw, w, h, dpr);
+      if (
+        !next &&
+        !isLiveDirtyRef.current &&
+        target.x === viewportRef.current.x &&
+        target.y === viewportRef.current.y &&
+        target.scale === viewportRef.current.scale
+      ) {
+        setStageMoving(false);
+        return;
+      }
       viewportRef.current = target;
       lastSelfCommitRef.current = target;
       isLiveDirtyRef.current = false;
@@ -340,9 +257,9 @@ export function useCanvasLiveViewport({
       isLiveDirtyRef.current = true;
       setStageMoving(true);
       const base = baseViewportRef.current;
-      const prevLod = zoomLodRef.current;
+      const prevLod = lodStateRef.current.zoomLod;
       applyDom(next, base, true);
-      const shouldLodRebase = zoomLodRef.current !== prevLod;
+      const shouldLodRebase = lodStateRef.current.zoomLod !== prevLod;
 
       const threshold = opts?.rebaseLogThreshold ?? 0.38;
       const shouldZoomRebase =
@@ -355,8 +272,8 @@ export function useCanvasLiveViewport({
         cullingActive &&
         shouldRebaseViewportForCulling(next, base, VIEWPORT_PAN_REBASE_PX);
       if (shouldZoomRebase || shouldLodRebase || shouldPanRebase) {
+        // Keep isLiveDirtyRef=true so `.is-viewport-moving` stays locked until commitViewport() settles
         lastSelfCommitRef.current = next;
-        isLiveDirtyRef.current = false;
         onCommitViewport(next);
       }
     },
@@ -377,12 +294,8 @@ export function useCanvasLiveViewport({
       externalVersionRef.current += 1;
       const myVersion = externalVersionRef.current;
       const start = { ...viewportRef.current };
-      const dx = target.x - start.x;
-      const dy = target.y - start.y;
-      const ds = target.scale - start.scale;
       const { w, h } = stageSizeRef.current;
-      const effectiveDuration =
-        durationMs ?? computeCameraGlideDuration(start, target, w, h);
+      const effectiveDuration = durationMs ?? computeCameraGlideDuration(start, target, w, h);
 
       const reducedMotion =
         typeof window !== "undefined" &&
@@ -391,14 +304,13 @@ export function useCanvasLiveViewport({
       if (
         reducedMotion ||
         effectiveDuration <= 0 ||
-        (Math.hypot(dx, dy) < 2 && Math.abs(ds) < 0.001)
+        (Math.hypot(target.x - start.x, target.y - start.y) < 2 && Math.abs(target.scale - start.scale) < 0.001)
       ) {
         commitViewport(target);
         opts?.onSettled?.();
         return;
       }
 
-      // Pre-promote GPU compositor layer & suppress floating bars before React commits click state
       isLiveDirtyRef.current = true;
       setStageMoving(true);
       setCameraGliding(true);
@@ -416,9 +328,7 @@ export function useCanvasLiveViewport({
           setCameraGliding(false);
           return;
         }
-        if (startTs === null) {
-          startTs = now;
-        }
+        if (startTs === null) startTs = now;
         const t = Math.min(1, Math.max(0, (now - startTs) / effectiveDuration));
         if (t >= 1) {
           anim.rafId = 0;
@@ -428,22 +338,13 @@ export function useCanvasLiveViewport({
           opts?.onSettled?.();
           return;
         }
-        const eased = easeCameraGlide(t);
-        const frameVp = interpolateCameraViewport(start, target, eased);
+        const frameVp = interpolateCameraViewport(start, target, easeCameraGlide(t));
         applyLiveInternal(frameVp, { rebaseLogThreshold: 0 });
         anim.rafId = window.requestAnimationFrame(tick);
       };
       anim.rafId = window.requestAnimationFrame(tick);
     },
-    [
-      applyDom,
-      applyLiveInternal,
-      cancelPanAnim,
-      commitViewport,
-      setCameraGliding,
-      setStageMoving,
-      viewportRef,
-    ]
+    [applyDom, applyLiveInternal, cancelPanAnim, commitViewport, setCameraGliding, setStageMoving, viewportRef]
   );
 
   const notifyGestureTakeover = useCallback(() => {

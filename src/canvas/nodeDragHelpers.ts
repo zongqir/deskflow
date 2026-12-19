@@ -4,6 +4,7 @@ import {
   findFrameContainingPoint,
   getFrameAncestors,
   getFrameSubtreeFrameIds,
+  isNodeHiddenByCollapsedFrame,
   rectsIntersect,
   type NodeRect,
   type Point,
@@ -11,36 +12,156 @@ import {
   type ResolvedLayerGeometry,
 } from "../domain/index.js";
 
-/** Capture pointer on element (best-effort) and bind window move/up/cancel filtered by pointerId */
+/** Capture pointer on element (best-effort) and bind window move/up/cancel/lostpointercapture/blur. Returns idempotent dispose(). */
 export function bindCapturedWindowPointer(
   el: HTMLElement,
   pointerId: number,
   onMove: (ev: PointerEvent) => void,
-  onEnd: (ev: PointerEvent) => void
-): void {
+  onEnd: (ev: PointerEvent | Event, cancelled: boolean) => void
+): () => void {
   try {
     el.setPointerCapture(pointerId);
   } catch {
     // Fallback to window listeners when pointer capture is unavailable
   }
-  const handleMove = (ev: PointerEvent) => {
-    if (ev.pointerId === pointerId) onMove(ev);
-  };
-  const handleEnd = (ev: PointerEvent) => {
-    if (ev.pointerId !== pointerId) return;
+  let done = false;
+  const detach = () => {
     window.removeEventListener("pointermove", handleMove);
     window.removeEventListener("pointerup", handleEnd);
-    window.removeEventListener("pointercancel", handleEnd);
+    window.removeEventListener("pointercancel", handleCancel);
+    window.removeEventListener("blur", handleBlur);
+    el.removeEventListener("lostpointercapture", handleLostCapture);
     try {
       if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId);
     } catch {
       // ignore
     }
-    onEnd(ev);
+  };
+  const finish = (ev: PointerEvent | Event, cancelled: boolean) => {
+    if (done) return;
+    done = true;
+    detach();
+    onEnd(ev, cancelled);
+  };
+  const handleMove = (ev: PointerEvent) => {
+    if (!done && ev.pointerId === pointerId) onMove(ev);
+  };
+  const handleEnd = (ev: PointerEvent) => {
+    if (ev.pointerId === pointerId) finish(ev, false);
+  };
+  const handleCancel = (ev: PointerEvent) => {
+    if (ev.pointerId === pointerId) finish(ev, true);
+  };
+  const handleLostCapture = (ev: PointerEvent) => {
+    if (ev.pointerId === pointerId) finish(ev, true);
+  };
+  const handleBlur = (ev: Event) => {
+    finish(ev, true);
   };
   window.addEventListener("pointermove", handleMove);
   window.addEventListener("pointerup", handleEnd);
-  window.addEventListener("pointercancel", handleEnd);
+  window.addEventListener("pointercancel", handleCancel);
+  window.addEventListener("blur", handleBlur);
+  el.addEventListener("lostpointercapture", handleLostCapture);
+  return () => {
+    if (done) return;
+    done = true;
+    detach();
+  };
+}
+
+export interface MarqueeRectSnapshot {
+  nodes: Array<{ id: string; rect: Rect }>;
+  frames: Array<{ id: string; folded: boolean; rect: Rect; barRect: Rect | null }>;
+}
+
+/** Snapshot DOM rects once on marquee pointerdown to avoid per-pointermove layout thrash. */
+export function snapshotMarqueeRects(stageEl: HTMLElement, stageRect: DOMRect): MarqueeRectSnapshot {
+  const nodes: Array<{ id: string; rect: Rect }> = [];
+  stageEl.querySelectorAll<HTMLElement>("[data-node-id]").forEach((el) => {
+    const id = el.dataset.nodeId;
+    if (!id) return;
+    const r = el.getBoundingClientRect();
+    nodes.push({
+      id,
+      rect: {
+        left: r.left - stageRect.left,
+        top: r.top - stageRect.top,
+        right: r.right - stageRect.left,
+        bottom: r.bottom - stageRect.top,
+      },
+    });
+  });
+  const frames: Array<{ id: string; folded: boolean; rect: Rect; barRect: Rect | null }> = [];
+  stageEl.querySelectorAll<HTMLElement>("[data-frame-id]").forEach((el) => {
+    const fid = el.dataset.frameId;
+    if (!fid) return;
+    const r = el.getBoundingClientRect();
+    const barEl = el.querySelector<HTMLElement>(':scope > [data-testid="stage-frame-bar"]');
+    const br = barEl ? barEl.getBoundingClientRect() : null;
+    frames.push({
+      id: fid,
+      folded: el.dataset.folded === "true",
+      rect: {
+        left: r.left - stageRect.left,
+        top: r.top - stageRect.top,
+        right: r.right - stageRect.left,
+        bottom: r.bottom - stageRect.top,
+      },
+      barRect: br
+        ? {
+            left: br.left - stageRect.left,
+            top: br.top - stageRect.top,
+            right: br.right - stageRect.left,
+            bottom: br.bottom - stageRect.top,
+          }
+        : null,
+    });
+  });
+  return { nodes, frames };
+}
+
+/** Collect StageFrame and CardNode IDs intersecting a marquee box from a cached snapshot (or live DOM). */
+export function collectMarqueeSelectionFromSnapshot(
+  snapshot: MarqueeRectSnapshot,
+  box: Rect,
+  layer: CanvasLayer
+): { nodeIds: Set<string>; frameIds: Set<string> } {
+  const rawFrameIds = new Set<string>();
+  for (const f of snapshot.frames) {
+    if (f.folded) {
+      if (rectsIntersect(box, f.rect)) rawFrameIds.add(f.id);
+      continue;
+    }
+    const enclosed =
+      box.left <= f.rect.left &&
+      box.right >= f.rect.right &&
+      box.top <= f.rect.top &&
+      box.bottom >= f.rect.bottom;
+    if (enclosed || (f.barRect && rectsIntersect(box, f.barRect))) {
+      rawFrameIds.add(f.id);
+    }
+  }
+  const frames = layer.frames ?? [];
+  const frameById = buildFrameMap(frames);
+  const frameIds = new Set<string>();
+  for (const fid of rawFrameIds) {
+    const hasSelectedAncestor = getFrameAncestors(fid, frameById).some((aid) => rawFrameIds.has(aid));
+    if (!hasSelectedAncestor) frameIds.add(fid);
+  }
+  const coveredSubtreeFrameIds = new Set<string>();
+  for (const fid of frameIds) {
+    for (const sid of getFrameSubtreeFrameIds(fid, frames)) coveredSubtreeFrameIds.add(sid);
+  }
+  const nodeById = new Map(layer.nodes.map((n) => [n.id, n]));
+  const nodeIds = new Set<string>();
+  for (const n of snapshot.nodes) {
+    if (!rectsIntersect(box, n.rect)) continue;
+    const item = nodeById.get(n.id);
+    if (item?.frameId && coveredSubtreeFrameIds.has(item.frameId)) continue;
+    nodeIds.add(n.id);
+  }
+  return { nodeIds, frameIds };
 }
 
 /** Collect all canvas node IDs intersecting a stage-local marquee rectangle */
@@ -213,9 +334,10 @@ export function buildDragSelectionSnapshot(
     if (r) origins.set(id, r);
   }
 
+  const frameById = buildFrameMap(layer.frames);
   const otherRects: NodeRect[] = [];
   for (const n of layer.nodes) {
-    if (visualDragIds.has(n.id)) continue;
+    if (visualDragIds.has(n.id) || isNodeHiddenByCollapsedFrame(n, frameById)) continue;
     const r = resolved.rects.get(n.id);
     if (r) otherRects.push(r);
   }
@@ -301,12 +423,18 @@ export function startTouchPanGuard(params: {
     }
   };
   const onUp = (ev: PointerEvent) => {
+    const isCancel = ev.type === "pointercancel" || ev.type === "lostpointercapture";
     targetEl.removeEventListener("pointermove", onMove);
     targetEl.removeEventListener("pointerup", onUp);
     targetEl.removeEventListener("pointercancel", onUp);
+    targetEl.removeEventListener("lostpointercapture", onUp);
     if (panRafId !== null) {
       window.cancelAnimationFrame(panRafId);
       panRafId = null;
+    }
+    if (isCancel) {
+      if (panned) commitViewport();
+      return;
     }
     if (panned && latestPanVp && !abortedByPinch) {
       commitViewport(latestPanVp);
@@ -318,4 +446,5 @@ export function startTouchPanGuard(params: {
   targetEl.addEventListener("pointermove", onMove);
   targetEl.addEventListener("pointerup", onUp);
   targetEl.addEventListener("pointercancel", onUp);
+  targetEl.addEventListener("lostpointercapture", onUp);
 }

@@ -109,7 +109,7 @@ export async function layoutCompoundStagesWithElk(
   const hasContent = (fid: string): boolean => {
     const f = frameById.get(fid);
     if (!f) return false;
-    if (f.collapsed) return true;
+    if (f.collapsed || (f.parentFrameId && frameById.has(f.parentFrameId))) return true;
     return (directByFrame.get(fid)?.length ?? 0) > 0 || getChildFrameIds(fid, frames).some(hasContent);
   };
 

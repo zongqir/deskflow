@@ -166,6 +166,9 @@ export function useBoardActions(params: UseBoardActionsParams) {
     [mutateBoard, path]
   );
 
+  const { measureCurrentLayerBoxes, handleAutoLayoutBatch } = view;
+  const { handleDeleteNodes: deleteCardNodes } = cards;
+  const { setSelectedIds, showToast } = params;
   const handleResizeNode = useCallback(
     (
       nodeId: string,
@@ -190,7 +193,7 @@ export function useBoardActions(params: UseBoardActionsParams) {
         const nextH = resolveDim(nextSize.h, curNode.h, clampCardHeight);
         if ((curNode.w ?? undefined) === nextW && (curNode.h ?? undefined) === nextH) return;
       }
-      const boxes = view.measureCurrentLayerBoxes();
+      const boxes = measureCurrentLayerBoxes();
       mutateBoard((prev) =>
         updateLayerAtPath(prev, path, (layer) => {
           const target = layer.nodes.find((n) => n.id === nodeId);
@@ -233,20 +236,20 @@ export function useBoardActions(params: UseBoardActionsParams) {
         })
       );
     },
-    [boardRef, mutateBoard, path, view]
+    [boardRef, measureCurrentLayerBoxes, mutateBoard, path]
   );
 
   const handleDeleteNodesWithFrames = useCallback(
     (nodeIds: string[], opts?: { silent?: boolean }) => {
       const selFrameIds = Array.from(useUiTransientStore.getState().selectedFrameIds);
       if (selFrameIds.length === 0) {
-        if (nodeIds.length > 0) cards.handleDeleteNodes(nodeIds, opts);
+        if (nodeIds.length > 0) deleteCardNodes(nodeIds, opts);
         return;
       }
       // Single atomic mutateBoard so deleting cards + StageFrames (or cutting a StageFrame) undoes in 1 Cmd+Z
       const frameDelSet = new Set(selFrameIds);
       const nodeDelSet = new Set(nodeIds);
-      const boxes = view.measureCurrentLayerBoxes();
+      const boxes = measureCurrentLayerBoxes();
       mutateBoard((prev) =>
         updateLayerAtPath(prev, path, (layer) => {
           if (nodeDelSet.size > 0) deleteNodesPreservingTrees(layer, nodeDelSet, boxes);
@@ -257,10 +260,10 @@ export function useBoardActions(params: UseBoardActionsParams) {
           expandStageFramesToFit(layer, boxes);
         })
       );
-      params.setSelectedIds(new Set());
+      setSelectedIds(new Set());
       useUiTransientStore.getState().clearSelectedFrameIds();
       if (!opts?.silent) {
-        params.showToast(
+        showToast(
           nodeIds.length === 0
             ? t("toast.removedFramesOnly", { frames: selFrameIds.length })
             : t("toast.removedNodesAndFrames", { nodes: nodeIds.length, frames: selFrameIds.length }),
@@ -268,14 +271,14 @@ export function useBoardActions(params: UseBoardActionsParams) {
         );
       }
     },
-    [cards, mutateBoard, params, path, view]
+    [deleteCardNodes, measureCurrentLayerBoxes, mutateBoard, path, setSelectedIds, showToast]
   );
 
   const handleAutoLayoutBatchWithFrames = useCallback(
     (nodeIds: string[]) => {
       const selFrameIds = useUiTransientStore.getState().selectedFrameIds;
       if (selFrameIds.size === 0) {
-        view.handleAutoLayoutBatch(nodeIds);
+        handleAutoLayoutBatch(nodeIds);
         return;
       }
       const coveredFids = new Set<string>();
@@ -286,9 +289,9 @@ export function useBoardActions(params: UseBoardActionsParams) {
       for (const n of currentLayer.nodes) {
         if (n.frameId && coveredFids.has(n.frameId)) merged.add(n.id);
       }
-      if (merged.size > 0) view.handleAutoLayoutBatch(Array.from(merged));
+      if (merged.size > 0) handleAutoLayoutBatch(Array.from(merged));
     },
-    [currentLayer.frames, currentLayer.nodes, view]
+    [currentLayer.frames, currentLayer.nodes, handleAutoLayoutBatch]
   );
 
   return useMemo(

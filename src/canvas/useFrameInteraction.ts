@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CanvasLayer, CardNode, OrbKind, StageFrame, ViewportState } from "../../shared/types.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import {
+  buildFrameMap,
   canNestStageFrame,
   estimateCardBox,
   findFrameContainingPoint,
@@ -78,14 +79,22 @@ export function useFrameInteraction({
     ? (layerFrames ?? []).find((f) => f.id === pendingRenameFrameId)
     : undefined;
   const pendingId = pendingTarget?.id ?? null;
-  const pendingTitle = pendingTarget?.title ?? "";
+  const activeDragDisposeRef = useRef<(() => void) | null>(null);
+  const frameTitle = pendingTarget?.title ?? "";
+
+  useEffect(() => {
+    return () => {
+      activeDragDisposeRef.current?.();
+      activeDragDisposeRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (!pendingId) return;
     setEditingFrameId(pendingId);
-    setFrameDraft(pendingTitle);
+    setFrameDraft(frameTitle);
     useUiTransientStore.getState().clearPendingRenameFrame();
-  }, [pendingId, pendingTitle]);
+  }, [pendingId, frameTitle]);
 
   const handleFrameBarDown = (e: React.PointerEvent, frame: StageFrame, allowTapUnfold = false) => {
     if (
@@ -188,7 +197,8 @@ export function useFrameInteraction({
     const carriedSet = new Set(carriedOrigins.keys());
     const movedFrameIds = new Set<string>([frame.id, ...carriedFrameOrigins.keys()]);
 
-    bindCapturedWindowPointer(
+    activeDragDisposeRef.current?.();
+    activeDragDisposeRef.current = bindCapturedWindowPointer(
       barEl,
       e.pointerId,
       (ev) => {
@@ -227,16 +237,25 @@ export function useFrameInteraction({
         latestDelta = { x: wdx, y: wdy };
         let nextHover: string | null = null;
         if (!isPartOfMultiSel && (curLayer.frames?.length ?? 0) > 1) {
-          const candId = findFrameContainingPoint(
-            { x: origX + wdx + origW / 2, y: origY + wdy + origH / 2 },
-            curLayer,
-            resolved.frameRects,
-            frame.id,
-            frame.id
-          );
-          const cand = candId ? (curLayer.frames ?? []).find((f) => f.id === candId) : null;
-          if (cand && !cand.collapsed && canNestStageFrame(curLayer.frames, frame.id, cand.id)) {
-            nextHover = cand.id;
+          const frameById = buildFrameMap(curLayer.frames);
+          let curCandId: string | undefined =
+            findFrameContainingPoint(
+              { x: origX + wdx + origW / 2, y: origY + wdy + origH / 2 },
+              curLayer,
+              resolved.frameRects,
+              frame.id,
+              frame.id
+            ) ?? undefined;
+          const seen = new Set<string>();
+          while (curCandId && !seen.has(curCandId)) {
+            seen.add(curCandId);
+            const cand = frameById.get(curCandId);
+            if (!cand) break;
+            if (!cand.collapsed && canNestStageFrame(curLayer.frames, frame.id, cand.id)) {
+              nextHover = cand.id;
+              break;
+            }
+            curCandId = cand.parentFrameId;
           }
         }
         if (nextHover !== latestHoverTarget) {
@@ -245,12 +264,13 @@ export function useFrameInteraction({
         }
         liveSession.scheduleFrame(wdx, wdy, null);
       },
-      () => {
+      (_ev, cancelled) => {
+        activeDragDisposeRef.current = null;
         const sessionToClose = liveSession;
         liveSession = null;
         setDraggingFrameId(null);
         setFrameDropHoverId(null);
-        if (!abortedByPinch && moved) {
+        if (!cancelled && !abortedByPinch && moved) {
           const nextCarried = new Map<string, Point>();
           carriedOrigins.forEach((p, id) => {
             nextCarried.set(id, { x: p.x + latestDelta.x, y: p.y + latestDelta.y });
@@ -276,7 +296,7 @@ export function useFrameInteraction({
           );
         } else {
           sessionToClose?.finish();
-          if (!abortedByPinch && !moved) {
+          if (!cancelled && !abortedByPinch && !moved) {
             if (allowTapUnfold && frame.collapsed) {
               onToggleFrameCollapsed?.(frame.id);
             } else if (isPartOfMultiSel && !frame.collapsed) {
@@ -315,7 +335,9 @@ export function useFrameInteraction({
     let abortedByPinch = false;
     let latestRect: FrameRect | null = null;
 
-    bindCapturedWindowPointer(
+    let resizeRafId: number | null = null;
+    activeDragDisposeRef.current?.();
+    activeDragDisposeRef.current = bindCapturedWindowPointer(
       resEl,
       e.pointerId,
       (ev) => {
@@ -351,11 +373,21 @@ export function useFrameInteraction({
         }
 
         latestRect = { x: nx, y: ny, w: nw, h: nh };
-        setFrameResizePreview({ frameId: frame.id, rect: latestRect });
+        if (resizeRafId === null) {
+          resizeRafId = window.requestAnimationFrame(() => {
+            resizeRafId = null;
+            if (!abortedByPinch && latestRect) setFrameResizePreview({ frameId: frame.id, rect: latestRect });
+          });
+        }
       },
-      () => {
+      (_ev, cancelled) => {
+        activeDragDisposeRef.current = null;
+        if (resizeRafId !== null) {
+          window.cancelAnimationFrame(resizeRafId);
+          resizeRafId = null;
+        }
         setFrameResizePreview(null);
-        if (!abortedByPinch && moved && latestRect) onResizeFrame(frame.id, latestRect);
+        if (!cancelled && !abortedByPinch && moved && latestRect) onResizeFrame(frame.id, latestRect);
       }
     );
   };

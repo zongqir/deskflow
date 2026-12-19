@@ -10,7 +10,15 @@ export interface NodeHalfSize {
 
 const COMPACT_MACRO_MIN_H = 64;
 
-function measureNodeEl(el: HTMLElement): NodeHalfSize | null {
+interface PendingMeasure {
+  id: string;
+  el: HTMLElement;
+  nextCompactAttr: "true" | "false";
+  size: NodeHalfSize;
+}
+
+/** Pure DOM read pass so batched measurements avoid interleaved read-write-read layout thrash. */
+function readNodeMetrics(el: HTMLElement): Omit<PendingMeasure, "id"> | null {
   const hw = el.offsetWidth / 2;
   const hh = el.offsetHeight / 2;
   if (hw <= 0 || hh <= 0) return null;
@@ -18,18 +26,19 @@ function measureNodeEl(el: HTMLElement): NodeHalfSize | null {
     hh * 2 >= COMPACT_MACRO_MIN_H &&
     !el.classList.contains("is-portal") &&
     !el.classList.contains("shape-decision");
-  const nextAttr = isCompact ? "true" : "false";
-  if (el.dataset.macroCompact !== nextAttr) {
-    el.dataset.macroCompact = nextAttr;
-  }
-  if (!isCompact) return { hw, hh };
+  const nextCompactAttr: "true" | "false" = isCompact ? "true" : "false";
+  if (!isCompact) return { el, nextCompactAttr, size: { hw, hh } };
   const pill = el.querySelector<HTMLElement>("[data-macro-pill]");
   const pw = pill ? pill.offsetWidth : 0;
   const ph = pill ? pill.offsetHeight : 0;
   if (pw > 0 && ph > 0) {
-    return { hw, hh, macroHw: Math.min(hw, pw / 2), macroHh: Math.min(hh, ph / 2) };
+    return {
+      el,
+      nextCompactAttr,
+      size: { hw, hh, macroHw: Math.min(hw, pw / 2), macroHh: Math.min(hh, ph / 2) },
+    };
   }
-  return { hw, hh };
+  return { el, nextCompactAttr, size: { hw, hh } };
 }
 
 function halfSizeChanged(a: NodeHalfSize | undefined, b: NodeHalfSize): boolean {
@@ -43,8 +52,9 @@ function halfSizeChanged(a: NodeHalfSize | undefined, b: NodeHalfSize): boolean 
 
 /**
  * Observes world-space card dimensions (offsetWidth / offsetHeight, invariant under CSS scale)
- * and compact macro title pill bounds via same-order useLayoutEffect hooks so initial SVG edge
- * routing never collapses (Pitfall P1) and macro LOD edges stay flush on compact title pills.
+ * and compact macro title pill bounds via same-order useLayoutEffect hooks:
+ * - Preserves cached dimensions for culled/collapsed cards while they stay in `nodes` (only prunes deleted IDs).
+ * - Batches DOM reads before dataset writes to avoid layout thrashing on large layers.
  */
 export function useNodeSizeObserver(
   stageRef: React.RefObject<HTMLDivElement | null>,
@@ -54,6 +64,8 @@ export function useNodeSizeObserver(
     () => new Map()
   );
 
+  const liveNodeIdsRef = useRef<Set<string>>(new Set());
+  liveNodeIdsRef.current = useMemo(() => new Set(nodes.map((n) => n.id)), [nodes]);
   const observedElsRef = useRef<Map<string, HTMLElement>>(new Map());
   const nodeRoRef = useRef<ResizeObserver | null>(null);
   const syncDomRef = useRef<() => void>(() => {});
@@ -71,56 +83,71 @@ export function useNodeSizeObserver(
         if (id) currentEls.set(id, el);
       });
 
-      const removedIds: string[] = [];
       for (const [id, el] of observed.entries()) {
         if (currentEls.get(id) !== el) {
           ro.unobserve(el);
           observed.delete(id);
-          if (!currentEls.has(id)) removedIds.push(id);
         }
       }
 
-      const measuredEntries: Array<[string, NodeHalfSize]> = [];
+      const pending: PendingMeasure[] = [];
       for (const [id, el] of currentEls.entries()) {
         if (observed.get(id) !== el) {
           observed.set(id, el);
           ro.observe(el);
         }
-        const sz = measureNodeEl(el);
-        if (sz) measuredEntries.push([id, sz]);
+        const m = readNodeMetrics(el);
+        if (m) pending.push({ id, ...m });
+      }
+      // Write phase strictly after all reads
+      for (const item of pending) {
+        if (item.el.dataset.macroCompact !== item.nextCompactAttr) {
+          item.el.dataset.macroCompact = item.nextCompactAttr;
+        }
       }
 
-      if (removedIds.length > 0 || measuredEntries.length > 0) {
-        setWorldNodeHalfSizes((prev) => {
-          let changed = false;
-          const next = new Map(prev);
-          for (const id of removedIds) {
-            if (next.delete(id)) changed = true;
+      const liveIds = liveNodeIdsRef.current;
+      setWorldNodeHalfSizes((prev) => {
+        let changed = false;
+        const next = new Map(prev);
+        for (const id of prev.keys()) {
+          if (!liveIds.has(id)) {
+            next.delete(id);
+            changed = true;
           }
-          for (const [id, sz] of measuredEntries) {
-            if (halfSizeChanged(prev.get(id), sz)) {
-              next.set(id, sz);
-              changed = true;
-            }
+        }
+        for (const item of pending) {
+          if (halfSizeChanged(prev.get(item.id), item.size)) {
+            next.set(item.id, item.size);
+            changed = true;
           }
-          return changed ? next : prev;
-        });
-      }
+        }
+        return changed ? next : prev;
+      });
     };
     syncDomRef.current = syncDom;
 
     const ro = new ResizeObserver((entries) => {
+      const pending: PendingMeasure[] = [];
+      for (const entry of entries) {
+        const el = entry.target as HTMLElement;
+        const id = el.dataset.nodeId;
+        if (!id) continue;
+        const m = readNodeMetrics(el);
+        if (m) pending.push({ id, ...m });
+      }
+      for (const item of pending) {
+        if (item.el.dataset.macroCompact !== item.nextCompactAttr) {
+          item.el.dataset.macroCompact = item.nextCompactAttr;
+        }
+      }
+      if (pending.length === 0) return;
       setWorldNodeHalfSizes((prev) => {
         let changed = false;
         const next = new Map(prev);
-        for (const entry of entries) {
-          const el = entry.target as HTMLElement;
-          const id = el.dataset.nodeId;
-          if (!id) continue;
-          const sz = measureNodeEl(el);
-          if (!sz) continue;
-          if (halfSizeChanged(prev.get(id), sz)) {
-            next.set(id, sz);
+        for (const item of pending) {
+          if (halfSizeChanged(prev.get(item.id), item.size)) {
+            next.set(item.id, item.size);
             changed = true;
           }
         }

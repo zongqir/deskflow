@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CanvasLayer, CardNode, EdgeItem, OrbKind, PortSide, StageFrame, ViewportState } from "../../shared/types.js";
 import {
   pickNearestPortSide,
@@ -7,6 +7,7 @@ import {
   type ResolvedLayerGeometry,
 } from "../domain/index.js";
 import { screenToWorld, type Point } from "../domain/geometry.js";
+import { bindCapturedWindowPointer } from "./nodeDragHelpers.js";
 import { useFrameInteraction } from "./useFrameInteraction.js";
 import type { LiveLinkState } from "./canvasTypes.js";
 
@@ -74,6 +75,7 @@ export function useEdgeAndFrameDrag({
   const [bendPreview, setBendPreview] = useState<{ edgeId: string; bend: Point } | null>(null);
   const [editingEdgeId, setEditingEdgeId] = useState<string | null>(null);
   const [edgeDraft, setEdgeDraft] = useState("");
+  const activeLinkDisposeRef = useRef<(() => void) | null>(null);
   const frameUi = useFrameInteraction({
     stageRef,
     edgeSvgRef,
@@ -97,6 +99,11 @@ export function useEdgeAndFrameDrag({
     onToggleFrameCollapsed,
   });
 
+  useEffect(() => () => {
+    activeLinkDisposeRef.current?.();
+    activeLinkDisposeRef.current = null;
+  }, []);
+
   const handleLinkPortDown = useCallback(
     (e: React.PointerEvent, fromNode: CardNode, side: PortSide) => {
       if (e.button !== 0 || spaceDownRef.current) return;
@@ -104,19 +111,20 @@ export function useEdgeAndFrameDrag({
       const portEl = e.currentTarget as HTMLElement;
       const stageEl = stageRef.current;
       if (!stageEl) return;
-      const activePointerId = e.pointerId;
       const isTouch = e.pointerType === "touch";
       const tapSlop = isTouch ? 12 : 6;
       const dragSpawnDist = isTouch ? 28 : 18;
-      try {
-        portEl.setPointerCapture(activePointerId);
-      } catch {
-        // Fallback cleanly to window pointer listeners when capture is unavailable
-      }
 
       const stageRect = stageEl.getBoundingClientRect();
       const srcNodeEl = portEl.closest("[data-node-id]") as HTMLElement | null;
       const srcBox = srcNodeEl ? srcNodeEl.getBoundingClientRect() : null;
+      const candRects: Array<{ id: string; rect: DOMRect }> = [];
+      stageEl.querySelectorAll<HTMLElement>("[data-node-id]").forEach((cand) => {
+        const cid = cand.dataset.nodeId;
+        if (!cid || cid === fromNode.id) return;
+        candRects.push({ id: cid, rect: cand.getBoundingClientRect() });
+      });
+
       const startX = e.clientX;
       const startY = e.clientY;
       let maxDist = 0;
@@ -125,11 +133,14 @@ export function useEdgeAndFrameDrag({
       let currentHovered: string | null = null;
       let currentHoveredSide: PortSide | null = null;
       let currentResolvedSide: PortSide = side;
+      let moveRafId: number | null = null;
+      let latestEv: PointerEvent | null = null;
 
-      const onMove = (ev: PointerEvent) => {
-        if (ev.pointerId !== activePointerId) return;
+      const processMove = (ev: PointerEvent) => {
         if (isTouch && (pinchRef.current || touchPtsRef.current.size >= 2)) {
-          cleanup();
+          activeLinkDisposeRef.current?.();
+          activeLinkDisposeRef.current = null;
+          setLiveLink(null);
           return;
         }
         const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY);
@@ -143,10 +154,8 @@ export function useEdgeAndFrameDrag({
         let hitRect: DOMRect | null = null;
         let bestEdgeDistSq = Infinity;
         let bestCenterDistSq = Infinity;
-        stageEl.querySelectorAll<HTMLElement>("[data-node-id]").forEach((cand) => {
-          const cid = cand.dataset.nodeId;
-          if (!cid || cid === fromNode.id) return;
-          const r = cand.getBoundingClientRect();
+        for (const cand of candRects) {
+          const r = cand.rect;
           if (
             ev.clientX >= r.left - 18 &&
             ev.clientX <= r.right + 18 &&
@@ -165,11 +174,11 @@ export function useEdgeAndFrameDrag({
             ) {
               bestEdgeDistSq = edgeDistSq;
               bestCenterDistSq = centerDistSq;
-              hitId = cid;
+              hitId = cand.id;
               hitRect = r;
             }
           }
-        });
+        }
         const hitSide: PortSide | null =
           hitId && hitRect
             ? pickNearestPortSide({ x: ev.clientX, y: ev.clientY }, hitRect)
@@ -178,10 +187,7 @@ export function useEdgeAndFrameDrag({
           ? resolveDragSourcePortSide(
               srcBox,
               hitRect
-                ? {
-                    x: ((hitRect as DOMRect).left + (hitRect as DOMRect).right) / 2,
-                    y: ((hitRect as DOMRect).top + (hitRect as DOMRect).bottom) / 2,
-                  }
+                ? { x: (hitRect.left + hitRect.right) / 2, y: (hitRect.top + hitRect.bottom) / 2 }
                 : { x: ev.clientX, y: ev.clientY },
               side,
               hitSide,
@@ -201,52 +207,43 @@ export function useEdgeAndFrameDrag({
         });
       };
 
-      const cleanup = () => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("pointercancel", onCancel);
-        try {
-          if (portEl.hasPointerCapture(activePointerId)) {
-            portEl.releasePointerCapture(activePointerId);
+      activeLinkDisposeRef.current?.();
+      activeLinkDisposeRef.current = bindCapturedWindowPointer(
+        portEl,
+        e.pointerId,
+        (ev) => {
+          latestEv = ev;
+          if (moveRafId !== null) return;
+          moveRafId = window.requestAnimationFrame(() => {
+            moveRafId = null;
+            if (latestEv) processMove(latestEv);
+          });
+        },
+        (_ev, cancelled) => {
+          activeLinkDisposeRef.current = null;
+          if (moveRafId !== null) {
+            window.cancelAnimationFrame(moveRafId);
+            moveRafId = null;
+            if (!cancelled && latestEv) processMove(latestEv);
           }
-        } catch {
-          // ignore
+          setLiveLink(null);
+          if (cancelled) return;
+          if (currentHovered) {
+            onToggleEdge(fromNode.id, currentHovered, currentResolvedSide, currentHoveredSide ?? undefined);
+          } else if (maxDist <= tapSlop) {
+            onSpawnFromPort(fromNode, side);
+          } else if (lastDist >= dragSpawnDist) {
+            const dropWorld = screenToWorld(
+              lastScreen.x,
+              lastScreen.y,
+              viewportRef.current,
+              stageRect.width,
+              stageRect.height
+            );
+            onSpawnFromPort(fromNode, currentResolvedSide, dropWorld);
+          }
         }
-        setLiveLink(null);
-      };
-
-      const onCancel = (ev: PointerEvent) => {
-        if (ev.pointerId !== activePointerId) return;
-        cleanup();
-      };
-
-      const onUp = (ev: PointerEvent) => {
-        if (ev.pointerId !== activePointerId) return;
-        cleanup();
-        if (currentHovered) {
-          onToggleEdge(
-            fromNode.id,
-            currentHovered,
-            currentResolvedSide,
-            currentHoveredSide ?? undefined
-          );
-        } else if (maxDist <= tapSlop) {
-          onSpawnFromPort(fromNode, side);
-        } else if (lastDist >= dragSpawnDist) {
-          const dropWorld = screenToWorld(
-            lastScreen.x,
-            lastScreen.y,
-            viewportRef.current,
-            stageRect.width,
-            stageRect.height
-          );
-          onSpawnFromPort(fromNode, currentResolvedSide, dropWorld);
-        }
-      };
-
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
-      window.addEventListener("pointercancel", onCancel);
+      );
     },
     [onSpawnFromPort, onToggleEdge, pinchRef, spaceDownRef, stageRef, touchPtsRef, viewportRef]
   );
@@ -268,40 +265,47 @@ export function useEdgeAndFrameDrag({
     const handleEl = e.currentTarget as HTMLElement;
     const stageEl = stageRef.current;
     if (!stageEl) return;
-    handleEl.setPointerCapture(e.pointerId);
 
     const stageRect = stageEl.getBoundingClientRect();
     const sx = e.clientX;
     const sy = e.clientY;
     let moved = false;
     let latestBend: Point | null = null;
+    let bendRafId: number | null = null;
 
-    const onMove = (ev: PointerEvent) => {
-      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 3) {
-        moved = true;
-        setDraggingEdgeId(edge.id);
+    activeLinkDisposeRef.current?.();
+    activeLinkDisposeRef.current = bindCapturedWindowPointer(
+      handleEl,
+      e.pointerId,
+      (ev) => {
+        if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 3) {
+          moved = true;
+          setDraggingEdgeId(edge.id);
+        }
+        if (!moved) return;
+        const sc = viewportRef.current.scale;
+        latestBend = {
+          x: Math.round((ev.clientX - stageRect.left - baseMid.x) / sc),
+          y: Math.round((ev.clientY - stageRect.top - baseMid.y) / sc),
+        };
+        if (bendRafId === null) {
+          bendRafId = window.requestAnimationFrame(() => {
+            bendRafId = null;
+            if (latestBend) setBendPreview({ edgeId: edge.id, bend: latestBend });
+          });
+        }
+      },
+      (_ev, cancelled) => {
+        activeLinkDisposeRef.current = null;
+        if (bendRafId !== null) {
+          window.cancelAnimationFrame(bendRafId);
+          bendRafId = null;
+        }
+        setDraggingEdgeId(null);
+        setBendPreview(null);
+        if (!cancelled && moved && latestBend) onBendEdge(edge.id, latestBend);
       }
-      if (!moved) return;
-      const sc = viewportRef.current.scale;
-      latestBend = {
-        x: Math.round((ev.clientX - stageRect.left - baseMid.x) / sc),
-        y: Math.round((ev.clientY - stageRect.top - baseMid.y) / sc),
-      };
-      setBendPreview({ edgeId: edge.id, bend: latestBend });
-    };
-
-    const onUp = () => {
-      handleEl.removeEventListener("pointermove", onMove);
-      handleEl.removeEventListener("pointerup", onUp);
-      handleEl.removeEventListener("pointercancel", onUp);
-      setDraggingEdgeId(null);
-      setBendPreview(null);
-      if (moved && latestBend) onBendEdge(edge.id, latestBend);
-    };
-
-    handleEl.addEventListener("pointermove", onMove);
-    handleEl.addEventListener("pointerup", onUp);
-    handleEl.addEventListener("pointercancel", onUp);
+    );
   };
 
   return {

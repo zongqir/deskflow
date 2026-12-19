@@ -194,13 +194,13 @@ export function computeObstacleFreeOrthoWaypoints(
 
   const isClean = (pts: Point[]): boolean => {
     const clean = simplifyOrthoPoints(pts);
-    for (let i = 1; i < clean.length - 1; i++) {
-      if (orthoSegHitsRect(clean[i - 1], clean[i], boxA) && i > 1) return false;
-      if (orthoSegHitsRect(clean[i - 1], clean[i], boxB) && i < clean.length - 1) return false;
+    for (let i = 1; i < clean.length; i++) {
+      if (i > 1 && orthoSegHitsRect(clean[i - 1], clean[i], boxA)) return false;
+      if (i < clean.length - 1 && orthoSegHitsRect(clean[i - 1], clean[i], boxB)) return false;
     }
-    for (let i = 1; i < pts.length - 2; i++) {
-      if (orthoSegHitsRect(pts[i], pts[i + 1], boxA)) return false;
-      if (orthoSegHitsRect(pts[i], pts[i + 1], boxB)) return false;
+    for (let i = 1; i < pts.length - 1; i++) {
+      if (i > 1 && orthoSegHitsRect(pts[i], pts[i + 1], boxA)) return false;
+      if (i < pts.length - 2 && orthoSegHitsRect(pts[i], pts[i + 1], boxB)) return false;
     }
     return true;
   };

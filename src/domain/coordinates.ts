@@ -230,21 +230,30 @@ export function findNonOverlappingGroupOffset(
   const moving = hasExtraMov
     ? [...toPlacedBoxes(movingNodes), ...extraMovingBoxes!]
     : toPlacedBoxes(movingNodes);
-  const maxPasses = existing.length + 4;
-
-  for (let pass = 0; pass < maxPasses; pass++) {
-    let pushDown = 0;
-    for (const m of moving) {
-      const shifted: PlacedBox = { x: m.x + dx, y: m.y + dy, w: m.w, h: m.h };
-      for (const ex of existing) {
-        if (boxesOverlap(shifted, ex, gapX, gapY)) {
-          const required = Math.ceil(ex.y + ex.h + gapY - shifted.y);
-          if (required > pushDown) pushDown = required;
+  // Compute exact forbidden dy intervals [lo, hi) across all (moving, existing) pairs overlapping in X
+  // so arbitrary multi-card groups always land at the minimal collision-free dy in O(M*E log(M*E)).
+  const forbidden: Array<[number, number]> = [];
+  for (const m of moving) {
+    const mx1 = m.x + dx;
+    const mx2 = mx1 + m.w;
+    for (const ex of existing) {
+      if (mx1 < ex.x + ex.w + gapX && mx2 + gapX > ex.x) {
+        const start = Math.floor(ex.y - gapY - m.h - m.y) + 1;
+        const end = Math.ceil(ex.y + ex.h + gapY - m.y);
+        if (end > dy && end > start) {
+          forbidden.push([start, end]);
         }
       }
     }
-    if (pushDown <= 0) break;
-    dy += pushDown;
+  }
+  if (forbidden.length === 0) return { x: dx, y: dy };
+  forbidden.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  for (const [start, end] of forbidden) {
+    if (start <= dy && dy < end) {
+      dy = end;
+    } else if (start > dy) {
+      break;
+    }
   }
 
   return { x: dx, y: dy };

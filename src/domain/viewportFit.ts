@@ -5,6 +5,7 @@ import {
   type CardBoxSize,
   type NodeRect,
 } from "./cardBox.js";
+import { buildFrameMap, isFrameHiddenByAncestor, isNodeHiddenByCollapsedFrame } from "./frameTree.js";
 import { computeAllStageFrameRects } from "./layerGeometry.js";
 import {
   clamp,
@@ -57,9 +58,11 @@ function computeContentRects(
   const rects: Rect[] = [];
   const nodeRects = new Map<string, NodeRect>();
 
+  const frameById = buildFrameMap(frames);
   for (const n of nodes) {
     const r = getNodeRect({ x: n.x, y: n.y }, resolveCardBox(n, measuredSizes));
     nodeRects.set(n.id, r);
+    if (isNodeHiddenByCollapsedFrame(n, frameById)) continue;
     rects.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
   }
 
@@ -67,6 +70,7 @@ function computeContentRects(
     respectCollapsed: true,
   });
   for (const f of frames) {
+    if (isFrameHiddenByAncestor(f.id, frameById)) continue;
     const fr = frameRects.get(f.id);
     if (fr) rects.push({ left: fr.x, top: fr.y, right: fr.x + fr.w, bottom: fr.y + fr.h });
   }

@@ -12,8 +12,10 @@ import {
 } from "./cardBox.js";
 import { findNonOverlappingWorldPos, type Point } from "./coordinates.js";
 import {
+  buildFrameMap,
   getChildFrameIds,
   getFrameSubtreeFrameIds,
+  isNodeHiddenByCollapsedFrame,
   pickAutoStageFrameTint,
 } from "./frameTree.js";
 import { resolveGrowthCollisions } from "./growthCollision.js";
@@ -327,11 +329,13 @@ export function placeQuickAddCardInLayer(
     children: { nodes: [], edges: [] },
   };
   const newBox = estimateCardBox(draftNode);
+  const frameById = buildFrameMap(layer.frames);
+  const visibleNodes = layer.nodes.filter((n) => !isNodeHiddenByCollapsedFrame(n, frameById));
   const extraObstacles = collectPlacementObstacles(layer, { measuredSizes });
-  const prefX = layer.nodes.length > 0 ? Math.min(...layer.nodes.map((n) => n.x)) : 0;
+  const prefX = visibleNodes.length > 0 ? Math.min(...visibleNodes.map((n) => n.x)) : 0;
   const maxNodeBottom =
-    layer.nodes.length > 0
-      ? Math.max(...layer.nodes.map((n) => n.y + resolveCardBox(n, measuredSizes).h))
+    visibleNodes.length > 0
+      ? Math.max(...visibleNodes.map((n) => n.y + resolveCardBox(n, measuredSizes).h))
       : -Infinity;
   const maxFrameBottom =
     extraObstacles.length > 0
@@ -339,7 +343,7 @@ export function placeQuickAddCardInLayer(
       : -Infinity;
   const maxBottom = Math.max(maxNodeBottom, maxFrameBottom);
   const baseY = Number.isFinite(maxBottom) ? maxBottom + LAYOUT_ROW_GAP : 0;
-  const pos = findNonOverlappingWorldPos(layer.nodes, prefX, baseY, newBox, 24, 20, extraObstacles);
+  const pos = findNonOverlappingWorldPos(visibleNodes, prefX, baseY, newBox, 24, 20, extraObstacles);
   draftNode.x = pos.x;
   draftNode.y = pos.y;
   layer.nodes.push(draftNode);

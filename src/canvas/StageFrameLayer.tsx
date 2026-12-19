@@ -36,6 +36,8 @@ interface StageFrameLayerProps {
   frames: StageFrame[];
   resolvedFrameRects?: ReadonlyMap<string, FrameRect>;
   viewport: ViewportState;
+  stageSize?: { w: number; h: number };
+  cullingActive?: boolean;
   framesWorldRef?: React.RefObject<HTMLDivElement | null>;
   dimmed: boolean;
   draggingFrameId: string | null;
@@ -58,11 +60,13 @@ interface StageFrameLayerProps {
   onDeleteFrame: (frameId: string) => void;
 }
 
-export const StageFrameLayer: React.FC<StageFrameLayerProps> = ({
+const StageFrameLayerInner: React.FC<StageFrameLayerProps> = ({
   layer,
   frames,
   resolvedFrameRects,
   viewport,
+  stageSize,
+  cullingActive = false,
   framesWorldRef,
   dimmed,
   draggingFrameId,
@@ -117,14 +121,35 @@ export const StageFrameLayer: React.FC<StageFrameLayerProps> = ({
         const baseY = resolvedRect?.y ?? frame.y;
         const baseW = resolvedRect?.w ?? frame.w;
         const baseH = resolvedRect?.h ?? frame.h;
+        const isDragging = draggingFrameId === frame.id;
+        const isResizing = resizingFrameId === frame.id;
+        const isSelected = selectedFrameIds.has(frame.id);
+        if (
+          cullingActive &&
+          stageSize &&
+          stageSize.w > 0 &&
+          stageSize.h > 0 &&
+          viewport.scale > 0 &&
+          !isEditingTitle &&
+          !isDragging &&
+          !isResizing &&
+          !isSelected &&
+          dropHoverFrameId !== frame.id
+        ) {
+          const margin = 480;
+          const inv = 1 / viewport.scale;
+          const minX = (-margin - viewport.x - stageSize.w / 2) * inv;
+          const maxX = (stageSize.w + margin - viewport.x - stageSize.w / 2) * inv;
+          const minY = (-margin - viewport.y - stageSize.h / 2) * inv;
+          const maxY = (stageSize.h + margin - viewport.y - stageSize.h / 2) * inv;
+          if (baseX + baseW < minX || baseX > maxX || baseY + baseH < minY || baseY > maxY) {
+            return null;
+          }
+        }
         const effX = frameResizePreview?.frameId === frame.id ? frameResizePreview.rect.x : baseX;
         let effY = frameResizePreview?.frameId === frame.id ? frameResizePreview.rect.y : baseY;
         const effW = frameResizePreview?.frameId === frame.id ? frameResizePreview.rect.w : baseW;
         let effH = frameResizePreview?.frameId === frame.id ? frameResizePreview.rect.h : baseH;
-
-        const isDragging = draggingFrameId === frame.id;
-        const isResizing = resizingFrameId === frame.id;
-        const isSelected = selectedFrameIds.has(frame.id);
         const isPinned = Boolean(frame.pinned);
         const isFolded = Boolean(frame.collapsed);
         const isUntitled = isStageFrameUntitled(frame);
@@ -383,3 +408,5 @@ export const StageFrameLayer: React.FC<StageFrameLayerProps> = ({
     </div>
   );
 };
+
+export const StageFrameLayer = React.memo(StageFrameLayerInner);
