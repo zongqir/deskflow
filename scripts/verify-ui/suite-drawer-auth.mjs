@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { getFreePort, sleep, waitForHttp } from "./harness.mjs";
+import { verifyDemoCommandPalette, verifyModalShortcutIsolation } from "./drawer-modal-checks.mjs";
 
 export async function runDrawerAuthSuite({ cdp, baseUrl, screenshotsDir, shots, paths }) {
   const { ROOT, GO_BINARY, DIST_DIR, tmpDir } = paths;
@@ -223,6 +224,7 @@ export async function runDrawerAuthSuite({ cdp, baseUrl, screenshotsDir, shots, 
     await sleep(220);
     const resetWeight = await cdp.eval(`document.querySelector('[data-node-id="n-orb"]')?.getAttribute('data-weight')`);
     assert.equal(resetWeight, "0", `Demo reset must restore starter n-orb weight to 0, got ${resetWeight}`);
+    await verifyDemoCommandPalette(cdp);
     await cdp.eval(`document.querySelector('[data-testid="demo-login-btn"]')?.click()`);
     await cdp.waitForSelector(".df-login-card", 6000);
     const loginUrlAfterExit = await cdp.eval(`location.search`);
@@ -482,17 +484,12 @@ export async function runDrawerAuthSuite({ cdp, baseUrl, screenshotsDir, shots, 
       `Move-to-board modal must render visibly centered with zero native outline: ${JSON.stringify(moveModalRect)}`
     );
     shots.desktopMoveToBoardModal = await cdp.screenshot(path.join(screenshotsDir, "desktop-13d-move-to-board.png"));
+    await verifyModalShortcutIsolation(cdp);
     await cdp.eval(`document.querySelector('[data-testid="move-board-pick-btn"]')?.click()`);
     const txDeadline = Date.now() + 4500;
     let afterTransferCount = beforeTransfer.count;
     while (Date.now() < txDeadline && (afterTransferCount = await cdp.eval(`document.querySelectorAll('[data-testid="canvas-node"]').length`)) !== beforeTransfer.count - 1) await sleep(100);
     assert.equal(afterTransferCount, beforeTransfer.count - 1, `Expected card count to drop by 1 after cross-board transfer (${beforeTransfer.count} -> ${afterTransferCount})`);
-  } finally {
-    authServer.kill("SIGTERM");
-  }
-
-  return {
-    mobileAiBox,
-    drawerAndChrome: { mobileDrawerCheck, mobileRowActsExpanded, authDrawerCheck },
-  };
+  } finally { authServer.kill("SIGTERM"); }
+  return { mobileAiBox, drawerAndChrome: { mobileDrawerCheck, mobileRowActsExpanded, authDrawerCheck } };
 }

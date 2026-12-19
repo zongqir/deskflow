@@ -27,6 +27,7 @@ import { runDesktopActionBarSuite } from "./verify-ui/suite-desktop-actionbar.mj
 import { runCardReaderSuite } from "./verify-ui/suite-card-reader.mjs";
 import { runDesktopViewportSuite } from "./verify-ui/suite-desktop-viewport.mjs";
 import { runDesktopBilateralSuite } from "./verify-ui/suite-desktop-bilateral.mjs";
+import { runDesktopStressSuite } from "./verify-ui/suite-desktop-stress.mjs";
 import { runAiPlanSuite } from "./verify-ui/suite-ai-plan.mjs";
 import { runDrawerAuthSuite } from "./verify-ui/suite-drawer-auth.mjs";
 import { runKbFlowSuite } from "./verify-ui/suite-kb-flow.mjs";
@@ -45,6 +46,7 @@ const SUITE_NAMES = [
   "desktop-actionbar",
   "desktop-viewport",
   "desktop-bilateral",
+  "desktop-stress",
   "card-reader",
   "ai-plan",
   "drawer-auth",
@@ -109,6 +111,15 @@ async function main() {
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
+  let serverStdout = "";
+  let serverStderr = "";
+  const appendTail = (prev, chunk) => (prev + chunk.toString()).slice(-4000);
+  server.stdout.on("data", (c) => {
+    serverStdout = appendTail(serverStdout, c);
+  });
+  server.stderr.on("data", (c) => {
+    serverStderr = appendTail(serverStderr, c);
+  });
 
   let chrome = null;
   let cdp = null;
@@ -164,6 +175,7 @@ async function main() {
     let cardReaderRes = null;
     let viewportRes = null;
     let bilateralRes = null;
+    let stressStandaloneRes = null;
     let aiPlanRes = null;
     let drawerAuthRes = null;
     let kbFlowRes = null;
@@ -204,6 +216,13 @@ async function main() {
         desktopMixedReady = true;
       }
       bilateralRes = await runDesktopBilateralSuite(ctx);
+    }
+    if (has("desktop-stress") && !has("desktop-bilateral")) {
+      if (!desktopMixedReady) {
+        await ensureDesktopBoard(cdp, baseUrl, mixedBoard.id);
+        desktopMixedReady = true;
+      }
+      stressStandaloneRes = await runDesktopStressSuite({ cdp, screenshotsDir, shots, stressBoard });
     }
     if (has("card-reader")) {
       cardReaderRes = await runCardReaderSuite(ctx);
@@ -267,6 +286,8 @@ async function main() {
     }
     if (bilateralRes) {
       suites.stress120Desktop = bilateralRes.stressDesktop;
+    } else if (stressStandaloneRes) {
+      suites.stress120Desktop = stressStandaloneRes;
     }
     if (aiPlanRes) {
       suites.desktopAiPlan = aiPlanRes.desktopAiPlan;
@@ -316,6 +337,8 @@ async function main() {
       if (cdp.pageErrors.length) console.error("[verify:ui] pageErrors:", cdp.pageErrors);
       if (cdp.failedRequests.length) console.error("[verify:ui] failedRequests:", cdp.failedRequests);
     }
+    if (serverStderr.trim()) console.error("[verify:ui] server stderr tail:\n" + serverStderr);
+    if (serverStdout.trim()) console.error("[verify:ui] server stdout tail:\n" + serverStdout);
     throw err;
   } finally {
     cdp?.close();

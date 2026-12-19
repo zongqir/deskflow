@@ -447,6 +447,17 @@ export async function runHierarchyPortalsSuite({ cdp, baseUrl, screenshotsDir, s
   assert.equal(afterWrap.newOuterCount, 1, `Wrapping s3 + free1 must create 1 new outer zone, got ${afterWrap.newOuterCount}`);
   assert.equal(afterWrap.newOuterUntitled, "true", "Newly created outer zone must stay untitled on Escape");
   shots.desktopHierarchyWrapNest = await cdp.screenshot(path.join(screenshotsDir, "desktop-hierarchy-wrap-nest.png"));
+  // Verify re-expanding folded s2 restores both inner cards intact and preserves s3 depth-1 nesting
+  await cdp.eval(`document.querySelector('[data-frame-id="s2"] [data-testid="stage-frame-fold"]')?.click()`);
+  await sleep(180);
+  const reexpanded = await cdp.eval(`(() => ({
+    s2Folded: document.querySelector('[data-frame-id="s2"]')?.getAttribute('data-folded'),
+    s3Depth: document.querySelector('[data-frame-id="s3"]')?.getAttribute('data-depth'),
+    s2CardsVisible: Array.from(document.querySelectorAll('[data-testid="canvas-node"]')).filter((n) => (n.textContent || '').includes('灰度发布验收') || (n.textContent || '').includes('压测脚本编写')).length,
+  }))()`);
+  assert.notEqual(reexpanded.s2Folded, "true", `Re-expanding s2 must clear folded flag: ${JSON.stringify(reexpanded)}`);
+  assert.equal(reexpanded.s3Depth, "1", `s3 must remain nested depth-1 after sibling expand: ${JSON.stringify(reexpanded)}`);
+  assert.equal(reexpanded.s2CardsVisible, 2, `Both s2 cards must reappear after re-expanding: ${JSON.stringify(reexpanded)}`);
 
-  return { initState, foldedState, stageLod, zoneLod, afterDiveLod, targetJumpState, afterConvert, hybridSelState, afterWrap };
+  return { initState, foldedState, stageLod, zoneLod, afterDiveLod, targetJumpState, afterConvert, hybridSelState, afterWrap, reexpanded };
 }

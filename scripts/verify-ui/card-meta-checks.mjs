@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { sleep } from "./harness.mjs";
 
+function futureIsoDate(daysAhead) {
+  const d = new Date(Date.now() + daysAhead * 86_400_000);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 export function buildCardReaderFixtureBoard(id) {
   const now = new Date().toISOString();
   const longCoreHtml = [
@@ -63,7 +71,7 @@ export function buildCardReaderFixtureBoard(id) {
           weight: 1,
           flow: "active",
           done: false,
-          deadline: "2026-12-25",
+          deadline: futureIsoDate(5),
           createdAt: now,
           children: { nodes: [], edges: [] },
         },

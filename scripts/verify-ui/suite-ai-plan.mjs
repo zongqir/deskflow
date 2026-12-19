@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { sleep } from "./harness.mjs";
+
+function runCli(root, args, env) {
+  const hasArgc = spawnSync("argc", ["--argc-version"], { stdio: "ignore" }).status === 0;
+  if (hasArgc) {
+    return execFileSync(path.join(root, "bin/desk-cli"), args, { env, encoding: "utf8" });
+  }
+  return execFileSync("node", [path.join(root, "dist-cli/desk-cli.mjs"), ...args], { env, encoding: "utf8" });
+}
 
 export async function runAiPlanSuite({ cdp, baseUrl, screenshotsDir, shots, paths }) {
   const { ROOT, tmpDir } = paths;
@@ -45,10 +53,7 @@ export async function runAiPlanSuite({ cdp, baseUrl, screenshotsDir, shots, path
     DESKFLOW_SNAPSHOT_DIR: path.join(tmpDir, "ai-snaps"),
   };
   const aiCreated = JSON.parse(
-    execFileSync(path.join(ROOT, "bin/desk-cli"), ["create", aiPlanPath, "--json"], {
-      env: aiCliEnv,
-      encoding: "utf8",
-    })
+    runCli(ROOT, ["create", aiPlanPath, "--json"], aiCliEnv)
   );
   await cdp.send("Page.navigate", { url: `${baseUrl}/?board=${encodeURIComponent(aiCreated.id)}` });
   await cdp.waitForSelector('[data-node-id="v1"]');
@@ -72,10 +77,10 @@ export async function runAiPlanSuite({ cdp, baseUrl, screenshotsDir, shots, path
   assert.equal(aiStageDom.v1Done, false, "v1 must start active before AI patch");
 
   // Background CLI patch -> trigger foreground focus -> verify silent rev hot-sync without 409
-  execFileSync(
-    path.join(ROOT, "bin/desk-cli"),
+  runCli(
+    ROOT,
     ["patch", aiCreated.id, "--expected-rev", "1", "--node", "v1", "--orb", "done", "--append-md", "已完成热同步验证", "--json"],
-    { env: aiCliEnv, encoding: "utf8" }
+    aiCliEnv
   );
   await sleep(1300);
   await cdp.eval(`window.dispatchEvent(new Event('focus'))`);

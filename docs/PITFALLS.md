@@ -100,6 +100,11 @@
 - **根因**：① `collectPinnedScope` 只冻结锁定子框而未连带冻结其所属根外域子树，导致同外域未锁定直属卡被单独重排到别处、事后 `refitAffectedStageFrames` 拉爆外域；② `resolvePinnedFrameCollisions` 与 `bodyIdForNode` 曾直接拿 depth-1 子框 ID 查顶层 `SpatialBody`（仅含根外域）；③ `layoutCompoundStagesWithElk` 未把折叠底框当刚性折态块与代理边处理，且 `autoLayout` 曾在 `compoundFrameRects` 存在时跳过终局防撞分离。
 - **禁区与门禁**：全盘整理时子框锁定必须向上传递到所属根外域整棵子树；`bodyIdForNode` 与 `resolvePinnedFrameCollisions` 统一经 `getRootFrameId` 归口根体；`layoutCompoundStagesWithElk` 必须将 `collapsed` 底框按 `computeFoldedFrameSize` 视为刚性叶节点并刚性平移内部隐藏卡/子框（保留展开态 `w/h`），且整理末尾始终运行顶层防撞分离；已由 `tests/frame-nesting-fold.test.ts` 锁死。
 
+### P22 · 将 `lostpointercapture` 当成取消信号引发底框/卡片拖拽偶发回弹
+- **现象**：桌面端拖动 `StageFrame` 标题栏或卡片时，偶发在松手瞬间被判定为 `cancelled=true`，节点原地弹回不位移（尤其在 `setSelectedFrameIds` 触发重渲染或合成层切换时复现）。
+- **根因**：在触发元素上监听 `lostpointercapture` 并直接当成取消信号，而元素重渲染/释放指针捕获与 `pointerup` 存在竞态。
+- **禁区与门禁**：拖拽与触摸手势统一通过 `bindCapturedWindowPointer` 绑定 `window` 捕获阶段 `pointermove`/`pointerup`/`pointercancel` 及 `window` `blur`，**严禁监听 `lostpointercapture` 作为取消回调**，并在卸载或 `abortNodeDrag` 时显式清理；已由 `scripts/verify-ui/suite-desktop-actionbar.mjs` 锁死。
+
 ---
 
 ## 2. 移动端、PWA 与 Cloudflare 缓存
@@ -117,6 +122,11 @@
 - **根因**：① 旧方案用 `position: fixed; bottom: keyboardInset`（以 `innerHeight - (vv.offsetTop + vv.height)` 计算），在 iOS Safari / PWA 触发 `vv.offsetTop > 0` 时该差值严重算偏，把输入框埋在键盘下方；在 Android Chrome（`interactive-widget=resizes-content`）下 `innerHeight` 与 `vv.height` 同缩导致 `keyboardOpen` 失效；② 手机画布编辑态未按缩小后的视觉视口自动移镜；③ 画布 `viewport` 曾随 `board.json` 写回远端。
 - **禁区与门禁**：移动端根容器 `.df-app.is-mobile` 必须由 `useVisualViewport` 直接锁定实时视觉视口盒（`position: fixed; top: var(--vv-top); height: var(--vv-height)`），内部顶栏/速记栏/托盘/弹窗统一使用 `position: absolute`（**严禁再写 `position: fixed; bottom: ${keyboardInset}px`**），画布编辑态由 `useMobileCanvasKeyboardPan` 自动移镜；已由 `scripts/verify-ui.mjs` 的 iOS（`offsetTop > 0`）+ Android（`offsetTop = 0`）双模式键盘回归测试锁死。画布缩放与平移严格仅存 `localStorage`。
 
+### P23 · 常驻 Hook 静态引入 `DOMPurify` 撑爆 220 KB 首包与手机顶层提示误用 `position: fixed`
+- **现象**：① 在热路径 Hook 中静态 `import` `src/editor/sanitizeDom.ts` 后，首包 `initialGzip` 瞬间从 `~209 KB` 跳到 `222.5 KB`，击穿 `smoke.mjs` 的 `220 KB` 门禁；② 手机画布下冲突条/AI 审阅条/聚焦条仍用 `position: fixed` 会脱离 `.df-app.is-mobile` 的 `visualViewport` 锁框并遮挡顶栏。
+- **根因**：`DOMPurify`（~13.1 KB gzip）一旦被任何非懒加载模块静态引用，会被 Rollup 打包进首屏主 chunk；移动端浮层必须相对于锁定后的根容器定位。
+- **禁区与门禁**：懒加载编辑器之外调用清洗器一律使用动态 `import("../editor/sanitizeDom.js")`；`.df-app.is-mobile` 内所有浮层/提示条统一使用 `position: absolute`；由 `scripts/smoke.mjs` 的 `220 KB` 首包硬门禁与 `scripts/verify-ui/suite-mobile.mjs` 锁死。
+
 ---
 
 ## 3. Go 单二进制部署与数据安全
@@ -130,3 +140,8 @@
 - **现象**：`/..%2f...` 请求在 `ServeMux` 层被 `301` 重定向而非直接拒绝。
 - **根因**：`ServeMux` 在进入 handler 前会对 URL 路径执行 `path.Clean` 重定向。
 - **禁区与门禁**：反路径穿越与非法解码检查必须在 `App.ServeHTTP` 最外层（`ServeMux` 之前）拦截并返回 `403` / `400`；已由 `backend/internal/httpapi/server_test.go` 与 `scripts/smoke.mjs` 锁死。
+
+### P24 · Go 后台任务 `Start`/`Close` WaitGroup 竞态、SSE 停机顺序反转与夏令时截止日截断
+- **现象**：① `JobManager.Start` 在解锁后才调 `wg.Add(1)`，与 `Close()` 并发时会触发 `sync: WaitGroup is reused/race`；② 优雅停机先调 `app.Close()` 再 `srv.Shutdown()` 会让在途请求失去后台资源；③ 用本地时区 `target.Sub(today).Hours() / 24` 在春季夏令时 23 小时日会把“明天”截断成 `0` 天。
+- **根因**：生命周期标志与 `WaitGroup` 计数未在同一把锁内原子检查更新；SSE 长连接未在 `Shutdown` 前独立关闭；日历日差混入了本地夏令时偏移。
+- **禁区与门禁**：`JobManager.Start` 必须在 `m.mu` 内同时检查 `m.closed` 并完成 `m.wg.Add(1)`；停机严格执行两阶段 `app.CloseEvents() -> srv.Shutdown(ctx) -> app.Close()`；截止日天数差一律归口 UTC 零点相减除以 `24 * time.Hour`；已由 `backend/internal/aiplan/batch4_test.go`、`backend/internal/storage/batch4_test.go` 及全量 `go test -race` 锁死。

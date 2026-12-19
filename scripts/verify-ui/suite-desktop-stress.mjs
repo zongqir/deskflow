@@ -116,7 +116,64 @@ export async function runDesktopStressSuite({ cdp, screenshotsDir, shots, stress
   assert.equal(detailAt100.cardW, macroBeforeZoom.cardW, "Semantic Zoom LOD must cause 0px card width mutation");
   assert.equal(detailAt100.cardH, macroBeforeZoom.cardH, "Semantic Zoom LOD must cause 0px card height mutation");
 
-  return stressDesktop;
+  const panPerf = await cdp.eval(`(async () => {
+    let longTasks = 0;
+    let maxTaskMs = 0;
+    let observer = null;
+    try {
+      observer = new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) {
+          if (e.duration >= 50) {
+            longTasks += 1;
+            if (e.duration > maxTaskMs) maxTaskMs = e.duration;
+          }
+        }
+      });
+      observer.observe({ type: 'longtask', buffered: false });
+    } catch {
+      // ignore if unsupported
+    }
+    const stage = document.querySelector('.df-stage');
+    const r = stage.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const frameDeltas = [];
+    let lastTs = performance.now();
+    let active = true;
+    const tick = (ts) => {
+      if (!active) return;
+      frameDeltas.push(ts - lastTs);
+      lastTs = ts;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    for (let i = 0; i < 6; i++) {
+      stage.dispatchEvent(new WheelEvent('wheel', {
+        deltaX: i % 2 === 0 ? 180 : -180,
+        deltaY: 90,
+        deltaMode: 0,
+        clientX: cx,
+        clientY: cy,
+        bubbles: true,
+        cancelable: true,
+      }));
+      await new Promise((res) => setTimeout(res, 45));
+    }
+    await new Promise((res) => setTimeout(res, 220));
+    active = false;
+    observer?.disconnect();
+    const valid = frameDeltas.slice(1);
+    const avgMs = valid.length ? valid.reduce((a, b) => a + b, 0) / valid.length : 0;
+    return {
+      longTasks,
+      maxTaskMs: Math.round(maxTaskMs),
+      panFrames: valid.length,
+      panAvgFrameMs: Number(avgMs.toFixed(1)),
+    };
+  })()`);
+  assert.ok(panPerf.maxTaskMs < 250, `120-node desktop pan hit excessive long task: ${JSON.stringify(panPerf)}`);
+
+  return { ...stressDesktop, ...panPerf };
 }
 
 export async function verifyBilateralStageFrameClearance({

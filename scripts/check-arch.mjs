@@ -41,9 +41,13 @@ function rel(absPath) {
 
 function extractImports(content) {
   const specs = [];
-  const re = /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/g;
+  const staticRe = /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/g;
+  const dynamicRe = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
   let m;
-  while ((m = re.exec(content)) !== null) {
+  while ((m = staticRe.exec(content)) !== null) {
+    specs.push(m[1]);
+  }
+  while ((m = dynamicRe.exec(content)) !== null) {
     specs.push(m[1]);
   }
   return specs;
@@ -124,6 +128,28 @@ for (const rootDir of ["shared", "src", "cli"]) {
           errors.push(`[boundary] frontend module ${r} must not import backend dependency "${spec}"`);
         }
       }
+
+      if (r.startsWith("cli/")) {
+        if (
+          spec === "react" ||
+          spec === "react-dom" ||
+          targetRel?.startsWith("src/components/") ||
+          targetRel?.startsWith("src/canvas/") ||
+          targetRel?.startsWith("src/hooks/") ||
+          targetRel?.startsWith("src/api/") ||
+          targetRel?.startsWith("src/store/") ||
+          targetRel?.startsWith("server/") ||
+          targetRel?.startsWith("backend/")
+        ) {
+          errors.push(`[boundary] cli/ module ${r} must not import UI/backend dependency "${spec}"`);
+        }
+      }
+    }
+
+    if (r.startsWith("src/") && !r.startsWith("src/api/") && r !== "src/main.tsx") {
+      if (/(?<![.\w$])fetch\s*\(/.test(content)) {
+        errors.push(`[boundary] ${r} must route HTTP calls through src/api/client.ts instead of calling fetch() directly`);
+      }
     }
   }
 }
@@ -188,6 +214,17 @@ for (const { r, content } of cssTexts) {
   for (const m of content.matchAll(/var\(\s*(--[a-z0-9-]+)\s*\)/gi)) {
     if (!declaredCssVars.has(m[1])) {
       errors.push(`[css-var] ${r} references undefined CSS variable ${m[1]} without fallback`);
+    }
+  }
+}
+const themeCssPath = path.join(ROOT, "src/styles/theme.css");
+if (fs.existsSync(themeCssPath)) {
+  const themeText = fs.readFileSync(themeCssPath, "utf8");
+  for (const { r } of cssTexts) {
+    const base = path.basename(r);
+    if (base === "theme.css") continue;
+    if (!themeText.includes(`./${base}`)) {
+      errors.push(`[css-import] src/styles/theme.css is missing @import "./${base}"`);
     }
   }
 }

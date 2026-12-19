@@ -178,12 +178,13 @@ async function main() {
     const unauthDiag = await fetch(`${baseUrl}/api/diagnostics`);
     assert.equal(unauthDiag.status, 401);
 
-    // Static anti-cache + security headers on / and /sw.js
-    for (const staticPath of ["/", "/sw.js"]) {
+    // Static anti-cache + security headers on /, /sw.js, and /manifest.webmanifest
+    for (const staticPath of ["/", "/sw.js", "/manifest.webmanifest"]) {
       const res = await fetch(`${baseUrl}${staticPath}`);
       assert.equal(res.status, 200, `${staticPath} must return 200`);
       const cc = res.headers.get("cache-control") || "";
       assert.ok(cc.includes("no-store"), `${staticPath} Cache-Control must include no-store`);
+      assert.equal(res.headers.get("cdn-cache-control"), "no-store", `${staticPath} must set CDN-Cache-Control: no-store`);
       assert.equal(res.headers.get("cloudflare-cdn-cache-control"), "no-store");
       assert.equal(res.headers.get("x-content-type-options"), "nosniff");
       assert.equal(res.headers.get("x-frame-options"), "DENY");
@@ -331,6 +332,8 @@ async function main() {
           "p1",
           "--orb",
           "done",
+          "--deadline",
+          "2026-12-30",
           "--append-md",
           "已完成：[结论](https://docs.example.com/ok)",
           "--json",
@@ -340,8 +343,29 @@ async function main() {
     );
     assert.equal(aiPatched.rev, 2);
 
+    const aiDeadlineCleared = JSON.parse(
+      runDeskCli(
+        ["patch", aiCreated.id, "--expected-rev", "2", "--node", "p1", "--deadline", "", "--json"],
+        cliEnv
+      )
+    );
+    assert.equal(aiDeadlineCleared.rev, 3);
+    const clearedBoardRes = await fetch(`${baseUrl}/api/boards/${aiCreated.id}`, { headers: { Cookie: cookie } });
+    const clearedBoard = await clearedBoardRes.json();
+    const p1Node = clearedBoard.root.nodes.find((n) => n.id === "p1");
+    assert.ok(!p1Node?.deadline, `--deadline "" must clear deadline, got ${JSON.stringify(p1Node?.deadline)}`);
+
     const aiStatus = JSON.parse(runDeskCli(["status", aiCreated.id, "--json"], cliEnv));
-    assert.equal(aiStatus.rev, 2);
+    assert.equal(aiStatus.rev, 3);
+
+    const aiMapRaw = runDeskCli(["map", aiCreated.id, "--json"], cliEnv);
+    const aiExportRaw = runDeskCli(["export", aiCreated.id, "--json"], cliEnv);
+    for (const [label, rawText] of [["map", aiMapRaw], ["export", aiExportRaw]]) {
+      assert.ok(
+        !/(?:common\.untitled|common\.blankCard|ai\.diffCol|ai\.diffRow|toast\.ai)/.test(rawText),
+        `desk-cli ${label} leaked bare i18n key: ${rawText.slice(0, 200)}`
+      );
+    }
 
     const aiQuery = JSON.parse(runDeskCli(["query", aiCreated.id, "--orb", "fuzzy", "--json"], cliEnv));
     assert.equal(aiQuery.count, 1);
@@ -456,8 +480,23 @@ async function main() {
     if (stderr.trim()) console.error("[smoke] server stderr:\n" + stderr);
     throw err;
   } finally {
-    child.kill("SIGTERM");
-    await new Promise((r) => child.once("exit", r));
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill("SIGTERM");
+      await new Promise((resolve) => {
+        const timer = globalThis.setTimeout(() => {
+          try {
+            child.kill("SIGKILL");
+          } catch {
+            // ignore
+          }
+          resolve();
+        }, 3000);
+        child.once("exit", () => {
+          globalThis.clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
     await fs.rm(tmpData, { recursive: true, force: true });
   }
 }

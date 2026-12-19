@@ -14,7 +14,7 @@ export function parseArgs(argv, rootDir) {
   let listSuites = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--screenshots" && argv[i + 1]) screenshotsDir = path.resolve(argv[++i]);
-    else if (argv[i] === "--json" && argv[i + 1]) reportPath = path.resolve(argv[++i]);
+    else if ((argv[i] === "--json" || argv[i] === "--report") && argv[i + 1]) reportPath = path.resolve(argv[++i]);
     else if (argv[i] === "--only" && argv[i + 1]) {
       for (const name of argv[++i].split(",")) {
         const clean = name.trim().toLowerCase();
@@ -122,10 +122,20 @@ export class CDPClient {
       this.ws.addEventListener("open", resolve, { once: true });
       this.ws.addEventListener("error", reject, { once: true });
     });
+    this.ws.addEventListener("close", () => {
+      for (const [, entry] of this.pending) {
+        globalThis.clearTimeout(entry.timer);
+        entry.reject(new Error(`CDP WebSocket closed (pending ${entry.method})`));
+      }
+      this.pending.clear();
+      for (const fn of this.loadWaiters) fn();
+      this.loadWaiters.clear();
+    });
     this.ws.addEventListener("message", (ev) => {
       const msg = JSON.parse(String(ev.data));
       if (msg.id && this.pending.has(msg.id)) {
-        const { resolve, reject, callerStack, method } = this.pending.get(msg.id);
+        const { resolve, reject, callerStack, method, timer } = this.pending.get(msg.id);
+        globalThis.clearTimeout(timer);
         this.pending.delete(msg.id);
         if (msg.error) {
           const err = new Error(`${msg.error.message} (CDP ${method})`);
@@ -166,11 +176,18 @@ export class CDPClient {
       }
     });
   }
-  _sendRaw(method, params = {}) {
+  _sendRaw(method, params = {}, timeoutMs = 20000) {
     const id = ++this.id;
     const callerStack = new Error().stack?.split("\n").slice(2).join("\n");
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, callerStack, method });
+      const timer = globalThis.setTimeout(() => {
+        if (this.pending.delete(id)) {
+          const err = new Error(`CDP timeout after ${timeoutMs}ms (${method})`);
+          if (callerStack) err.stack = `${err.message}\n${callerStack}`;
+          reject(err);
+        }
+      }, timeoutMs);
+      this.pending.set(id, { resolve, reject, callerStack, method, timer });
       this.ws.send(JSON.stringify({ id, method, params }));
     });
   }

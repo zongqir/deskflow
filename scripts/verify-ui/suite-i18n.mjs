@@ -35,16 +35,22 @@ export async function runI18nSuite({ cdp, baseUrl, screenshotsDir, shots }) {
         if (nodes[i].l < nodes[j].r && nodes[i].r > nodes[j].l && nodes[i].t < nodes[j].b && nodes[i].b > nodes[j].t) overlaps++;
       }
     }
+    const topbar = document.querySelector('.df-topbar');
+    const topRight = document.querySelector('.df-top-right')?.getBoundingClientRect();
     return {
       lang: document.documentElement.lang,
       crumb: (document.querySelector('.df-crumbs')?.textContent || '').trim(),
       dockText: (document.querySelector('.df-dock-wrap')?.textContent || '').trim(),
+      topbarOverflow: topbar ? topbar.scrollWidth > topbar.clientWidth + 1 : false,
+      topRightClipped: topRight ? topRight.right > window.innerWidth + 1 : false,
       nodeCount: nodes.length,
       overlaps,
       cjkLeaks,
     };
   })()`);
   assert.equal(enDesktop.lang, "en", `Expected <html lang="en">, got ${enDesktop.lang}`);
+  assert.equal(enDesktop.topbarOverflow, false, `English desktop topbar overflowed: ${JSON.stringify(enDesktop)}`);
+  assert.equal(enDesktop.topRightClipped, false, `English desktop top-right clipped: ${JSON.stringify(enDesktop)}`);
   assert.equal(enDesktop.crumb, "Quick Start", `Expected English starter crumb "Quick Start", got "${enDesktop.crumb}"`);
   assert.equal(enDesktop.nodeCount, 11, `Expected 11 English starter cards, got ${enDesktop.nodeCount}`);
   assert.equal(enDesktop.overlaps, 0, `English starter board cards must have 0 overlaps: ${JSON.stringify(enDesktop)}`);
@@ -64,12 +70,14 @@ export async function runI18nSuite({ cdp, baseUrl, screenshotsDir, shots }) {
     search: location.search,
     crumb: (document.querySelector('.df-crumbs')?.textContent || '').trim(),
     dockText: (document.querySelector('.df-dock-wrap')?.textContent || '').trim(),
+    menuText: (document.querySelector('[data-testid="topbar-more-menu"]')?.textContent || '').trim(),
   }))()`);
   assert.equal(zhDesktop.lang, "zh-CN", `Expected <html lang="zh-CN"> after toggle, got ${zhDesktop.lang}`);
   assert.equal(zhDesktop.stored, "zh-CN", `Expected localStorage persisted zh-CN, got ${zhDesktop.stored}`);
   assert.equal(zhDesktop.search.includes("lang="), false, `Manual locale switch must strip ?lang= from URL: ${zhDesktop.search}`);
   assert.equal(zhDesktop.crumb, "上手试试看", `Untouched starter must flip to 上手试试看, got "${zhDesktop.crumb}"`);
   assert.ok(zhDesktop.dockText.includes("核心") && zhDesktop.dockText.includes("了结"), `Expected Chinese dock labels, got "${zhDesktop.dockText}"`);
+  assert.ok(!zhDesktop.menuText.includes("Language"), `Menu label should switch to Chinese, got "${zhDesktop.menuText}"`);
   shots.desktopI18nZh = await cdp.screenshot(path.join(screenshotsDir, "desktop-i18n-zh-starter.png"));
 
   // 3. Switch back zh-CN -> EN
