@@ -16,7 +16,7 @@ import {
   useBoardStore,
   type SaveState,
 } from "../store/useBoardStore.js";
-import type { ToastOptions } from "./useBoardSync.js";
+import type { FlushSaveResult, ToastOptions } from "./useBoardSync.js";
 
 export interface UseBoardHistoryAndConflictParams {
   boardRef: React.MutableRefObject<Board | null>;
@@ -27,7 +27,7 @@ export interface UseBoardHistoryAndConflictParams {
   syncServerVersion: (board: Board) => void;
   syncValidPath: (board: Board) => void;
   scheduleSave: (board: Board) => void;
-  flushSave: (opts?: { keepalive?: boolean; force?: boolean }) => Promise<void>;
+  flushSave: (opts?: { keepalive?: boolean; force?: boolean }) => Promise<FlushSaveResult>;
   setIsOffline: (offline: boolean) => void;
   setSaveState: (state: SaveState) => void;
   setConflictRemoteBoard: (board: Board | null, base?: Board | null) => void;
@@ -130,11 +130,14 @@ export function useBoardHistoryAndConflict({
   const handleResolveConflictForceLocal = useCallback(async () => {
     const cur = useBoardStore.getState().board;
     if (!cur) return;
+    clearBoardHistory();
     pendingSaveRef.current = cur;
     setConflictRemoteBoard(null);
     setSaveState("saving");
-    await flushSave({ force: true });
-    showToast(t("toast.overwroteLocal"));
+    const result = await flushSave({ force: true });
+    if (result === "saved" || result === "merged") {
+      showToast(t("toast.overwroteLocal"));
+    }
   }, [flushSave, pendingSaveRef, setConflictRemoteBoard, setSaveState, showToast]);
 
   const handleResolveConflictMergeLocal = useCallback(
@@ -147,14 +150,17 @@ export function useBoardHistoryAndConflict({
       const { threeWayMergeBoard } = await import("../domain/boardMerge.js");
       const { merged } = threeWayMergeBoard(base, cur, remote, { prefer: "local", choices });
       syncServerVersion(remote);
+      clearBoardHistory();
       boardRef.current = merged;
       setBoardSilent(merged);
       syncValidPath(merged);
       pendingSaveRef.current = merged;
       setConflictRemoteBoard(null);
       setSaveState("saving");
-      await flushSave();
-      showToast(t("toast.mergedSaved"));
+      const result = await flushSave();
+      if (result === "saved" || result === "merged") {
+        showToast(t("toast.mergedSaved"));
+      }
     },
     [boardRef, flushSave, pendingSaveRef, setConflictRemoteBoard, setSaveState, showToast, syncServerVersion, syncValidPath]
   );

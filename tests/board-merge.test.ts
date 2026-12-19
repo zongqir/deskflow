@@ -218,4 +218,80 @@ describe("threeWayMergeBoard", () => {
     expect(picked.merged.root.nodes.find((n) => n.id === "n1")?.title).toBe("本端 A");
     expect(picked.merged.root.nodes.find((n) => n.id === "n2")?.title).toBe("远端 B");
   });
+
+  it("detects node height-only edit vs remote delete conflict", () => {
+    const base = makeBaseBoard();
+    const local = cloneBoard(base);
+    const remote = cloneBoard(base);
+    local.root.nodes[0].h = 180;
+    remote.root.nodes = remote.root.nodes.filter((n) => n.id !== "n1");
+    const res = threeWayMergeBoard(base, local, remote, { prefer: "local" });
+    expect(res.conflicts.some((c) => c.id === "n1" && c.kind === "delete_edit")).toBe(true);
+    expect(res.merged.root.nodes.find((n) => n.id === "n1")?.h).toBe(180);
+  });
+
+  it("sanitizes cyclic and over-depth stageFrame parentFrameId links produced by concurrent merges", () => {
+    const base = makeBaseBoard();
+    base.root.frames = [
+      { id: "f1", title: "F1", x: 0, y: 0, w: 400, h: 300 },
+      { id: "f2", title: "F2", x: 480, y: 0, w: 400, h: 300 },
+      { id: "f3", title: "F3", x: 960, y: 0, w: 300, h: 200 },
+    ];
+    // Cyclic merge: local nests f1 -> f2, remote nests f2 -> f1
+    const localCyc = cloneBoard(base);
+    const remoteCyc = cloneBoard(base);
+    localCyc.root.frames![0].parentFrameId = "f2";
+    remoteCyc.root.frames![1].parentFrameId = "f1";
+    const cycRes = threeWayMergeBoard(base, localCyc, remoteCyc);
+    expect(cycRes.conflicts).toHaveLength(0);
+    const f1 = cycRes.merged.root.frames!.find((f) => f.id === "f1")!;
+    const f2 = cycRes.merged.root.frames!.find((f) => f.id === "f2")!;
+    expect(Boolean(f1.parentFrameId && f2.parentFrameId)).toBe(false);
+
+    // Over-depth merge: local nests f2 -> f1, remote nests f3 -> f2 (depth 3 > max 2)
+    const localDeep = cloneBoard(base);
+    const remoteDeep = cloneBoard(base);
+    localDeep.root.frames![1].parentFrameId = "f1";
+    remoteDeep.root.frames![2].parentFrameId = "f2";
+    const deepRes = threeWayMergeBoard(base, localDeep, remoteDeep);
+    const byId = new Map(deepRes.merged.root.frames!.map((f) => [f.id, f]));
+    for (const f of deepRes.merged.root.frames!) {
+      if (f.parentFrameId) {
+        const parent = byId.get(f.parentFrameId);
+        expect(parent).toBeTruthy();
+        expect(parent!.parentFrameId).toBeUndefined();
+      }
+    }
+  });
+
+  it("merges disjoint edge attribute edits (label vs dashed) without false conflict", () => {
+    const base = makeBaseBoard();
+    const local = cloneBoard(base);
+    const remote = cloneBoard(base);
+    local.root.edges[0].label = "阻塞";
+    remote.root.edges[0].dashed = true;
+    const res = threeWayMergeBoard(base, local, remote);
+    expect(res.conflicts).toHaveLength(0);
+    expect(res.merged.root.edges[0].label).toBe("阻塞");
+    expect(res.merged.root.edges[0].dashed).toBe(true);
+  });
+
+  it("emits distinct frame conflict previews when only frame flags differ", () => {
+    const base = makeBaseBoard();
+    base.root.frames = [{ id: "f1", title: "Phase 1", x: 0, y: 0, w: 300, h: 200 }];
+    const local = cloneBoard(base);
+    const remote = cloneBoard(base);
+    local.root.frames![0].pinned = true;
+    remote.root.frames![0].collapsed = true;
+    const res = threeWayMergeBoard(base, local, remote);
+    // Disjoint flags merge cleanly; same-flag conflict produces distinct previews
+    expect(res.conflicts).toHaveLength(0);
+    const local2 = cloneBoard(base);
+    const remote2 = cloneBoard(base);
+    local2.root.frames![0].tint = "sky";
+    remote2.root.frames![0].tint = "mint";
+    const res2 = threeWayMergeBoard(base, local2, remote2);
+    expect(res2.conflicts).toHaveLength(1);
+    expect(res2.conflicts[0].localPreview).not.toBe(res2.conflicts[0].remotePreview);
+  });
 });

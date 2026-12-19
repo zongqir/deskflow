@@ -1,20 +1,24 @@
-import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import React, { lazy, Suspense, useCallback, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowUpRight, Check, Clock, Eye, GitBranch, LayoutGrid, Link2, ListChecks, Loader2, Menu, MoreHorizontal, Search, Sparkles, Star,
+  ArrowLeft, Check, Clock, Eye, GitBranch, LayoutGrid, Link2, ListChecks, Loader2, Menu, MoreHorizontal, Search, Sparkles, Star,
 } from "lucide-react";
 import type { BoardBacklink } from "../../shared/types.js";
 import type { CanvasLens, LayerBreadcrumb, LayerTopologyAnalysis, PortalReturnEntry } from "../domain/index.js";
 import { THEMES, THEME_META_COLORS, type ThemeId } from "../hooks/themeDefs.js";
-import { snapshotDomRect, useFloatingAnchor, type AnchorBox } from "../hooks/useFloatingAnchor.js";
+import { snapshotDomRect, type AnchorBox } from "../hooks/anchorBox.js";
 import { useI18n } from "../hooks/useLocale.js";
 import { formatModKbd, useWarmTooltip } from "../hooks/useWarmTooltip.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import { useBoardPrefsStore, useShowCardTime } from "../store/useBoardPrefsStore.js";
-import { MobileTopHeader } from "./MobileTopHeader.js";
 
+const MobileTopHeader = lazy(() =>
+  import("./MobileTopHeader.js").then((m) => ({ default: m.MobileTopHeader }))
+);
 const TopBarOverflowMenu = lazy(() =>
   import("./TopBarOverflowMenu.js").then((m) => ({ default: m.TopBarOverflowMenu }))
+);
+const TopBarBacklinksPopover = lazy(() =>
+  import("./TopBarBacklinksPopover.js").then((m) => ({ default: m.TopBarBacklinksPopover }))
 );
 
 export { THEMES, THEME_META_COLORS, type ThemeId };
@@ -127,70 +131,47 @@ export const TopBar: React.FC<TopBarProps> = ({
   const backlinksOpen = backlinksAnchor !== null && Boolean(backlinks && backlinks.length > 0);
   const closeMore = useCallback(() => setMoreAnchor(null), []);
   const closeBacklinks = useCallback(() => setBacklinksAnchor(null), []);
-  const backlinksFloat = useFloatingAnchor<HTMLDivElement>({
-    anchor: backlinksOpen ? backlinksAnchor : null,
-    placement: "bottom-start",
-    offsetPx: 6,
-    paddingPx: 10,
-  });
-
-  useEffect(() => {
-    if (!backlinksOpen) return;
-    const onDown = (ev: PointerEvent) => {
-      const target = ev.target as Node | null;
-      if (backlinksFloat.floatingRef.current?.contains(target)) return;
-      if (backlinksBtnRef.current?.contains(target)) return;
-      setBacklinksAnchor(null);
-    };
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") setBacklinksAnchor(null);
-    };
-    window.addEventListener("pointerdown", onDown, true);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("pointerdown", onDown, true);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [backlinksFloat.floatingRef, backlinksOpen]);
 
   const leftTip = useWarmTooltip(leftBarRef, false);
   const rightTip = useWarmTooltip(rightBarRef, moreOpen);
 
   if (isMobile) {
     return (
-      <MobileTopHeader
-        crumbs={crumbs}
-        focusOnly={focusOnly}
-        hasDoneInLayer={hasDoneInLayer}
-        hasCanvasContent={hasCanvasContent}
-        exportingImage={exportingImage}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        zoomPct={zoomPct}
-        theme={theme}
-        saveState={saveState}
-        isOffline={isOffline}
-        mobileView={mobileView}
-        mobileTitleVisible={mobileTitleVisible}
-        onChangeMobileView={onChangeMobileView}
-        onToggleDrawer={onToggleDrawer}
-        onOpenCommandPalette={onOpenCommandPalette}
-        aiBusy={aiBusy}
-        sourcesCount={sourcesCount}
-        onOpenAiCompose={onOpenAiCompose}
-        onCancelAiJob={onCancelAiJob}
-        onOpenSources={onOpenSources}
-        onJumpDepth={onJumpDepth}
-        onToggleFocusOnly={onToggleFocusOnly}
-        onAutoLayout={onAutoLayout}
-        onSweepDone={onSweepDone}
-        onExportImage={onExportImage}
-        onUndo={onUndo}
-        onRedo={onRedo}
-        onResetZoom={onResetZoom}
-        onSelectTheme={onSelectTheme}
-        portalReturn={portalReturn} onReturnPortalSource={onReturnPortalSource} backlinks={backlinks} onJumpBacklink={onJumpBacklink}
-      />
+      <Suspense fallback={null}>
+        <MobileTopHeader
+          crumbs={crumbs}
+          focusOnly={focusOnly}
+          hasDoneInLayer={hasDoneInLayer}
+          hasCanvasContent={hasCanvasContent}
+          exportingImage={exportingImage}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          zoomPct={zoomPct}
+          theme={theme}
+          saveState={saveState}
+          isOffline={isOffline}
+          mobileView={mobileView}
+          mobileTitleVisible={mobileTitleVisible}
+          onChangeMobileView={onChangeMobileView}
+          onToggleDrawer={onToggleDrawer}
+          onOpenCommandPalette={onOpenCommandPalette}
+          aiBusy={aiBusy}
+          sourcesCount={sourcesCount}
+          onOpenAiCompose={onOpenAiCompose}
+          onCancelAiJob={onCancelAiJob}
+          onOpenSources={onOpenSources}
+          onJumpDepth={onJumpDepth}
+          onToggleFocusOnly={onToggleFocusOnly}
+          onAutoLayout={onAutoLayout}
+          onSweepDone={onSweepDone}
+          onExportImage={onExportImage}
+          onUndo={onUndo}
+          onRedo={onRedo}
+          onResetZoom={onResetZoom}
+          onSelectTheme={onSelectTheme}
+          portalReturn={portalReturn} onReturnPortalSource={onReturnPortalSource} backlinks={backlinks} onJumpBacklink={onJumpBacklink}
+        />
+      </Suspense>
     );
   }
 
@@ -440,41 +421,16 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       </div>
 
-      {backlinksOpen && backlinks && onJumpBacklink && createPortal(
-        <div
-          ref={backlinksFloat.floatingRef}
-          className="df-backlinks-pop"
-          data-testid="topbar-backlinks-popover"
-          role="menu"
-          style={backlinksFloat.style}
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <div className="df-backlinks-head">{t("topbar.backlinksHead")}</div>
-          <div className="df-backlinks-list">
-            {backlinks.map((bl) => (
-              <button
-                key={`${bl.fromBoardId}:${bl.fromNodeId}`}
-                type="button"
-                role="menuitem"
-                className="df-backlinks-item"
-                data-testid="topbar-backlink-item"
-                onClick={() => {
-                  closeBacklinks();
-                  onJumpBacklink(bl);
-                }}
-              >
-                <span className="df-backlinks-item-main">
-                  <span className="df-backlinks-board">{bl.fromBoardName}</span>
-                  {bl.fromNodeTitle && bl.fromNodeTitle !== bl.fromBoardName && (
-                    <span className="df-backlinks-node">{bl.fromNodeTitle}</span>
-                  )}
-                </span>
-                <ArrowUpRight size={12.5} strokeWidth={2} />
-              </button>
-            ))}
-          </div>
-        </div>,
-        document.querySelector(".df-app") ?? document.body
+      {backlinksOpen && backlinksAnchor && backlinks && onJumpBacklink && (
+        <Suspense fallback={null}>
+          <TopBarBacklinksPopover
+            anchor={backlinksAnchor}
+            triggerRef={backlinksBtnRef}
+            backlinks={backlinks}
+            onJumpBacklink={onJumpBacklink}
+            onClose={closeBacklinks}
+          />
+        </Suspense>
       )}
 
       {moreOpen && (

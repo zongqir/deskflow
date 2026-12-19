@@ -47,7 +47,7 @@ export interface UseExecutionPanelParams {
   smoothPanToRef: React.MutableRefObject<SmoothPanToFn | null>;
   rightInsetPxRef?: React.MutableRefObject<number>;
   stageRef: React.RefObject<HTMLDivElement | null>;
-  flushSave: () => Promise<void>;
+  flushSave: () => Promise<unknown>;
   mutateBoard: (updater: (draft: Board) => Board) => void;
   onJumpCrossBoard: (hit: SearchHit) => Promise<void>;
   onQuickToggleDoneRemote: (hit: SearchHit) => Promise<void>;

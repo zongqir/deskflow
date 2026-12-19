@@ -3,36 +3,43 @@ import type { AuthUserInfo } from "../../shared/contracts.js";
 import { isDeadlineUrgent } from "../../shared/deadline.js";
 import { migrateBoardToV2 } from "./layerGeometry.js";
 import {
+  clearBoardDirtyWithEnv,
+  DIRTY_KEY,
+  getDirtyOfflineMapFrom,
+  markBoardConflictWithEnv,
+  markBoardDirtyWithEnv,
+  rebaseDirtyBoardBaseWithEnv,
+  writeQuotaSafeFor,
+  type DirtyBoardEntry,
+  type DirtyStoreEnv,
+  type MarkDirtyOfflineOptions,
+} from "./offlineDirty.js";
+import {
   idbClearAll,
   idbDeleteBoard,
-  idbDeleteDirty,
   idbGetBoard,
   idbGetDirty,
   idbPutBoard,
-  idbPutDirty,
+  isIdbUsable,
   isOfflineIdbSupported,
   loadAllFromOfflineIdb,
   loadBootFromOfflineIdb,
 } from "./offlineIdb.js";
-import {
-  notifyQuotaWarning,
-  OFFLINE_QUOTA_WARNING_EVENT,
-  setItemWithQuotaEviction,
-} from "./offlineQuota.js";
+import { notifyQuotaWarning, OFFLINE_QUOTA_WARNING_EVENT } from "./offlineQuota.js";
 
 const META_KEY = "deskflow-offline:meta";
-const DIRTY_KEY = "deskflow-offline:dirty";
 const BOARD_PREFIX = "deskflow-offline:board:";
 const LOGOUT_EXTRA_KEYS = ["deskflow-edit-draft:v1", "deskflow-card-clipboard"];
 const VIEWPORT_KEY_PREFIX = "deskflow-vp:";
 
-export { OFFLINE_QUOTA_WARNING_EVENT };
+export { OFFLINE_QUOTA_WARNING_EVENT, type DirtyBoardEntry, type MarkDirtyOfflineOptions };
 
 // Write-through in-memory mirror backed durably by IndexedDB in browser environments.
 const MAX_MEM_BOARDS = 12;
 const memBoards = new Map<string, Board>();
 const memDirty = new Map<string, DirtyBoardEntry>();
 let idbMirrorEnabled = false;
+
 function putMemBoard(id: string, board: Board): void {
   memBoards.delete(id);
   memBoards.set(id, board);
@@ -44,13 +51,26 @@ function putMemBoard(id: string, board: Board): void {
 }
 
 function isMemoryMirrorActive(): boolean {
-  return idbMirrorEnabled || isOfflineIdbSupported();
+  return idbMirrorEnabled || isIdbUsable();
+}
+
+export function clearOfflineMemoryMirror(): void {
+  memBoards.clear();
+  memDirty.clear();
 }
 
 export function resetOfflineMemoryMirrorForTest(): void {
   memBoards.clear();
   memDirty.clear();
   idbMirrorEnabled = false;
+}
+
+function getStorage(): Storage | null {
+  try {
+    return typeof localStorage !== "undefined" ? localStorage : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface HydrateOfflineOptions {
@@ -64,7 +84,7 @@ export interface HydrateOfflineOptions {
  * force refresh on cross-tab BroadcastChannel `board_dirty` notifications).
  */
 export async function hydrateOfflineCacheFromIdb(opts?: HydrateOfflineOptions): Promise<void> {
-  if (!isOfflineIdbSupported()) return;
+  if (!isIdbUsable()) return;
   const force = Boolean(opts?.force);
   if (opts && opts.bootBoardId !== undefined) {
     const snap = await loadBootFromOfflineIdb(opts.bootBoardId);
@@ -93,26 +113,15 @@ export async function hydrateOfflineCacheFromIdb(opts?: HydrateOfflineOptions): 
   const snap = await loadAllFromOfflineIdb();
   if (!snap) return;
   idbMirrorEnabled = true;
-  if (force) { memBoards.clear(); memDirty.clear(); }
+  if (force) {
+    memBoards.clear();
+    memDirty.clear();
+  }
   for (const [id, b] of snap.boards) if (force || !memBoards.has(id)) putMemBoard(id, b);
   for (const [id, entry] of Object.entries(snap.dirty)) {
     const cur = memDirty.get(id);
     if (force || !cur || entry.savedAt >= cur.savedAt) memDirty.set(id, entry);
   }
-}
-
-function writeQuotaSafe(
-  st: Storage,
-  key: string,
-  value: string,
-  protectedBoardId?: string,
-  suppressWarningIfIdb = false
-): boolean {
-  const protectedIds = new Set<string>(Object.keys(getDirtyOfflineMap()));
-  if (protectedBoardId) protectedIds.add(protectedBoardId);
-  const meta = loadOfflineSession();
-  if (meta?.activeBoardId) protectedIds.add(meta.activeBoardId);
-  return setItemWithQuotaEviction(st, key, value, BOARD_PREFIX, protectedIds, suppressWarningIfIdb);
 }
 
 export interface OfflineSessionMeta {
@@ -124,35 +133,28 @@ export interface OfflineSessionMeta {
   cachedAt: number;
 }
 
-export interface DirtyBoardEntry {
-  board: Board;
-  baseRev?: number;
-  baseUpdatedAt: string;
-  /** Optional clean server snapshot from before offline/concurrent edits for 3-way auto-merge */
-  baseBoard?: Board;
-  savedAt: number;
-  conflictRemote?: Board;
-}
-
-function getStorage(): Storage | null {
-  try {
-    return typeof localStorage !== "undefined" ? localStorage : null;
-  } catch {
-    return null;
-  }
-}
-
-export function computeLocalBoardSummary(board: Board, now = new Date()): BoardSummary {
+export function computeLocalBoardSummary(
+  board: Board,
+  now = new Date(),
+  prevSummary?: BoardSummary
+): BoardSummary {
   let cardCount = 0;
+  let doneCount = 0;
   let coreCount = 0;
+  let activeCount = 0;
+  let waitingCount = 0;
   let fuzzyCount = 0;
   let urgentCount = 0;
   const walk = (layer: CanvasLayer) => {
     for (const n of layer.nodes) {
-      if (!n.done) {
+      if (n.done) {
+        doneCount += 1;
+      } else {
         cardCount += 1;
         if (n.weight === 1) coreCount += 1;
-        if (n.flow === "fuzzy") fuzzyCount += 1;
+        if (n.flow === "active") activeCount += 1;
+        else if (n.flow === "waiting") waitingCount += 1;
+        else if (n.flow === "fuzzy") fuzzyCount += 1;
         if (isDeadlineUrgent(n.deadline, now)) urgentCount += 1;
       }
       if (n.children && n.children.nodes.length > 0) walk(n.children);
@@ -166,9 +168,14 @@ export function computeLocalBoardSummary(board: Board, now = new Date()): BoardS
     createdAt: board.createdAt,
     updatedAt: board.updatedAt,
     cardCount,
+    doneCount,
     coreCount,
+    activeCount,
+    waitingCount,
     fuzzyCount,
     urgentCount,
+    ...(prevSummary?.backlinkCount !== undefined ? { backlinkCount: prevSummary.backlinkCount } : {}),
+    ...(prevSummary?.referencedBy !== undefined ? { referencedBy: prevSummary.referencedBy } : {}),
   };
 }
 
@@ -177,9 +184,15 @@ export function saveOfflineSession(meta: Omit<OfflineSessionMeta, "cachedAt">): 
   if (!st) return;
   try {
     const prevRevs = meta.boardRevs ?? loadOfflineSession()?.boardRevs;
-    const payload: OfflineSessionMeta = { ...meta, ...(prevRevs ? { boardRevs: prevRevs } : {}), cachedAt: Date.now() };
+    const payload: OfflineSessionMeta = {
+      ...meta,
+      ...(prevRevs ? { boardRevs: prevRevs } : {}),
+      cachedAt: Date.now(),
+    };
     st.setItem(META_KEY, JSON.stringify(payload));
-  } catch { /* ignore storage quota restrictions */ }
+  } catch {
+    /* ignore storage quota restrictions */
+  }
 }
 
 export function loadOfflineSession(): OfflineSessionMeta | null {
@@ -190,13 +203,19 @@ export function loadOfflineSession(): OfflineSessionMeta | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<OfflineSessionMeta>;
     if (!Array.isArray(parsed.boards)) return null;
-    const boardRevs = parsed.boardRevs && typeof parsed.boardRevs === "object" ? parsed.boardRevs : undefined;
+    const boardRevs =
+      parsed.boardRevs && typeof parsed.boardRevs === "object" ? parsed.boardRevs : undefined;
     return {
-      authEnabled: Boolean(parsed.authEnabled), user: parsed.user ?? null, activeBoardId: parsed.activeBoardId ?? null,
-      boards: parsed.boards, ...(boardRevs ? { boardRevs } : {}),
+      authEnabled: Boolean(parsed.authEnabled),
+      user: parsed.user ?? null,
+      activeBoardId: parsed.activeBoardId ?? null,
+      boards: parsed.boards,
+      ...(boardRevs ? { boardRevs } : {}),
       cachedAt: typeof parsed.cachedAt === "number" ? parsed.cachedAt : Date.now(),
     };
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 export interface SaveOfflineBoardOptions {
@@ -204,19 +223,35 @@ export interface SaveOfflineBoardOptions {
   syncLocalStorage?: boolean;
 }
 
+const dirtyEnv: DirtyStoreEnv = {
+  boardPrefix: BOARD_PREFIX,
+  memDirty,
+  isMemoryMirrorActive,
+  getStorage,
+  getActiveBoardId: () => loadOfflineSession()?.activeBoardId,
+  saveBoard: (board, opts) => saveOfflineBoard(board, opts),
+};
+
 export function saveOfflineBoard(board: Board, opts?: SaveOfflineBoardOptions): boolean {
-  const hasIdb = isMemoryMirrorActive();
+  const hasIdb = isMemoryMirrorActive() && isIdbUsable();
   if (hasIdb) {
     putMemBoard(board.id, board);
     void idbPutBoard(board).then((ok) => {
-      if (!ok) notifyQuotaWarning();
+      if (!ok) {
+        const st = getStorage();
+        const wrote = st
+          ? writeQuotaSafeFor(dirtyEnv, st, `${BOARD_PREFIX}${board.id}`, JSON.stringify(board), board.id, false)
+          : false;
+        if (!wrote) notifyQuotaWarning();
+      }
     });
   }
   let savedLocal = false;
   if (!hasIdb || opts?.syncLocalStorage === true) {
     const st = getStorage();
     if (st) {
-      savedLocal = writeQuotaSafe(
+      savedLocal = writeQuotaSafeFor(
+        dirtyEnv,
         st,
         `${BOARD_PREFIX}${board.id}`,
         JSON.stringify(board),
@@ -229,12 +264,16 @@ export function saveOfflineBoard(board: Board, opts?: SaveOfflineBoardOptions): 
   try {
     const meta = loadOfflineSession();
     if (meta) {
-      const summary = opts?.summary ?? computeLocalBoardSummary(board);
+      const prevSummary = meta.boards.find((b) => b.id === board.id);
+      const summary = opts?.summary ?? computeLocalBoardSummary(board, new Date(), prevSummary);
       const exists = meta.boards.some((b) => b.id === summary.id);
       const nextBoards = exists
         ? meta.boards.map((b) => (b.id === summary.id ? summary : b))
         : [summary, ...meta.boards];
-      const nextRevs = typeof board.rev === "number" ? { ...(meta.boardRevs ?? {}), [board.id]: board.rev } : meta.boardRevs;
+      const nextRevs =
+        typeof board.rev === "number"
+          ? { ...(meta.boardRevs ?? {}), [board.id]: board.rev }
+          : meta.boardRevs;
       saveOfflineSession({
         ...meta,
         activeBoardId: board.archived ? meta.activeBoardId : board.id,
@@ -250,7 +289,7 @@ export function saveOfflineBoard(board: Board, opts?: SaveOfflineBoardOptions): 
 
 export function loadOfflineBoard(boardId: string): Board | null {
   // Prefer un-synced dirty copy if present so offline edits survive PWA restarts
-  const dirty = getDirtyOfflineMap()[boardId];
+  const dirty = getDirtyOfflineMapFrom(dirtyEnv)[boardId];
   if (dirty?.board) return migrateBoardToV2(dirty.board);
   if (isMemoryMirrorActive()) {
     const mem = memBoards.get(boardId);
@@ -271,81 +310,20 @@ export function loadOfflineBoard(boardId: string): Board | null {
 
 export function removeOfflineBoard(boardId: string): void {
   memBoards.delete(boardId);
-  if (isOfflineIdbSupported()) void idbDeleteBoard(boardId);
+  if (isOfflineIdbSupported() && isIdbUsable()) void idbDeleteBoard(boardId);
   const st = getStorage();
   if (!st) {
-    clearBoardDirtyOffline(boardId);
+    clearBoardDirtyWithEnv(dirtyEnv, boardId);
     return;
   }
   try {
     st.removeItem(`${BOARD_PREFIX}${boardId}`);
-    clearBoardDirtyOffline(boardId);
+    clearBoardDirtyWithEnv(dirtyEnv, boardId);
   } catch {
     // ignore
   }
 }
 
-function getDirtyOfflineMap(): Record<string, DirtyBoardEntry> {
-  const merged: Record<string, DirtyBoardEntry> = {};
-  const st = getStorage();
-  if (st) {
-    try {
-      const raw = st.getItem(DIRTY_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Record<string, DirtyBoardEntry>;
-        if (parsed && typeof parsed === "object") {
-          Object.assign(merged, parsed);
-        }
-      }
-    } catch {
-      // ignore malformed localStorage dirty map
-    }
-  }
-  if (isMemoryMirrorActive()) {
-    for (const [id, entry] of memDirty) {
-      merged[id] = entry;
-    }
-  }
-  return merged;
-}
-
-function setDirtyOfflineMap(map: Record<string, DirtyBoardEntry>): boolean {
-  const hasIdb = isMemoryMirrorActive();
-  const st = getStorage();
-  if (!st) return hasIdb;
-  if (Object.keys(map).length === 0) {
-    try {
-      st.removeItem(DIRTY_KEY);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  const hasBaseBoards = Object.values(map).some((e) => Boolean(e.baseBoard));
-  if (!hasBaseBoards) {
-    return writeQuotaSafe(st, DIRTY_KEY, JSON.stringify(map), undefined, hasIdb);
-  }
-  try {
-    st.setItem(DIRTY_KEY, JSON.stringify(map));
-    return true;
-  } catch {
-    // Strip auxiliary baseBoard snapshots from localStorage so the dirty draft wins quota (IDB keeps full copy).
-    const compact: Record<string, DirtyBoardEntry> = {};
-    for (const [k, v] of Object.entries(map)) {
-      const { baseBoard: _drop, ...rest } = v;
-      compact[k] = rest;
-    }
-    return writeQuotaSafe(st, DIRTY_KEY, JSON.stringify(compact), undefined, hasIdb);
-  }
-}
-
-export interface MarkDirtyOfflineOptions {
-  /** Write through memory + IndexedDB only (skips synchronous localStorage DIRTY_KEY serialization for hot edits). */
-  idbOnly?: boolean;
-  summary?: BoardSummary;
-}
-
-/** Persist an offline/failed board edit while preserving its original server base revision for safe conflict detection */
 export function markBoardDirtyOffline(
   board: Board,
   baseRev: number | undefined,
@@ -353,66 +331,19 @@ export function markBoardDirtyOffline(
   baseBoard?: Board,
   opts?: MarkDirtyOfflineOptions
 ): void {
-  const hasIdb = isMemoryMirrorActive();
-  const idbOnly = hasIdb && Boolean(opts?.idbOnly);
-  saveOfflineBoard(board, { summary: opts?.summary, syncLocalStorage: !idbOnly && undefined });
-  const map = getDirtyOfflineMap();
-  const prev = map[board.id];
-  const entry: DirtyBoardEntry = {
-    board,
-    baseRev: prev ? prev.baseRev : baseRev,
-    baseUpdatedAt: prev ? prev.baseUpdatedAt : baseUpdatedAt,
-    baseBoard: prev ? prev.baseBoard : baseBoard,
-    savedAt: Date.now(),
-  };
-  map[board.id] = entry;
-  if (hasIdb) {
-    memDirty.set(board.id, entry);
-    void idbPutDirty(board.id, entry).then((ok) => {
-      if (!ok) notifyQuotaWarning();
-    });
-  }
-  if (!idbOnly) {
-    setDirtyOfflineMap(map);
-  }
+  markBoardDirtyWithEnv(dirtyEnv, board, baseRev, baseUpdatedAt, baseBoard, opts);
 }
 
-/** Advance a dirty entry's server baseline after an earlier in-flight save succeeded while newer edits remain pending. */
 export function rebaseDirtyBoardBase(boardId: string, serverBoard: Board): void {
-  const hasIdb = isMemoryMirrorActive();
-  const map = getDirtyOfflineMap();
-  const prev = map[boardId];
-  if (!prev) return;
-  const nextEntry: DirtyBoardEntry = {
-    ...prev,
-    baseRev: serverBoard.rev,
-    baseUpdatedAt: serverBoard.updatedAt,
-    baseBoard: serverBoard,
-    conflictRemote: undefined,
-  };
-  map[boardId] = nextEntry;
-  if (hasIdb) {
-    memDirty.set(boardId, nextEntry);
-    void idbPutDirty(boardId, nextEntry).then((ok) => {
-      if (!ok) notifyQuotaWarning();
-    });
-  } else {
-    setDirtyOfflineMap(map);
-  }
+  rebaseDirtyBoardBaseWithEnv(dirtyEnv, boardId, serverBoard);
 }
 
 export function clearBoardDirtyOffline(boardId: string): void {
-  memDirty.delete(boardId);
-  if (isOfflineIdbSupported()) void idbDeleteDirty(boardId);
-  const map = getDirtyOfflineMap();
-  if (boardId in map) {
-    delete map[boardId];
-    setDirtyOfflineMap(map);
-  }
+  clearBoardDirtyWithEnv(dirtyEnv, boardId);
 }
 
 export function getAllDirtyOfflineBoards(): DirtyBoardEntry[] {
-  return Object.values(getDirtyOfflineMap()).sort((a, b) => a.savedAt - b.savedAt);
+  return Object.values(getDirtyOfflineMapFrom(dirtyEnv)).sort((a, b) => a.savedAt - b.savedAt);
 }
 
 /** Dirty offline boards that do not yet have an unresolved server conflict and are eligible for automatic replay */
@@ -425,63 +356,45 @@ export function getConflictedOfflineBoards(): DirtyBoardEntry[] {
 }
 
 export function getBoardDirtyEntry(boardId: string): DirtyBoardEntry | null {
-  return getDirtyOfflineMap()[boardId] ?? null;
+  return getDirtyOfflineMapFrom(dirtyEnv)[boardId] ?? null;
 }
 
-/** Preserve an unresolved 409 conflict alongside the user's offline draft so switching boards never silently drops edits */
 export function markBoardConflictOffline(
   boardId: string,
   remote: Board,
   localBoard?: Board,
   baseBoard?: Board
 ): void {
-  const map = getDirtyOfflineMap();
-  const prev = map[boardId];
-  const draft = localBoard ?? prev?.board;
-  if (!draft) return;
-  saveOfflineBoard(draft);
-  const entry: DirtyBoardEntry = {
-    board: draft,
-    baseRev: prev ? prev.baseRev : draft.rev,
-    baseUpdatedAt: prev ? prev.baseUpdatedAt : draft.updatedAt,
-    baseBoard: prev?.baseBoard ?? baseBoard,
-    savedAt: prev ? prev.savedAt : Date.now(),
-    conflictRemote: remote,
-  };
-  map[boardId] = entry;
-  if (isMemoryMirrorActive()) {
-    memDirty.set(boardId, entry);
-    void idbPutDirty(boardId, entry);
-  }
-  setDirtyOfflineMap(map);
+  markBoardConflictWithEnv(dirtyEnv, boardId, remote, localBoard, baseBoard);
 }
 
 /** Wipe all cached boards and session metadata immediately on logout / account switch */
-export function clearAllOfflineData(): void {
+export function clearAllOfflineData(): Promise<void> {
   memBoards.clear();
   memDirty.clear();
-  if (isOfflineIdbSupported()) void idbClearAll();
   const st = getStorage();
-  if (!st) return;
-  try {
-    const keysToRemove: string[] = [];
-    for (let i = 0; i < st.length; i++) {
-      const k = st.key(i);
-      if (
-        k &&
-        (k === META_KEY ||
-          k === DIRTY_KEY ||
-          k.startsWith(BOARD_PREFIX) ||
-          k.startsWith(VIEWPORT_KEY_PREFIX) ||
-          LOGOUT_EXTRA_KEYS.includes(k))
-      ) {
-        keysToRemove.push(k);
+  if (st) {
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < st.length; i++) {
+        const k = st.key(i);
+        if (
+          k &&
+          (k === META_KEY ||
+            k === DIRTY_KEY ||
+            k.startsWith(BOARD_PREFIX) ||
+            k.startsWith(VIEWPORT_KEY_PREFIX) ||
+            LOGOUT_EXTRA_KEYS.includes(k))
+        ) {
+          keysToRemove.push(k);
+        }
       }
+      keysToRemove.forEach((k) => st.removeItem(k));
+    } catch {
+      // ignore
     }
-    keysToRemove.forEach((k) => st.removeItem(k));
-  } catch {
-    // ignore
   }
+  return isOfflineIdbSupported() ? idbClearAll() : Promise.resolve();
 }
 
 /** Load all cached offline boards ordered by session metadata (used by offline workspace triage) */

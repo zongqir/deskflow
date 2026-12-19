@@ -31,7 +31,7 @@ export interface UseBoardCrudParams {
   setPath: React.Dispatch<React.SetStateAction<string[]>>;
   pendingFocusNodeIdRef: React.MutableRefObject<string | null>;
   syncServerVersion: (board: Board) => void;
-  flushSave: () => Promise<void>;
+  flushSave: () => Promise<unknown>;
   cancelPendingSave: () => void;
   mutateBoard: (
     updater: (draft: Board) => Board,

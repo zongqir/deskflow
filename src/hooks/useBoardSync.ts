@@ -5,6 +5,7 @@ import { api, ApiError, type AuthUserInfo } from "../api/client.js";
 import { isDemoMode } from "../api/demoState.js";
 import {
   clearBoardDirtyOffline,
+  clearOfflineMemoryMirror,
   cloneBoard,
   computeLocalBoardSummary,
   getBoardDirtyEntry,
@@ -15,6 +16,7 @@ import {
   saveOfflineBoard,
 } from "../domain/index.js";
 import {
+  clearBoardHistory,
   setBoardSilent,
   useBoardStore,
   useCanRedo,
@@ -27,10 +29,12 @@ import { broadcastTabSync } from "./useTabBroadcast.js";
 import {
   canUseKeepaliveForPayload,
   isDeterministicClientError,
+  reconcileInFlightMerge,
   tryAutoMergeConflict,
 } from "./conflictMergeHelper.js";
 
 export type AuthState = "checking" | "locked" | "offline" | "ready";
+export type FlushSaveResult = "saved" | "merged" | "conflict" | "error" | "locked" | "noop";
 export type { SaveState };
 export { canUseKeepaliveForPayload, isDeterministicClientError };
 
@@ -50,6 +54,7 @@ export interface UseBoardSyncParams {
   setAuthState: React.Dispatch<React.SetStateAction<AuthState>>;
   showToast: (text: string, opts?: ToastOptions) => void;
   onClearSelectionAndEditing: () => void;
+  onRemoteLogout?: () => void;
   isEditing?: boolean;
 }
 
@@ -62,6 +67,7 @@ export function useBoardSync({
   setAuthState,
   showToast,
   onClearSelectionAndEditing,
+  onRemoteLogout,
   isEditing = false,
 }: UseBoardSyncParams) {
   const board = useBoardStore((s) => s.board);
@@ -127,8 +133,9 @@ export function useBoardSync({
     [pathRef, setPath]
   );
 
+  const lastSaveResultRef = useRef<FlushSaveResult>("noop");
   const sendSaveRequest = useCallback(
-    async (snapshot: Board, opts?: { keepalive?: boolean; force?: boolean }) => {
+    async (snapshot: Board, opts?: { keepalive?: boolean; force?: boolean }): Promise<FlushSaveResult> => {
       const known = serverVersionRef.current.get(snapshot.id);
       const payload = {
         ...snapshot,
@@ -168,6 +175,7 @@ export function useBoardSync({
           failedSaveBoardRef.current = null;
           setSaveState("saved");
         }
+        return "saved";
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
           const baseSnap = serverBaseBoardRef.current.get(snapshot.id) ?? getBoardDirtyEntry(snapshot.id)?.baseBoard;
@@ -180,80 +188,63 @@ export function useBoardSync({
           );
           pendingSaveRef.current = null;
           setAuthState("locked");
-          return;
+          return "locked";
         }
         if (err instanceof ApiError && err.status === 409 && err.data?.board) {
           const baseSnap = serverBaseBoardRef.current.get(snapshot.id) ?? getBoardDirtyEntry(snapshot.id)?.baseBoard;
           try {
-            const outcome = await tryAutoMergeConflict({
-              baseBoard: baseSnap,
-              localBoard: snapshot,
-              remoteBoard: err.data.board,
-              expectedRev: payload.expectedRev,
-              keepalive: Boolean(opts?.keepalive) && canUseKeepaliveForPayload(payload),
-            });
+            const outcome = await tryAutoMergeConflict({ baseBoard: baseSnap, localBoard: snapshot, remoteBoard: err.data.board, expectedRev: payload.expectedRev, keepalive: Boolean(opts?.keepalive) && canUseKeepaliveForPayload(payload) });
             if (outcome.status === "merged") {
-              syncServerVersion(outcome.board);
-              clearBoardDirtyOffline(outcome.board.id);
+              const cur = useBoardStore.getState().board;
+              const hasNewerLocal = Boolean(cur && cur.id === outcome.board.id && ((pendingSaveRef.current && pendingSaveRef.current.id === outcome.board.id) || isEditingRef.current));
+              if (hasNewerLocal && cur) {
+                const rec = await reconcileInFlightMerge(snapshot, cur, outcome.board);
+                if (!rec.ok) { setSaveState("error"); return "conflict"; }
+                syncServerVersion(outcome.board);
+                rebaseDirtyBoardBase(outcome.board.id, outcome.board);
+                clearBoardHistory();
+                boardRef.current = rec.board;
+                setBoardSilent(rec.board);
+                syncValidPath(rec.board);
+                if (pendingSaveRef.current?.id === outcome.board.id) pendingSaveRef.current = rec.board;
+              } else {
+                syncServerVersion(outcome.board);
+                clearBoardDirtyOffline(outcome.board.id);
+                clearBoardHistory();
+                if (cur && cur.id === outcome.board.id) {
+                  boardRef.current = outcome.board;
+                  setBoardSilent(outcome.board);
+                  syncValidPath(outcome.board);
+                }
+              }
               saveOfflineBoard(outcome.board);
               broadcastTabSync({ type: "board_saved", boardId: outcome.board.id, rev: outcome.board.rev });
               setIsOffline(false);
               setConflictRemoteBoard(null);
-              const cur = useBoardStore.getState().board;
-              if (cur && cur.id === outcome.board.id) {
-                if (!pendingSaveRef.current && !isEditingRef.current) {
-                  boardRef.current = outcome.board;
-                  setBoardSilent(outcome.board);
-                  syncValidPath(outcome.board);
-                } else {
-                  const bumped = { ...cur, rev: outcome.board.rev, updatedAt: outcome.board.updatedAt };
-                  boardRef.current = bumped;
-                  setBoardSilent(bumped);
-                }
-              }
-              setBoards((prev) =>
-                prev.some((b) => b.id === outcome.summary.id)
-                  ? prev.map((b) => (b.id === outcome.summary.id ? outcome.summary : b))
-                  : [outcome.summary, ...prev]
-              );
-              if (!pendingSaveRef.current) {
-                failedSaveBoardRef.current = null;
-                setSaveState("saved");
-              }
-              showToast(
-                outcome.remoteAppliedCount > 0
-                  ? t("toast.autoMerged", { count: outcome.remoteAppliedCount })
-                  : t("toast.autoSynced")
-              );
-              return;
+              setBoards((prev) => prev.some((b) => b.id === outcome.summary.id) ? prev.map((b) => (b.id === outcome.summary.id ? outcome.summary : b)) : [outcome.summary, ...prev]);
+              if (!pendingSaveRef.current) { failedSaveBoardRef.current = null; setSaveState("saved"); }
+              showToast(outcome.remoteAppliedCount > 0 ? t("toast.autoMerged", { count: outcome.remoteAppliedCount }) : t("toast.autoSynced"));
+              return "merged";
             }
             pendingSaveRef.current = null;
             failedSaveBoardRef.current = null;
             markBoardConflictOffline(snapshot.id, outcome.remoteBoard, snapshot, outcome.baseBoard ?? undefined);
-            if (useBoardStore.getState().board?.id === snapshot.id) {
-              setConflictRemoteBoard(outcome.remoteBoard, outcome.baseBoard);
-            }
+            if (useBoardStore.getState().board?.id === snapshot.id) setConflictRemoteBoard(outcome.remoteBoard, outcome.baseBoard);
             setSaveState("error");
             showToast(t("toast.remoteUpdated"));
-            return;
+            return "conflict";
           } catch (mergeErr) {
-            if (isDeterministicClientError(mergeErr)) {
-              failedSaveBoardRef.current = snapshot;
-              setSaveState("error");
-              showToast(t("toast.saveFailed", { msg: mergeErr.message }));
-              return;
-            }
+            if (isDeterministicClientError(mergeErr)) { failedSaveBoardRef.current = snapshot; setSaveState("error"); showToast(t("toast.saveFailed", { msg: mergeErr.message })); return "error"; }
             markBoardDirtyOffline(snapshot, known?.rev ?? snapshot.rev, known?.updatedAt ?? snapshot.updatedAt, baseSnap);
-            setIsOffline(true);
-            setSaveState("error");
-            return;
+            setIsOffline(true); setSaveState("error");
+            return "error";
           }
         }
         if (isDeterministicClientError(err)) {
           failedSaveBoardRef.current = snapshot;
           setSaveState("error");
           showToast(t("toast.saveFailed", { msg: err.message }));
-          return;
+          return "error";
         }
         const baseSnap = serverBaseBoardRef.current.get(snapshot.id) ?? getBoardDirtyEntry(snapshot.id)?.baseBoard;
         failedSaveBoardRef.current = snapshot;
@@ -265,13 +256,14 @@ export function useBoardSync({
         );
         setIsOffline(true);
         setSaveState("error");
+        return "error";
       }
     },
     [authUserRef, setAuthState, setBoards, setConflictRemoteBoard, setIsOffline, setSaveState, showToast, syncServerVersion, syncValidPath]
   );
 
   const flushSave = useCallback(
-    async (opts?: { keepalive?: boolean; force?: boolean }) => {
+    async (opts?: { keepalive?: boolean; force?: boolean }): Promise<FlushSaveResult> => {
       if (saveTimerRef.current) {
         window.clearTimeout(saveTimerRef.current);
         saveTimerRef.current = null;
@@ -282,17 +274,18 @@ export function useBoardSync({
         const runQueued = async () => {
           inFlightSaveRef.current = true;
           try {
-            await sendSaveRequest(snapshot, opts);
+            lastSaveResultRef.current = await sendSaveRequest(snapshot, opts);
           } finally {
             inFlightSaveRef.current = false;
           }
         };
         saveQueueRef.current = saveQueueRef.current.then(runQueued, runQueued);
         if (opts?.keepalive) {
-          return;
+          return "noop";
         }
       }
       await saveQueueRef.current;
+      return lastSaveResultRef.current;
     },
     [sendSaveRequest]
   );
@@ -338,6 +331,27 @@ export function useBoardSync({
     };
   }, [flushSave]);
 
+  const handleRemoteLogout = useCallback(() => {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    pendingSaveRef.current = null;
+    failedSaveBoardRef.current = null;
+    lockedDraftRef.current = null;
+    serverVersionRef.current.clear();
+    serverBaseBoardRef.current.clear();
+    clearOfflineMemoryMirror();
+    clearBoardHistory();
+    boardRef.current = null;
+    setBoardSilent(null);
+    setBoards([]);
+    setConflictRemoteBoard(null);
+    setIsOffline(false);
+    setAuthState("locked");
+    onRemoteLogout?.();
+  }, [onRemoteLogout, setAuthState, setBoards, setConflictRemoteBoard, setIsOffline]);
+
   const { syncDirtyOfflineBoards } = useOfflineSyncAndRefresh({
     authState,
     bootPending,
@@ -359,6 +373,7 @@ export function useBoardSync({
     setConflictRemoteBoard,
     syncServerVersion,
     syncValidPath,
+    onRemoteLogout: handleRemoteLogout,
     showToast,
   });
 
@@ -374,7 +389,8 @@ export function useBoardSync({
       if (opts.recordHistory === false) setBoardSilent(next);
       else setBoard(next);
 
-      const localSummary = computeLocalBoardSummary(next);
+      const prevSummary = useBoardStore.getState().boards.find((b) => b.id === next.id);
+      const localSummary = computeLocalBoardSummary(next, new Date(), prevSummary);
       setBoards((curBoards) =>
         curBoards.some((b) => b.id === localSummary.id)
           ? curBoards.map((b) => (b.id === localSummary.id ? localSummary : b))
@@ -398,6 +414,7 @@ export function useBoardSync({
           // Write-ahead dirty registration protects >58KB online edits if page closes mid-debounce/in-flight.
           markBoardDirtyOffline(next, known?.rev ?? next.rev, known?.updatedAt ?? next.updatedAt, baseSnap, {
             idbOnly: true,
+            onlineWal: true,
             summary: localSummary,
           });
           scheduleSave(next);

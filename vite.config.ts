@@ -36,7 +36,6 @@ function injectSwBuildVersion(): Plugin {
         "CardEditor-",
         "edgeRouting-",
         "mobileOutline-",
-        "useFloatingAnchor-",
       ];
       const EXCLUDED_PREFIXES = [
         "elk.bundled-",

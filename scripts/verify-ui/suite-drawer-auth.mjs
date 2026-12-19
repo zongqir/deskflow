@@ -483,8 +483,9 @@ export async function runDrawerAuthSuite({ cdp, baseUrl, screenshotsDir, shots, 
     );
     shots.desktopMoveToBoardModal = await cdp.screenshot(path.join(screenshotsDir, "desktop-13d-move-to-board.png"));
     await cdp.eval(`document.querySelector('[data-testid="move-board-pick-btn"]')?.click()`);
-    await sleep(340);
-    const afterTransferCount = await cdp.eval(`document.querySelectorAll('[data-testid="canvas-node"]').length`);
+    const txDeadline = Date.now() + 4500;
+    let afterTransferCount = beforeTransfer.count;
+    while (Date.now() < txDeadline && (afterTransferCount = await cdp.eval(`document.querySelectorAll('[data-testid="canvas-node"]').length`)) !== beforeTransfer.count - 1) await sleep(100);
     assert.equal(afterTransferCount, beforeTransfer.count - 1, `Expected card count to drop by 1 after cross-board transfer (${beforeTransfer.count} -> ${afterTransferCount})`);
   } finally {
     authServer.kill("SIGTERM");

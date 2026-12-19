@@ -19,7 +19,10 @@ import {
   saveOfflineSession,
 } from "../src/domain/offlineCache.js";
 import { searchOfflineBoards } from "../src/domain/offlineSearch.js";
-import { resetOfflineIdbConnectionForTest } from "../src/domain/offlineIdb.js";
+import {
+  resetIdbUsableForTest,
+  resetOfflineIdbConnectionForTest,
+} from "../src/domain/offlineIdb.js";
 import { ApiError } from "../src/api/client.js";
 import { isDeterministicClientError } from "../src/hooks/useBoardSync.js";
 import { toggleNodeDoneOffline } from "../src/hooks/boardCrudHelpers.js";
@@ -416,5 +419,68 @@ describe("offline local-first cache, conflict preservation & error classificatio
       expect(dirty?.board.root.nodes[0].done).toBe(!prevDone);
       clearAllOfflineData();
     });
+  });
+
+  it("falls back to localStorage when IndexedDB open fails and preserves summary backlinks", async () => {
+    const prevIdb = (globalThis as { indexedDB?: unknown }).indexedDB;
+    const prevLs = (globalThis as { localStorage?: unknown }).localStorage;
+    const lsStore = new Map<string, string>();
+    const fakeLs: Storage = {
+      get length() { return lsStore.size; },
+      clear: () => lsStore.clear(),
+      getItem: (k) => lsStore.get(k) ?? null,
+      key: (i) => Array.from(lsStore.keys())[i] ?? null,
+      removeItem: (k) => { lsStore.delete(k); },
+      setItem: (k, v) => { lsStore.set(k, v); },
+    };
+    const brokenIdb = {
+      open: () => {
+        const req: { onerror: (() => void) | null } = { onerror: null };
+        queueMicrotask(() => req.onerror?.());
+        return req;
+      },
+    };
+    Object.defineProperty(globalThis, "localStorage", { value: fakeLs, configurable: true });
+    Object.defineProperty(globalThis, "indexedDB", { value: brokenIdb, configurable: true });
+    resetOfflineIdbConnectionForTest();
+    resetOfflineMemoryMirrorForTest();
+    resetIdbUsableForTest();
+    try {
+      const b = { ...createStarterBoard("fallback-1"), rev: 2 };
+      markBoardDirtyOffline(b, 2, b.updatedAt, b, { idbOnly: true, onlineWal: true });
+      await new Promise((r) => setTimeout(r, 20));
+      // Must have fallen back to localStorage after IDB open failure
+      expect(lsStore.has("deskflow-offline:dirty")).toBe(true);
+      const entry = getBoardDirtyEntry("fallback-1");
+      expect(entry?.onlineWal).toBe(true);
+      expect(entry?.baseRev).toBe(2);
+
+      // Next dirty write with broken IDB writes synchronously to localStorage
+      const b2 = { ...b, name: "FallbackUpdated" };
+      markBoardDirtyOffline(b2, 2, b.updatedAt, b, { idbOnly: true });
+      expect(JSON.parse(lsStore.get("deskflow-offline:dirty")!)["fallback-1"].board.name).toBe("FallbackUpdated");
+
+      // computeLocalBoardSummary preserves backlinkCount/referencedBy & counts done/active/waiting
+      const summary = computeLocalBoardSummary(b, new Date(), {
+        id: b.id, name: b.name, archived: false, createdAt: b.createdAt, updatedAt: b.updatedAt,
+        cardCount: 1, coreCount: 0, fuzzyCount: 0, urgentCount: 0, backlinkCount: 3,
+        referencedBy: [{ boardId: "src-1", boardName: "Source", count: 3 }],
+      });
+      expect(summary.backlinkCount).toBe(3);
+      expect(summary.referencedBy).toHaveLength(1);
+      expect(typeof summary.doneCount).toBe("number");
+      expect(typeof summary.activeCount).toBe("number");
+      expect(typeof summary.waitingCount).toBe("number");
+
+      await clearAllOfflineData();
+    } finally {
+      resetOfflineIdbConnectionForTest();
+      resetOfflineMemoryMirrorForTest();
+      resetIdbUsableForTest();
+      if (prevIdb === undefined) delete (globalThis as { indexedDB?: unknown }).indexedDB;
+      else Object.defineProperty(globalThis, "indexedDB", { value: prevIdb, configurable: true });
+      if (prevLs === undefined) delete (globalThis as { localStorage?: unknown }).localStorage;
+      else Object.defineProperty(globalThis, "localStorage", { value: prevLs, configurable: true });
+    }
   });
 });

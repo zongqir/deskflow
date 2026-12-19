@@ -127,6 +127,7 @@ function nodesScalarEqual(a: CardNode, b: CardNode): boolean {
     a.title === b.title &&
     posEqual(a.x, a.y, b.x, b.y) &&
     Math.abs((a.w ?? 0) - (b.w ?? 0)) <= 1 &&
+    Math.abs((a.h ?? 0) - (b.h ?? 0)) <= 1 &&
     (a.frameId ?? "") === (b.frameId ?? "") &&
     a.weight === b.weight &&
     a.flow === b.flow &&
@@ -249,6 +250,15 @@ export function mergeLayerFrames(
         const parentFrameId = mergeScalar(bf.parentFrameId ?? "", lf.parentFrameId ?? "", rf.parentFrameId ?? "", pref);
         const collapsed = mergeScalar(Boolean(bf.collapsed), Boolean(lf.collapsed), Boolean(rf.collapsed), pref);
         if (title.conflict || pos.conflict || size.conflict || tint.conflict || pinned.conflict || parentFrameId.conflict || collapsed.conflict) {
+          const summarizeFrame = (f: StageFrame) => {
+            const flags: string[] = [];
+            if (f.tint && f.tint !== "none") flags.push(f.tint);
+            if (f.pinned) flags.push("pinned");
+            if (f.collapsed) flags.push("collapsed");
+            if (f.parentFrameId) flags.push(`parent:${f.parentFrameId}`);
+            const base = f.title || t("merge.stageFrame");
+            return flags.length > 0 ? `${base} [${flags.join("·")}]` : base;
+          };
           ctx.conflicts.push({
             key: cKey,
             id,
@@ -256,8 +266,8 @@ export function mergeLayerFrames(
             kind: "field",
             title: title.value || t("merge.stageFrame"),
             detail: t("merge.bothEditedFrame"),
-            localPreview: lf.title || t("merge.stageFrame"),
-            remotePreview: rf.title || t("merge.stageFrame"),
+            localPreview: summarizeFrame(lf),
+            remotePreview: summarizeFrame(rf),
           });
         } else {
           if (title.fromRemote || pos.fromRemote || size.fromRemote || tint.fromRemote || pinned.fromRemote || parentFrameId.fromRemote || collapsed.fromRemote) ctx.remoteAppliedCount += 1;
@@ -343,27 +353,49 @@ export function mergeLayerEdges(
     const cKey = `edge:${id}`;
     const pref = resolveConflictPref(ctx, cKey);
     if (le && re) {
-      if (!be) raw.push(pref === "local" ? le : re);
-      else if (edgesEqual(be, le) && !edgesEqual(be, re)) {
-        ctx.remoteAppliedCount += 1;
-        raw.push(re);
-      } else if (!edgesEqual(be, le) && edgesEqual(be, re)) {
-        ctx.localAppliedCount += 1;
-        raw.push(le);
-      } else if (edgesEqual(le, re)) {
-        raw.push(le);
-      } else {
-        ctx.conflicts.push({
-          key: cKey,
-          id,
-          entity: "edge",
-          kind: "field",
-          title: le.label || re.label || `${le.from} → ${le.to}`,
-          detail: t("merge.bothEditedEdge"),
-          localPreview: le.label || (le.dashed ? t("edge.dashed") : t("edge.solid")),
-          remotePreview: re.label || (re.dashed ? t("edge.dashed") : t("edge.solid")),
-        });
+      if (!be) {
         raw.push(pref === "local" ? le : re);
+      } else {
+        const endpoints = mergeScalar(
+          { from: be.from, to: be.to },
+          { from: le.from, to: le.to },
+          { from: re.from, to: re.to },
+          pref,
+          (x, y) => x.from === y.from && x.to === y.to
+        );
+        const fromSide = mergeScalar(be.fromSide ?? "", le.fromSide ?? "", re.fromSide ?? "", pref);
+        const toSide = mergeScalar(be.toSide ?? "", le.toSide ?? "", re.toSide ?? "", pref);
+        const bend = mergeScalar(be.bend, le.bend, re.bend, pref, bendEqual);
+        const label = mergeScalar(be.label ?? "", le.label ?? "", re.label ?? "", pref);
+        const dashed = mergeScalar(Boolean(be.dashed), Boolean(le.dashed), Boolean(re.dashed), pref);
+        const routing = mergeScalar(be.routing ?? "curve", le.routing ?? "curve", re.routing ?? "curve", pref);
+        const parts = [endpoints, fromSide, toSide, bend, label, dashed, routing];
+        if (parts.some((p) => p.conflict)) {
+          ctx.conflicts.push({
+            key: cKey,
+            id,
+            entity: "edge",
+            kind: "field",
+            title: label.value || `${endpoints.value.from} → ${endpoints.value.to}`,
+            detail: t("merge.bothEditedEdge"),
+            localPreview: le.label || (le.dashed ? t("edge.dashed") : t("edge.solid")),
+            remotePreview: re.label || (re.dashed ? t("edge.dashed") : t("edge.solid")),
+          });
+        } else {
+          if (parts.some((p) => p.fromRemote)) ctx.remoteAppliedCount += 1;
+          if (parts.some((p) => p.fromLocal)) ctx.localAppliedCount += 1;
+        }
+        raw.push({
+          id,
+          from: endpoints.value.from,
+          to: endpoints.value.to,
+          ...(fromSide.value ? { fromSide: fromSide.value as EdgeItem["fromSide"] } : {}),
+          ...(toSide.value ? { toSide: toSide.value as EdgeItem["toSide"] } : {}),
+          ...(bend.value ? { bend: bend.value } : {}),
+          ...(label.value ? { label: label.value } : {}),
+          ...(dashed.value ? { dashed: true } : {}),
+          ...(routing.value !== "curve" ? { routing: routing.value } : {}),
+        });
       }
     } else if (le && !re) {
       if (!be) {

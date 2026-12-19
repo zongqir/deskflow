@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ORB_SHORTCUT_MAP, ORB_SPECS } from "../shared/orbSpecs.js";
 import { ApiError } from "../src/api/client.js";
 import {
@@ -6,7 +6,12 @@ import {
   isDeterministicClientError,
 } from "../src/hooks/useBoardSync.js";
 import { clearBoardHistory, useBoardStore } from "../src/store/useBoardStore.js";
-import { tryAutoMergeConflict } from "../src/hooks/conflictMergeHelper.js";
+import {
+  probeOnlineWalEntry,
+  reconcileInFlightMerge,
+  tryAutoMergeConflict,
+} from "../src/hooks/conflictMergeHelper.js";
+import { api } from "../src/api/client.js";
 import { createStarterBoard } from "./fixtures/starterBoard.js";
 
 describe("board sync policy helpers", () => {
@@ -65,6 +70,52 @@ describe("board sync policy helpers", () => {
       expect(outcome.board.rev).toBe(3);
       expect(outcome.board.name).toBe("远端已更新标题");
       expect(outcome.summary.name).toBe("远端已更新标题");
+    }
+  });
+
+  it("reconciles in-flight edits against merged server board without losing remote changes", async () => {
+    const base = { ...createStarterBoard("inflight-merge"), rev: 1 };
+    const localInFlight = structuredClone(base);
+    localInFlight.root.nodes[0].title = "Local Edit";
+    localInFlight.root.nodes[0].html = "<p>Local Edit</p>";
+
+    const mergedServer = structuredClone(base);
+    mergedServer.rev = 2;
+    mergedServer.name = "Remote Renamed";
+
+    const ok = await reconcileInFlightMerge(base, localInFlight, mergedServer);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) {
+      expect(ok.board.name).toBe("Remote Renamed");
+      expect(ok.board.root.nodes[0].title).toBe("Local Edit");
+      expect(ok.board.rev).toBe(2);
+    }
+
+    const conflictingServer = structuredClone(base);
+    conflictingServer.rev = 2;
+    conflictingServer.root.nodes[0].title = "Remote Edit";
+    conflictingServer.root.nodes[0].html = "<p>Remote Edit</p>";
+    const conflict = await reconcileInFlightMerge(base, localInFlight, conflictingServer);
+    expect(conflict.ok).toBe(false);
+  });
+
+  it("resolves onlineWal entry cleanly when keepalive PUT already landed on server", async () => {
+    const base = { ...createStarterBoard("wal-probe"), rev: 1 };
+    const edited = structuredClone(base);
+    edited.name = "Saved by keepalive";
+    const remote = { ...structuredClone(edited), rev: 2 };
+
+    const metaSpy = vi.spyOn(api, "getBoardMeta").mockResolvedValue({
+      id: base.id, name: remote.name, archived: false, rev: 2, updatedAt: remote.updatedAt,
+    });
+    const getSpy = vi.spyOn(api, "getBoard").mockResolvedValue(remote);
+    try {
+      const outcome = await probeOnlineWalEntry({ board: edited, baseRev: 1, baseBoard: base });
+      expect(outcome.action).toBe("already_saved");
+      expect(outcome.remoteBoard?.rev).toBe(2);
+    } finally {
+      metaSpy.mockRestore();
+      getSpy.mockRestore();
     }
   });
 });

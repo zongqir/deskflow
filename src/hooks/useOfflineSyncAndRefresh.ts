@@ -2,24 +2,23 @@ import { useCallback, useEffect, useRef } from "react";
 import type { Board, BoardSummary } from "../../shared/types.js";
 import { formatIsoDate } from "../../shared/deadline.js";
 import { t } from "../../shared/i18n/index.js";
-import { api, ApiError, type AuthUserInfo } from "../api/client.js";
+import { api, type AuthUserInfo } from "../api/client.js";
 import { isDemoMode } from "../api/demoState.js";
 import {
-  clearBoardDirtyOffline,
+  clearOfflineMemoryMirror,
   computeLocalBoardSummary,
   getAllDirtyOfflineBoards,
   getPendingSyncDirtyBoards,
   hydrateOfflineCacheFromIdb,
   loadOfflineBoard,
   loadOfflineSession,
-  markBoardConflictOffline,
   OFFLINE_QUOTA_WARNING_EVENT,
   saveOfflineBoard,
 } from "../domain/index.js";
 import { clearBoardHistory, setBoardSilent, useBoardStore, type SaveState } from "../store/useBoardStore.js";
-import { isDeterministicClientError, type AuthState, type ToastOptions } from "./useBoardSync.js";
-import { tryAutoMergeConflict } from "./conflictMergeHelper.js";
-import { broadcastTabSync, useTabBroadcastListener } from "./useTabBroadcast.js";
+import type { AuthState, ToastOptions } from "./useBoardSync.js";
+import { replayDirtyOfflineBatch } from "./offlineSyncReplay.js";
+import { useTabBroadcastListener } from "./useTabBroadcast.js";
 import { connectBoardEvents } from "./sseClient.js";
 
 export interface UseOfflineSyncAndRefreshParams {
@@ -43,6 +42,7 @@ export interface UseOfflineSyncAndRefreshParams {
   setConflictRemoteBoard: (board: Board | null, base?: Board | null) => void;
   syncServerVersion: (board: Board) => void;
   syncValidPath: (board: Board) => void;
+  onRemoteLogout?: () => void;
   showToast: (text: string, opts?: ToastOptions) => void;
 }
 
@@ -71,13 +71,16 @@ export function useOfflineSyncAndRefresh({
   setConflictRemoteBoard,
   syncServerVersion,
   syncValidPath,
+  onRemoteLogout,
   showToast,
 }: UseOfflineSyncAndRefreshParams) {
   const lastRemoteCheckRef = useRef(0);
   const lastQuotaWarnRef = useRef(0);
   const lastListRefreshRef = useRef(0);
+  const syncingDirtyRef = useRef(false);
+  const resyncQueuedRef = useRef(false);
 
-  const syncDirtyOfflineBoards = useCallback(async () => {
+  const runSyncDirtyBatch = useCallback(async () => {
     if (isDemoMode()) return;
     const dirtyEntries = getPendingSyncDirtyBoards();
     if (dirtyEntries.length === 0) {
@@ -96,130 +99,34 @@ export function useOfflineSyncAndRefresh({
       }
       return;
     }
-
-    let syncedCount = 0;
-    let conflictedOtherName: string | null = null;
-    for (const entry of dirtyEntries) {
-      try {
-        const isOfflineCreated = entry.baseRev === undefined && !entry.baseUpdatedAt;
-        const res = await api.saveBoard(entry.board.id, {
-          ...entry.board,
-          expectedRev: isOfflineCreated ? undefined : entry.baseRev,
-          expectedUpdatedAt:
-            isOfflineCreated || typeof entry.baseRev === "number" ? undefined : entry.baseUpdatedAt,
-        });
-        syncServerVersion(res.board);
-        clearBoardDirtyOffline(res.board.id);
-        saveOfflineBoard(res.board);
-        broadcastTabSync({ type: "board_saved", boardId: res.board.id, rev: res.board.rev });
-        syncedCount += 1;
-        setBoards((prev) =>
-          prev.some((b) => b.id === res.summary.id)
-            ? prev.map((b) => (b.id === res.summary.id ? res.summary : b))
-            : [res.summary, ...prev]
-        );
-        const cur = useBoardStore.getState().board;
-        if (cur && cur.id === res.board.id) {
-          const updated = { ...cur, rev: res.board.rev, updatedAt: res.board.updatedAt };
-          boardRef.current = updated;
-          setBoardSilent(updated);
-        }
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          lockedDraftRef.current = { userId: authUserRef.current?.id ?? null, board: entry.board };
-          setAuthState("locked");
-          return;
-        }
-        if (err instanceof ApiError && err.status === 409 && err.data?.board) {
-          const baseSnap = entry.baseBoard ?? serverBaseBoardRef.current.get(entry.board.id);
-          try {
-            const outcome = await tryAutoMergeConflict({
-              baseBoard: baseSnap,
-              localBoard: entry.board,
-              remoteBoard: err.data.board,
-              expectedRev: entry.baseRev,
-            });
-            if (outcome.status === "merged") {
-              syncServerVersion(outcome.board);
-              clearBoardDirtyOffline(outcome.board.id);
-              saveOfflineBoard(outcome.board);
-              syncedCount += 1;
-              setBoards((prev) =>
-                prev.some((b) => b.id === outcome.summary.id)
-                  ? prev.map((b) => (b.id === outcome.summary.id ? outcome.summary : b))
-                  : [outcome.summary, ...prev]
-              );
-              const cur = useBoardStore.getState().board;
-              if (cur && cur.id === outcome.board.id && !isEditingRef.current) {
-                boardRef.current = outcome.board;
-                setBoardSilent(outcome.board);
-                syncValidPath(outcome.board);
-                setConflictRemoteBoard(null);
-              }
-              continue;
-            }
-            // Preserve offline draft + remote conflict snapshot; NEVER silently discard non-active board edits.
-            markBoardConflictOffline(entry.board.id, outcome.remoteBoard, entry.board, outcome.baseBoard ?? undefined);
-            if (useBoardStore.getState().board?.id === entry.board.id) {
-              setConflictRemoteBoard(outcome.remoteBoard, outcome.baseBoard);
-              setSaveState("error");
-              showToast(t("toast.offlineConflict"));
-            } else {
-              conflictedOtherName = entry.board.name;
-            }
-            continue;
-          } catch (mergeErr) {
-            if (isDeterministicClientError(mergeErr)) {
-              setSaveState("error");
-              showToast(t("toast.syncRejected", { name: entry.board.name, msg: mergeErr.message }));
-              continue;
-            }
-            setIsOffline(true);
-            return;
-          }
-        }
-        if (isDeterministicClientError(err)) {
-          setSaveState("error");
-          showToast(t("toast.syncRejected", { name: entry.board.name, msg: err.message }));
-          continue;
-        }
-        setIsOffline(true);
-        return;
-      }
-    }
-
-    if (syncedCount > 0) {
-      failedSaveBoardRef.current = null;
-      setIsOffline(false);
-      if (!useBoardStore.getState().conflictRemoteBoard) {
-        setSaveState("saved");
-      }
-      if (conflictedOtherName) {
-        showToast(t("toast.syncedWithOtherConflict", { count: syncedCount, other: conflictedOtherName }));
-      } else {
-        showToast(t("toast.syncedOffline", { count: syncedCount }));
-      }
-    } else if (conflictedOtherName) {
-      setIsOffline(false);
-      showToast(t("toast.otherConflict", { other: conflictedOtherName }));
-    }
+    await replayDirtyOfflineBatch({
+      dirtyEntries, boardRef, isEditingRef, pendingSaveRef, failedSaveBoardRef,
+      lockedDraftRef, authUserRef, serverBaseBoardRef, setAuthState, setBoards,
+      setIsOffline, setSaveState, setConflictRemoteBoard, syncServerVersion,
+      syncValidPath, showToast,
+    });
   }, [
-    authUserRef,
-    boardRef,
-    failedSaveBoardRef,
-    isEditingRef,
-    isOfflineRef,
-    lockedDraftRef,
-    serverBaseBoardRef,
-    setAuthState,
-    setBoards,
-    setConflictRemoteBoard,
-    setIsOffline,
-    setSaveState,
-    showToast,
-    syncServerVersion,
+    authUserRef, boardRef, failedSaveBoardRef, isEditingRef, isOfflineRef,
+    lockedDraftRef, pendingSaveRef, serverBaseBoardRef, setAuthState, setBoards,
+    setConflictRemoteBoard, setIsOffline, setSaveState, showToast, syncServerVersion,
     syncValidPath,
   ]);
+
+  const syncDirtyOfflineBoards = useCallback(async () => {
+    if (syncingDirtyRef.current) {
+      resyncQueuedRef.current = true;
+      return;
+    }
+    syncingDirtyRef.current = true;
+    try {
+      do {
+        resyncQueuedRef.current = false;
+        await runSyncDirtyBatch();
+      } while (resyncQueuedRef.current && getPendingSyncDirtyBoards().length > 0 && !isOfflineRef.current);
+    } finally {
+      syncingDirtyRef.current = false;
+    }
+  }, [isOfflineRef, runSyncDirtyBatch]);
 
   const refreshIfRemoteChanged = useCallback(async (bypassCooldown = false) => {
     if (isDemoMode()) return;
@@ -260,17 +167,8 @@ export function useOfflineSyncAndRefresh({
       // ignore transient foreground probe errors
     }
   }, [
-    boardRef,
-    inFlightSaveRef,
-    isEditingRef,
-    isOfflineRef,
-    pendingSaveRef,
-    serverVersionRef,
-    setBoards,
-    setSaveState,
-    showToast,
-    syncServerVersion,
-    syncValidPath,
+    boardRef, inFlightSaveRef, isEditingRef, isOfflineRef, pendingSaveRef,
+    serverVersionRef, setBoards, setSaveState, showToast, syncServerVersion, syncValidPath,
   ]);
 
   const refreshBoardListSilently = useCallback(async () => {
@@ -289,7 +187,21 @@ export function useOfflineSyncAndRefresh({
 
   useTabBroadcastListener(authState === "ready" && !isDemoMode(), (msg) => {
     if (msg.type === "logged_out") {
-      setAuthState("locked");
+      if (onRemoteLogout) {
+        onRemoteLogout();
+      } else {
+        pendingSaveRef.current = null;
+        failedSaveBoardRef.current = null;
+        lockedDraftRef.current = null;
+        serverVersionRef.current.clear();
+        serverBaseBoardRef.current.clear();
+        clearOfflineMemoryMirror();
+        clearBoardHistory();
+        boardRef.current = null;
+        setBoardSilent(null);
+        setBoards([]);
+        setAuthState("locked");
+      }
       return;
     }
     if (msg.type === "boards_changed") {
@@ -317,6 +229,7 @@ export function useOfflineSyncAndRefresh({
       void hydrateOfflineCacheFromIdb({ force: true, boardId: msg.boardId }).then(() => {
         const fresh = loadOfflineBoard(msg.boardId);
         if (!fresh || boardRef.current?.id !== msg.boardId || isEditingRef.current) return;
+        clearBoardHistory();
         boardRef.current = fresh;
         setBoardSilent(fresh);
         syncValidPath(fresh);
@@ -361,8 +274,7 @@ export function useOfflineSyncAndRefresh({
 
   useEffect(() => {
     const id = window.setInterval(() => {
-      const today = formatIsoDate(new Date());
-      useBoardStore.getState().setDayKey(today);
+      useBoardStore.getState().setDayKey(formatIsoDate(new Date()));
     }, 60_000);
     const onOnline = () => void syncDirtyOfflineBoards();
     const onVisible = () => {

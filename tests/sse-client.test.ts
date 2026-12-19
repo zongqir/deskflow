@@ -99,7 +99,7 @@ describe("connectBoardEvents", () => {
       for (const fn of listeners.get("pagehide") ?? []) fn(new Event("pagehide"));
       expect(created[0].closed).toBe(true);
 
-      const showEv = Object.assign(new Event("pageshow"), { persisted: true });
+      const showEv = Object.assign(new Event("pageshow"), { persisted: false });
       for (const fn of listeners.get("pageshow") ?? []) fn(showEv);
       expect(created).toHaveLength(2);
       created[1].onopen?.(new Event("open"));

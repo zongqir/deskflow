@@ -14,7 +14,7 @@ export interface UseBoardIoCrudParams {
   isOfflineRef: React.MutableRefObject<boolean>;
   pathRef: React.MutableRefObject<string[]>;
   syncServerVersion: (board: Board) => void;
-  flushSave: () => Promise<void>;
+  flushSave: () => Promise<unknown>;
   onSelectBoard: (id: string) => Promise<void>;
   onApplyRestoredBoard: (
     restored: Board,

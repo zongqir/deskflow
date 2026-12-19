@@ -119,18 +119,25 @@ export function connectBoardEvents({
   const onPageHide = () => {
     closeActive();
   };
-  const onPageShow = (ev: Event) => {
+  const onPageShow = () => {
     if (closed) return;
-    const persisted = Boolean((ev as PageTransitionEvent).persisted);
-    if (persisted && !es) {
+    if (!es) {
+      openStream();
+    }
+  };
+  const onVisibility = () => {
+    if (closed || typeof document === "undefined") return;
+    if (document.visibilityState === "visible" && !es) {
       openStream();
     }
   };
 
   if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
     window.addEventListener("pagehide", onPageHide);
-    window.addEventListener("beforeunload", onPageHide);
     window.addEventListener("pageshow", onPageShow);
+  }
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", onVisibility);
   }
 
   return () => {
@@ -138,8 +145,10 @@ export function connectBoardEvents({
     closeActive();
     if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
       window.removeEventListener("pagehide", onPageHide);
-      window.removeEventListener("beforeunload", onPageHide);
       window.removeEventListener("pageshow", onPageShow);
+    }
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", onVisibility);
     }
   };
 }

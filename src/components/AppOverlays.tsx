@@ -298,14 +298,14 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
                   : undefined,
               onTransferSelected: drawer.onOpenTransferSelected,
               onOpenHistory:
-                drawer.activeBoardId && chrome.localBoard
+                !drawer.isDemo && drawer.activeBoardId && chrome.localBoard
                   ? () => setHistoryTarget({ id: drawer.activeBoardId!, name: chrome.localBoard!.name })
                   : undefined,
               onExportJson:
                 drawer.activeBoardId && drawer.onExportBoardJson
                   ? () => drawer.onExportBoardJson?.(drawer.activeBoardId!)
                   : undefined,
-              onExportWorkspaceZip: drawer.onExportWorkspaceZip,
+              onExportWorkspaceZip: drawer.isDemo ? undefined : drawer.onExportWorkspaceZip,
               onCopyMarkdown: drawer.activeBoardId
                 ? () => drawer.onCopyBoardMarkdown(drawer.activeBoardId!)
                 : undefined,

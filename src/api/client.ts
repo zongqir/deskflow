@@ -130,7 +130,7 @@ export const api = {
     });
   },
   listTokens(): Promise<ListTokensResponse> {
-    if (isDemoMode()) return loadDemoApi().then((d) => d.listTokens());
+    if (isDemoMode()) return Promise.reject(new ApiError(403, t("api.demoNoTokens")));
     return reqJson("/api/auth/tokens");
   },
   createToken(label?: string): Promise<CreateTokenResponse> {
@@ -224,61 +224,69 @@ export const api = {
     return reqJson("/api/ai/status", { timeoutMs });
   },
   startAiJob(payload: AIStartJobRequest): Promise<AIJobResponse> {
+    if (isDemoMode()) return Promise.reject(new ApiError(403, "Unavailable in demo mode"));
     return reqJson("/api/ai/jobs", {
       method: "POST",
       body: JSON.stringify(payload),
     });
   },
   getAiJob(id: string, timeoutMs = 5000): Promise<AIJobResponse> {
+    if (isDemoMode()) return Promise.reject(new ApiError(403, "Unavailable in demo mode"));
     return reqJson(`/api/ai/jobs/${encodeURIComponent(id)}`, { timeoutMs });
   },
   cancelAiJob(id: string): Promise<OkResponse> {
+    if (isDemoMode()) return Promise.reject(new ApiError(403, "Unavailable in demo mode"));
     return reqJson(`/api/ai/jobs/${encodeURIComponent(id)}`, {
       method: "DELETE",
     });
   },
   ackAiJob(id: string): Promise<OkResponse> {
+    if (isDemoMode()) return Promise.reject(new ApiError(403, "Unavailable in demo mode"));
     return reqJson(`/api/ai/jobs/${encodeURIComponent(id)}/ack`, {
       method: "POST",
     });
   },
   listBoardSources(boardId: string): Promise<BoardSourcesResponse> {
-    if (isDemoMode()) return loadDemoApi().then((d) => d.listBoardSources());
+    if (isDemoMode()) return Promise.reject(new ApiError(403, "Unavailable in demo mode"));
     return reqJson(`/api/boards/${encodeURIComponent(boardId)}/sources`);
   },
   addBoardSource(boardId: string, payload: CreateBoardSourceRequest): Promise<AddBoardSourceResponse> {
+    if (isDemoMode()) return Promise.reject(new ApiError(403, "Unavailable in demo mode"));
     return reqJson(`/api/boards/${encodeURIComponent(boardId)}/sources`, {
       method: "POST",
       body: JSON.stringify(payload),
     });
   },
   deleteBoardSource(boardId: string, sourceId: string): Promise<BoardSourcesResponse> {
-    if (isDemoMode()) return loadDemoApi().then((d) => d.listBoardSources());
+    if (isDemoMode()) return Promise.reject(new ApiError(403, "Unavailable in demo mode"));
     return reqJson(
       `/api/boards/${encodeURIComponent(boardId)}/sources/${encodeURIComponent(sourceId)}`,
       { method: "DELETE" }
     );
   },
   listBoardSnapshots(boardId: string): Promise<ListBoardSnapshotsResponse> {
-    if (isDemoMode()) return loadDemoApi().then((d) => d.listBoardSnapshots());
+    if (isDemoMode()) return Promise.reject(new ApiError(403, "Unavailable in demo mode"));
     return reqJson(`/api/boards/${encodeURIComponent(boardId)}/snapshots`);
   },
   getBoardSnapshot(boardId: string, snapId: string): Promise<{ board: Board }> {
+    if (isDemoMode()) return Promise.reject(new ApiError(403, "Unavailable in demo mode"));
     return reqJson(
       `/api/boards/${encodeURIComponent(boardId)}/snapshots/${encodeURIComponent(snapId)}`
     );
   },
   restoreBoardSnapshot(boardId: string, snapId: string): Promise<BoardMutationResponse> {
+    if (isDemoMode()) return Promise.reject(new ApiError(403, "Unavailable in demo mode"));
     return reqJson(
       `/api/boards/${encodeURIComponent(boardId)}/snapshots/${encodeURIComponent(snapId)}/restore`,
       { method: "POST", body: "{}" }
     );
   },
   listTrash(): Promise<ListTrashResponse> {
-    if (isDemoMode()) return loadDemoApi().then((d) => d.listTrash());
+    if (isDemoMode()) return Promise.reject(new ApiError(403, "Unavailable in demo mode"));
     return reqJson("/api/trash");
   },
   restoreTrash(trashId: string): Promise<BoardMutationResponse> {
+    if (isDemoMode()) return Promise.reject(new ApiError(403, "Unavailable in demo mode"));
     return reqJson(`/api/trash/${encodeURIComponent(trashId)}/restore`, {
       method: "POST",
       body: "{}",
@@ -316,6 +324,7 @@ export const api = {
     });
   },
   async importWorkspaceZip(file: Blob): Promise<ImportWorkspaceZipResponse> {
+    if (isDemoMode()) throw new ApiError(403, "Unavailable in demo mode");
     const res = await fetch("/api/boards/import-zip", {
       method: "POST",
       credentials: "same-origin",
@@ -340,6 +349,7 @@ export const api = {
     return parsed as unknown as ImportWorkspaceZipResponse;
   },
   async exportWorkspaceZip(): Promise<Blob> {
+    if (isDemoMode()) throw new ApiError(403, "Unavailable in demo mode");
     const res = await fetch("/api/export.zip", {
       credentials: "same-origin",
       headers: { "X-DeskFlow-Locale": getLocale() },

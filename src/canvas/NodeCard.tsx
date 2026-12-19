@@ -9,7 +9,7 @@ import { computeNestedRadar } from "../domain/layerTree.js";
 import type { ResolvedPortalView } from "../domain/portalModel.js";
 import { isMultiSelectModifier } from "../domain/wheelPhysics.js";
 import { CardEditor } from "../editor/CardEditor.js";
-import { snapshotDomRect, type AnchorBox } from "../hooks/useFloatingAnchor.js";
+import { snapshotDomRect, type AnchorBox } from "../hooks/anchorBox.js";
 import { DecisionShapeBackdrop, NodeLinkPorts } from "./NodeCardChrome.js";
 import { NodeSubCanvasPeek } from "./NodeSubCanvasPeek.js";
 import { NodeOpticalGlyph, PortalCardBody } from "./PortalCardBody.js";

@@ -22,6 +22,9 @@ const localeReady = initAppLocale().catch(() => {});
   } catch {
     // ignore storage restrictions
   }
+  if (isMobileBoot) {
+    void import("./components/MobileTopHeader.js").catch(() => {});
+  }
   if (isMobileBoot && mobilePrefView !== "canvas") {
     void import("./components/MobileListView.js").catch(() => {});
   } else {

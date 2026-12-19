@@ -61,7 +61,7 @@ export function updateBoardMetaOffline(
     updatedAt: new Date().toISOString(),
   };
   const summary = computeLocalBoardSummary(updated);
-  markBoardDirtyOffline(updated, target.rev, target.updatedAt);
+  markBoardDirtyOffline(updated, target.rev, target.updatedAt, target);
   return { updated, summary };
 }
 
@@ -86,7 +86,7 @@ export function toggleNodeDoneOffline(
   if (!found) return null;
   const stamped: Board = { ...updated, updatedAt: new Date().toISOString() };
   const summary = computeLocalBoardSummary(stamped);
-  markBoardDirtyOffline(stamped, target.rev, target.updatedAt);
+  markBoardDirtyOffline(stamped, target.rev, target.updatedAt, target);
   return { updated: stamped, summary, done: nextDone };
 }
 

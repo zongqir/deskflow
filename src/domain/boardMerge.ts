@@ -1,6 +1,7 @@
 import type { Board, CanvasLayer, CardNode } from "../../shared/types.js";
 import { joinList, t } from "../../shared/i18n/index.js";
 import { migrateBoardToV2 } from "./layerGeometry.js";
+import { sanitizeStageFrameHierarchy } from "./frameTree.js";
 import { cloneBoard } from "./layerTree.js";
 import {
   cardLabel,
@@ -370,6 +371,9 @@ export function threeWayMergeBoard(
     }
 
     const mergedFrames = mergeLayerFrames(ctx, b.frames, l.frames, r.frames);
+    if (mergedFrames) {
+      sanitizeStageFrameHierarchy(mergedFrames);
+    }
     const validFrameIds = new Set((mergedFrames ?? []).map((f) => f.id));
     for (const n of mergedNodes) {
       if (n.frameId && !validFrameIds.has(n.frameId)) delete n.frameId;

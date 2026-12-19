@@ -32,7 +32,7 @@ export interface UseAuthSessionParams {
   failedSaveBoardRef: React.MutableRefObject<Board | null>;
   syncServerVersion: (board: Board) => void;
   clearServerVersionCache: () => void;
-  flushSave: () => Promise<void>;
+  flushSave: () => Promise<unknown>;
   scheduleSave: (board: Board) => void;
   cancelPendingSave: () => void;
   syncDirtyOfflineBoards: () => Promise<void>;
@@ -250,8 +250,6 @@ export function useAuthSession({
             setConflictRemoteBoard(loaded, dirtyForTarget.baseBoard ?? null);
             setSaveState("error");
             showToast(t("toast.unresolvedConflict"));
-          } else {
-            void syncDirtyOfflineBoards();
           }
         } else {
           boardRef.current = loaded;
@@ -372,7 +370,7 @@ export function useAuthSession({
     async (user: AuthUserInfo | null) => {
       const cachedMeta = loadOfflineSession();
       if (cachedMeta && (cachedMeta.user?.id ?? null) !== (user?.id ?? null)) {
-        clearAllOfflineData();
+        await clearAllOfflineData();
         clearSessionViewports();
       }
       const pendingDraft = lockedDraftRef.current;
@@ -452,7 +450,7 @@ export function useAuthSession({
       await flushSave();
       try { await api.authLogout(); } catch { /* ignore */ }
       setActiveEditDraftContext(null);
-      clearAllOfflineData();
+      await clearAllOfflineData();
       clearSessionViewports();
       broadcastTabSync({ type: "logged_out" });
     }

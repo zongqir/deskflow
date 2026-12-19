@@ -13,7 +13,6 @@ import {
   type CardBoxSize,
   type SmoothPanToFn,
 } from "../domain/index.js";
-import { resolveAutoLayoutTargets } from "../domain/pinnedFrameLayout.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import type { ToastOptions } from "./useSessionSync.js";
 import { useKbNavigationActions } from "./useKbNavigationActions.js";
@@ -237,7 +236,14 @@ export function useViewActions({
     async (explicitIds?: string[]) => {
       if (layoutBusyRef.current) return;
       const selectedFrameIds = useUiTransientStore.getState().selectedFrameIds;
-      const resolvedTargets = resolveAutoLayoutTargets(
+      let resolveAutoLayoutTargetsFn: typeof import("../domain/pinnedFrameLayout.js").resolveAutoLayoutTargets;
+      try {
+        ({ resolveAutoLayoutTargets: resolveAutoLayoutTargetsFn } = await import("../domain/pinnedFrameLayout.js"));
+      } catch {
+        showToast(t("toast.layoutLoadFailed"));
+        return;
+      }
+      const resolvedTargets = resolveAutoLayoutTargetsFn(
         currentLayer,
         explicitIds,
         selectedIds,

@@ -1,5 +1,5 @@
 import type { Board } from "../../shared/types.js";
-import type { DirtyBoardEntry } from "./offlineCache.js";
+import type { DirtyBoardEntry } from "./offlineDirty.js";
 
 const DB_NAME = "deskflow-offline-v1";
 const DB_VERSION = 1;
@@ -12,6 +12,7 @@ export interface OfflineIdbSnapshot {
 }
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
+let idbBroken = false;
 
 export function isOfflineIdbSupported(): boolean {
   try {
@@ -21,12 +22,21 @@ export function isOfflineIdbSupported(): boolean {
   }
 }
 
+export function isIdbUsable(): boolean {
+  return isOfflineIdbSupported() && !idbBroken;
+}
+
+export function resetIdbUsableForTest(): void {
+  idbBroken = false;
+}
+
 export function resetOfflineIdbConnectionForTest(): void {
   dbPromise = null;
+  idbBroken = false;
 }
 
 function openDb(): Promise<IDBDatabase | null> {
-  if (!isOfflineIdbSupported()) return Promise.resolve(null);
+  if (!isIdbUsable()) return Promise.resolve(null);
   if (dbPromise) return dbPromise;
   dbPromise = new Promise<IDBDatabase | null>((resolve) => {
     try {
@@ -49,14 +59,17 @@ function openDb(): Promise<IDBDatabase | null> {
         resolve(db);
       };
       req.onerror = () => {
+        idbBroken = true;
         dbPromise = null;
         resolve(null);
       };
       req.onblocked = () => {
+        idbBroken = true;
         dbPromise = null;
         resolve(null);
       };
     } catch {
+      idbBroken = true;
       dbPromise = null;
       resolve(null);
     }
@@ -88,9 +101,16 @@ function runWrite(
         const tx = db.transaction(storeName, "readwrite");
         op(tx.objectStore(storeName));
         tx.oncomplete = () => resolve(true);
-        tx.onerror = () => resolve(false);
-        tx.onabort = () => resolve(false);
+        tx.onerror = () => {
+          idbBroken = true;
+          resolve(false);
+        };
+        tx.onabort = () => {
+          idbBroken = true;
+          resolve(false);
+        };
       } catch {
+        idbBroken = true;
         resolve(false);
       }
     });

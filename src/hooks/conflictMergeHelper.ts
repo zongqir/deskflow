@@ -42,6 +42,65 @@ export type AutoMergeOutcome =
  * Attempt a single conflict-free 3-way merge when an optimistic-lock 409 occurs.
  * Dynamically imports `boardMerge.ts` so merge logic stays out of the initial JS bundle.
  */
+export async function reconcileInFlightMerge(
+  baseBoard: Board,
+  currentLocal: Board,
+  mergedServer: Board
+): Promise<{ ok: true; board: Board } | { ok: false }> {
+  const { threeWayMergeBoard } = await import("../domain/boardMerge.js");
+  const res = threeWayMergeBoard(baseBoard, currentLocal, mergedServer, { prefer: "local" });
+  if (res.conflicts.length > 0) return { ok: false };
+  return { ok: true, board: res.merged };
+}
+
+export interface WalProbeOutcome {
+  action: "save" | "already_saved" | "merge_save" | "conflict";
+  remoteBoard?: Board;
+  mergedBoard?: Board;
+}
+
+/** Probe server rev before replaying an online write-ahead log entry to avoid post-keepalive 409s. */
+export async function probeOnlineWalEntry(entry: {
+  board: Board;
+  baseRev?: number;
+  baseBoard?: Board;
+}): Promise<WalProbeOutcome> {
+  if (typeof entry.baseRev !== "number") return { action: "save" };
+  try {
+    const meta = await api.getBoardMeta(entry.board.id);
+    if (meta.rev <= entry.baseRev) return { action: "save" };
+    const remote = await api.getBoard(entry.board.id);
+    const { threeWayMergeBoard } = await import("../domain/boardMerge.js");
+    const { layersDeepEqual } = await import("../domain/boardMergePrimitives.js");
+    const baseSnap = entry.baseBoard ?? entry.board;
+    if (
+      entry.board.name === remote.name &&
+      entry.board.archived === remote.archived &&
+      layersDeepEqual(entry.board.root, remote.root)
+    ) {
+      return { action: "already_saved", remoteBoard: remote };
+    }
+    const res = threeWayMergeBoard(baseSnap, entry.board, remote, { prefer: "local" });
+    if (res.conflicts.length > 0) {
+      return { action: "conflict", remoteBoard: remote };
+    }
+    if (
+      res.localAppliedCount === 0 ||
+      (res.merged.name === remote.name &&
+        res.merged.archived === remote.archived &&
+        layersDeepEqual(res.merged.root, remote.root))
+    ) {
+      return { action: "already_saved", remoteBoard: remote };
+    }
+    return { action: "merge_save", remoteBoard: remote, mergedBoard: res.merged };
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403 || err.status === 404)) {
+      throw err;
+    }
+    return { action: "save" };
+  }
+}
+
 export async function tryAutoMergeConflict(params: {
   baseBoard: Board | null | undefined;
   localBoard: Board;
