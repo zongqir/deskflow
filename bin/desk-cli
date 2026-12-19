@@ -1,0 +1,241 @@
+#!/usr/bin/env bash
+# @describe DeskFlow AI 语义画布编译、校验、渐进读取与节点级 Patch CLI
+# @meta inherit-flag-options
+# @option --url <URL>          DeskFlow 服务地址（默认读 ~/.config/desk-cli/config.env 或 http://127.0.0.1:4321）
+# @option --token <TOKEN>      Bearer API Token（默认读 config.env 或 DESKFLOW_TOKEN）
+# @option --config <PATH>      自定义 0600 配置文件路径
+# @flag   --json               以 JSON 格式输出（默认输出紧凑 YAML）
+
+set -euo pipefail
+
+resolve_root() {
+  local src="${BASH_SOURCE[0]}"
+  while [ -L "$src" ]; do
+    local dir
+    dir="$(cd -P "$(dirname "$src")" && pwd)"
+    src="$(readlink "$src")"
+    [[ "$src" != /* ]] && src="$dir/$src"
+  done
+  cd -P "$(dirname "$src")/.." && pwd
+}
+
+REPO_ROOT="$(resolve_root)"
+BUNDLE="$REPO_ROOT/dist-cli/desk-cli.mjs"
+
+run_node() {
+  if [ ! -f "$BUNDLE" ]; then
+    (cd "$REPO_ROOT" && npm run --silent build:cli >/dev/null)
+  fi
+  local global_args=()
+  [ -n "${argc_url:-}" ] && global_args+=(--url "$argc_url")
+  [ -n "${argc_token:-}" ] && global_args+=(--token "$argc_token")
+  [ -n "${argc_config:-}" ] && global_args+=(--config "$argc_config")
+  [ "${argc_json:-0}" = "1" ] && global_args+=(--json)
+  NODE_NO_WARNINGS=1 exec node "$BUNDLE" "$@" "${global_args[@]}"
+}
+
+# @cmd 绑定并验证 Bearer Token，自动写入 0600 本机配置文件
+# @option --public-url <URL>   公网直达链接前缀（默认 http://127.0.0.1:4321）
+# @flag   --no-verify          跳过在线连通性验证直接写入配置
+auth() {
+  local args=()
+  [ -n "${argc_public_url:-}" ] && args+=(--public-url "$argc_public_url")
+  [ "${argc_no_verify:-0}" = "1" ] && args+=(--no-verify)
+  run_node auth "${args[@]}"
+}
+
+# @cmd 列出活跃（或全部）盘面
+# @flag --archived 包含已归档盘面
+list() {
+  local args=()
+  [ "${argc_archived:-0}" = "1" ] && args+=(--archived)
+  run_node list "${args[@]}"
+}
+
+# @cmd 极轻查盘面 rev 与变更状态（50ms）
+# @arg board_id! 盘面 ID
+status() {
+  run_node status "$argc_board_id"
+}
+
+# @cmd 零正文全盘骨架目录树（含嵌套雷达）
+# @arg board_id! 盘面 ID
+# @option --max-depth <N> 最大展开深度（默认 32）
+map() {
+  local args=()
+  [ -n "${argc_max_depth:-}" ] && args+=(--max-depth "$argc_max_depth")
+  run_node map "$argc_board_id" "${args[@]}"
+}
+
+# @cmd 渐进式导出当前层语义图、全树 Diff 与空间摘要
+# @arg board_id! 盘面 ID
+# @option --path <PATH>       下钻子画布路径（如 n2/n2a，默认 root）
+# @option --expand <IDS>      额外展开的节点 ID（逗号分隔）
+# @option --max-nodes <N>     节点硬预算（默认 25）
+# @flag   --diff              附带相对上次 AI 快照的全树穿透 Diff
+# @flag   --include-done      展开已了结与弱化卡片正文
+# @flag   --no-auto-inline    禁用小盘自动内联展开
+# @flag   --save-snapshot     导出后同步刷新本地快照基线
+export_() {
+  local args=()
+  [ -n "${argc_path:-}" ] && args+=(--path "$argc_path")
+  [ -n "${argc_expand:-}" ] && args+=(--expand "$argc_expand")
+  [ -n "${argc_max_nodes:-}" ] && args+=(--max-nodes "$argc_max_nodes")
+  [ "${argc_diff:-0}" = "1" ] && args+=(--diff)
+  [ "${argc_include_done:-0}" = "1" ] && args+=(--include-done)
+  [ "${argc_no_auto_inline:-0}" = "1" ] && args+=(--no-auto-inline)
+  [ "${argc_save_snapshot:-0}" = "1" ] && args+=(--save-snapshot)
+  run_node export "$argc_board_id" "${args[@]}"
+}
+
+# @cmd 跨全树按光学球/变更/临期穿透捞卡
+# @arg board_id! 盘面 ID
+# @option --orb <ORBS>  光学球筛选（逗号分隔：core,recede,active,fuzzy,waiting,done）
+# @flag   --changed     仅返回人类改动过的卡片
+# @flag   --urgent      仅返回临期/超期卡片
+# @option --text <KW>   关键词过滤
+query() {
+  local args=()
+  [ -n "${argc_orb:-}" ] && args+=(--orb "$argc_orb")
+  [ "${argc_changed:-0}" = "1" ] && args+=(--changed)
+  [ "${argc_urgent:-0}" = "1" ] && args+=(--urgent)
+  [ -n "${argc_text:-}" ] && args+=(--text "$argc_text")
+  run_node query "$argc_board_id" "${args[@]}"
+}
+
+# @cmd 校验 YAML/JSON 草图并干跑跨阶段自动排布
+# @arg file! 草图文件路径（或 - 读 stdin）
+# @flag --strict 将审美黄牌警告视为失败
+validate() {
+  local args=()
+  [ "${argc_strict:-0}" = "1" ] && args+=(--strict)
+  run_node validate "$argc_file" "${args[@]}"
+}
+
+# @cmd 编译、自动排布并创建新盘面，输出直达链接
+# @arg file! 草图文件路径（或 - 读 stdin）
+# @flag --activate 同步设为默认活动盘
+create() {
+  local args=()
+  [ "${argc_activate:-0}" = "1" ] && args+=(--activate)
+  run_node create "$argc_file" "${args[@]}"
+}
+
+# @cmd 节点级原子 Patch（100% 保留未触及卡片的手工坐标）
+# @arg board_id! 盘面 ID
+# @option --ops <FILE>          操作列表 YAML/JSON 文件（或 - 读 stdin）
+# @option --expected-rev <N>    乐观锁期望 rev
+# @option --node <ID>           快捷更新单个节点 ID
+# @option --path <PATH>         目标层级路径（如 n2/n2a，默认 root）
+# @option --orb <ORB>           快捷设置光学球
+# @option --md <TEXT>           快捷覆盖卡片轻 Markdown
+# @option --append-md <TEXT>    快捷追加 1-2 行结论摘要
+# @option --shape <SHAPE>       快捷设置形状（rect|pill|decision）
+# @option --deadline <DATE>     快捷设置 ISO 截止日期（YYYY-MM-DD 或空串清除）
+patch() {
+  local args=()
+  [ -n "${argc_ops:-}" ] && args+=(--ops "$argc_ops")
+  [ -n "${argc_expected_rev:-}" ] && args+=(--expected-rev "$argc_expected_rev")
+  [ -n "${argc_node:-}" ] && args+=(--node "$argc_node")
+  [ -n "${argc_path:-}" ] && args+=(--path "$argc_path")
+  [ -n "${argc_orb:-}" ] && args+=(--orb "$argc_orb")
+  [ -n "${argc_md:-}" ] && args+=(--md "$argc_md")
+  [ -n "${argc_append_md:-}" ] && args+=(--append-md "$argc_append_md")
+  [ -n "${argc_shape:-}" ] && args+=(--shape "$argc_shape")
+  [ -n "${argc_deadline:-}" ] && args+=(--deadline "$argc_deadline")
+  run_node patch "$argc_board_id" "${args[@]}"
+}
+
+# @cmd 归档或取消归档一次性任务盘
+# @arg board_id! 盘面 ID
+# @flag --undo 取消归档
+archive() {
+  local args=()
+  [ "${argc_undo:-0}" = "1" ] && args+=(--undo)
+  run_node archive "$argc_board_id" "${args[@]}"
+}
+
+# @cmd 读取全空间跨盘分诊（待澄清 / 临期死线 / 此刻可推 / 等待上游）
+triage() {
+  run_node triage
+}
+
+# @cmd 查看指定盘面的历史快照时间机列表
+# @arg board_id! 盘面 ID
+snapshots() {
+  run_node snapshots "$argc_board_id"
+}
+
+# @cmd 将盘面回滚恢复至指定历史快照（自动留底当前版本）
+# @arg board_id! 盘面 ID
+# @arg snap_id! 快照 ID
+restore() {
+  run_node restore "$argc_board_id" "$argc_snap_id"
+}
+
+# @cmd 查看 14 天回收站或一键还原误删盘面
+# @option --restore <TRASH_ID> 还原指定回收站条目
+trash() {
+  local args=()
+  [ -n "${argc_restore:-}" ] && args+=(--restore "$argc_restore")
+  run_node trash "${args[@]}"
+}
+
+# @cmd 复制盘面副本或按结构复刻空白模板（清空进度、勾选与日期）
+# @arg board_id! 盘面 ID
+# @flag --as-template 清空完成态、推进态、截止日与任务勾选作为新模板
+duplicate() {
+  local args=()
+  [ "${argc_as_template:-0}" = "1" ] && args+=(--as-template)
+  run_node duplicate "$argc_board_id" "${args[@]}"
+}
+
+# @cmd 从单盘 JSON 或全库 ZIP 备份导入盘面（自动重签 ID 并清洗 HTML，不覆盖现有盘面）
+# @arg file! JSON/ZIP 文件路径（或 - 读 stdin）
+import_() {
+  run_node import "$argc_file"
+}
+
+# @cmd 打包导出全库盘面 ZIP（含 JSON、Markdown 与原文溯源，不含回收站与快照）
+# @option --out <ZIP> 输出 ZIP 文件路径（默认当前目录 deskflow-workspace-YYYY-MM-DD.zip）
+backup() {
+  local args=()
+  [ -n "${argc_out:-}" ] && args+=(--out "$argc_out")
+  run_node backup "${args[@]}"
+}
+
+# @cmd 全空间多词关键词检索（或留空获取今日分诊）
+# @arg query* 检索关键词（支持多词空格 AND 检索）
+search() {
+  local q="${argc_query[*]:-}"
+  run_node search "$q"
+}
+
+# @cmd 原子跨盘移动选中卡片（连同嵌套子画布与内部连线）
+# @arg src_board_id! 源盘面 ID
+# @option --to! <BOARD_ID>     目标盘面 ID
+# @option --nodes! <IDS>       要移动的卡片 ID（逗号分隔）
+# @option --path <PATH>        源子画布路径（默认 root）
+transfer() {
+  local args=(--to "$argc_to" --nodes "$argc_nodes")
+  [ -n "${argc_path:-}" ] && args+=(--path "$argc_path")
+  run_node transfer "$argc_src_board_id" "${args[@]}"
+}
+
+# @cmd 查询服务端运行态健康诊断（堆内存、goroutine、SSE 连接与缓存盘数）
+doctor() {
+  run_node doctor
+}
+
+# @cmd 按需截取真浏览器盘面 PNG（单并发防 OOM，供视觉审版或预览）
+# @arg board_id! 盘面 ID
+# @option --out! <PNG>          输出 PNG 路径
+# @option --viewport <MODE>     视口模式：desktop 或 mobile（默认 desktop）
+snapshot() {
+  local args=(--out "$argc_out")
+  [ -n "${argc_viewport:-}" ] && args+=(--viewport "$argc_viewport")
+  unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+  run_node snapshot "$argc_board_id" "${args[@]}"
+}
+
+eval "$(argc --argc-eval "$0" "$@")"

@@ -1,0 +1,308 @@
+/* ==================== Unified Motion Choreography, Exits & Micro-Physics ==================== */
+
+.df-presence {
+  display: contents;
+}
+
+/* 1. Symmetrical Exit Choreography (100-110ms crisp ease-in, pointer-events released immediately) */
+.df-presence.is-exiting > .df-modal-scrim,
+.df-presence.is-exiting > .df-drawer-scrim,
+.df-presence.is-exiting > .df-sheet-scrim,
+.df-sheet-scrim.is-exiting {
+  pointer-events: none;
+  animation: dfScrimOut 0.11s ease-in forwards;
+}
+
+.df-presence.is-exiting > .df-modal-scrim > .df-cmd-panel,
+.df-presence.is-exiting > .df-modal-scrim > .df-help-panel,
+.df-presence.is-exiting > .df-modal-scrim > .df-token-panel,
+.df-presence.is-exiting > .df-modal-scrim > .df-ai-compose-panel {
+  pointer-events: none;
+  animation: dfModalOut 0.11s ease-in forwards;
+}
+
+.df-presence.is-exiting > .df-drawer {
+  pointer-events: none;
+  animation: dfDrawerOut 0.11s ease-in forwards;
+}
+
+.df-presence.is-exiting > .df-exec-panel {
+  pointer-events: none;
+  animation: dfExecPanelOut 0.105s ease-in forwards;
+}
+
+.df-presence.is-exiting > .df-deadline-pop.is-mobile-sheet,
+.df-reader-pop.is-mobile-sheet.is-exiting {
+  pointer-events: none;
+  animation: dfSheetOut 0.11s ease-in forwards;
+}
+
+.df-presence.is-exiting > .df-deadline-pop:not(.is-mobile-sheet),
+.df-reader-pop:not(.is-mobile-sheet).is-exiting,
+.df-nab-more-pop.is-exiting {
+  pointer-events: none;
+  animation: dfPopOut 0.095s ease-in forwards;
+}
+
+.df-presence.is-exiting > .df-msel-tray {
+  pointer-events: none;
+  animation: dfTrayOut 0.11s ease-in forwards;
+}
+
+.df-toast.is-exiting {
+  pointer-events: none;
+  animation: dfToastOut 0.11s ease-in forwards;
+}
+
+@media (max-width: 767px) {
+  .df-toast.is-exiting {
+    animation-name: dfToastOutMobile;
+  }
+}
+
+@keyframes dfScrimOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes dfModalOut {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, 5px, 0) scale(0.985); }
+}
+
+@keyframes dfDrawerOut {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(-10px, 0, 0); }
+}
+
+@keyframes dfExecPanelOut {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(12px, 0, 0); }
+}
+
+@keyframes dfSheetOut {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(0, 14px, 0); }
+}
+
+@keyframes dfPopOut {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, -3px, 0) scale(0.975); }
+}
+
+@keyframes dfTrayOut {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(0, 10px, 0); }
+}
+
+@keyframes dfToastOut {
+  from { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  to { opacity: 0; transform: translate(-50%, -6px) scale(0.97); }
+}
+
+@keyframes dfToastOutMobile {
+  from { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  to { opacity: 0; transform: translate(-50%, 6px) scale(0.97); }
+}
+
+/* 2. Semantic Optical Orb Impact Feedback (distinct tactile physics per orb) */
+.df-node.attach-pop[data-pop-kind="core"] {
+  animation: dfPopCore 0.26s cubic-bezier(0.22, 1.24, 0.36, 1);
+}
+.df-node.attach-pop[data-pop-kind="active"] {
+  animation: dfPopActive 0.26s cubic-bezier(0.22, 1.3, 0.36, 1);
+}
+.df-node.attach-pop[data-pop-kind="fuzzy"] {
+  animation: dfPopFuzzy 0.28s cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+.df-node.attach-pop[data-pop-kind="waiting"] {
+  animation: dfPopWaiting 0.24s cubic-bezier(0.22, 1.18, 0.36, 1);
+}
+.df-node.attach-pop[data-pop-kind="done"] {
+  animation: dfPopDone 0.22s cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+.df-node.attach-pop[data-pop-kind="recede"],
+.df-node.attach-pop[data-pop-kind="reset"] {
+  animation: dfPopExhale 0.19s ease-out;
+}
+
+@keyframes dfPopCore {
+  0% { transform: scale(0.975); }
+  45% { transform: scale(1.038); }
+  100% { transform: scale(1); }
+}
+
+@keyframes dfPopActive {
+  0% { transform: scale(1); }
+  42% {
+    transform: scale(1.04);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--active-dot) 24%, transparent), var(--card-shadow-hover);
+  }
+  100% { transform: scale(1); }
+}
+
+@keyframes dfPopFuzzy {
+  0% { transform: scale(1); }
+  46% {
+    transform: scale(1.035);
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--fuzzy-dot) 26%, transparent), var(--fuzzy-shadow);
+  }
+  100% { transform: scale(1); }
+}
+
+@keyframes dfPopWaiting {
+  0% { transform: scale(1); }
+  45% {
+    transform: scale(1.028);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--waiting-dot) 20%, transparent), var(--card-shadow);
+  }
+  100% { transform: scale(1); }
+}
+
+@keyframes dfPopDone {
+  0% { transform: scale(0.965); }
+  48% { transform: scale(1.018); }
+  100% { transform: scale(1); }
+}
+
+@keyframes dfPopExhale {
+  0% { transform: scale(0.985); }
+  100% { transform: scale(1); }
+}
+
+/* 3. Card Spawn, Done Glyph & Live Edge Flow */
+.df-node.is-entering {
+  animation: dfCardSpawn 0.15s cubic-bezier(0.22, 1.18, 0.36, 1);
+}
+
+@keyframes dfCardSpawn {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.df-glyph-done {
+  animation: dfDoneGlyphPop 0.2s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+@keyframes dfActivePulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 2.5px color-mix(in srgb, var(--active-dot) 22%, transparent),
+      0 0 6px color-mix(in srgb, var(--active-dot) 36%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--active-dot) 15%, transparent),
+      0 0 11px color-mix(in srgb, var(--active-dot) 54%, transparent);
+  }
+}
+
+@keyframes dfDoneGlyphPop {
+  0% { opacity: 0.4; transform: scale(0.72); }
+  65% { opacity: 1; transform: scale(1.14); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.df-prose ul[data-type="taskList"] li input[type="checkbox"]:checked {
+  animation: dfCheckPop 0.18s cubic-bezier(0.22, 1.32, 0.36, 1);
+}
+
+@keyframes dfCheckPop {
+  0% { transform: scale(0.84); }
+  55% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+
+.df-edge-live {
+  animation: dfEdgeFlow 0.7s linear infinite;
+}
+
+@keyframes dfEdgeFlow {
+  from { stroke-dashoffset: 14; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* 4. Cold Boot Desk Surface & View Cross-Fade Seams */
+.df-boot-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--canvas-bg);
+  background-image: radial-gradient(var(--canvas-dot) 1.15px, transparent 1.15px);
+  background-size: 26px 26px;
+}
+
+.df-boot-stage.is-quiet {
+  background-image: none;
+}
+
+.df-boot-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.df-boot-dots i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  animation: dfDotBreathe 1.6s ease-in-out infinite;
+}
+
+.df-boot-dots i.core {
+  background: var(--login-dot-core);
+  animation-delay: 0s;
+}
+
+.df-boot-dots i.fuzzy {
+  background: var(--fuzzy-dot);
+  filter: blur(0.6px);
+  animation-delay: 0.22s;
+}
+
+.df-boot-dots i.clear {
+  background: var(--clear-dot);
+  animation-delay: 0.44s;
+}
+
+@keyframes dfDotBreathe {
+  0%, 100% { opacity: 0.34; transform: scale(0.88); }
+  50% { opacity: 0.96; transform: scale(1.08); }
+}
+
+.df-stage.df-layer-anim-fade .df-stage-scene {
+  animation: dfViewFade 0.15s ease-out;
+}
+
+.df-mobile-list {
+  animation: dfViewFade 0.14s ease-out;
+}
+
+@keyframes dfViewFade {
+  from { opacity: 0.01; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .df-presence.is-exiting > *,
+  .df-presence.is-exiting > .df-modal-scrim > *,
+  .df-sheet-scrim.is-exiting,
+  .df-reader-pop.is-exiting,
+  .df-nab-more-pop.is-exiting,
+  .df-toast.is-exiting,
+  .df-node.attach-pop,
+  .df-node.is-entering,
+  .df-glyph-active,
+  .df-glyph-done,
+  .df-edge-live,
+  .df-boot-dots i,
+  .df-login-dot,
+  .df-login-card,
+  .df-stage.df-layer-anim-fade .df-stage-scene,
+  .df-mobile-list {
+    animation: none !important;
+  }
+}

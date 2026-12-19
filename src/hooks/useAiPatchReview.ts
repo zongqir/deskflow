@@ -1,0 +1,91 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Board } from "../../shared/types.js";
+import { api, type BoardSourceRecord } from "../api/client.js";
+import { saveOfflineBoard } from "../domain/index.js";
+import { setBoardSilent } from "../store/useBoardStore.js";
+import type { AiPatchReviewState } from "./aiJobApply.js";
+import type { ToastOptions } from "./useSessionSync.js";
+
+function pathKey(path: string[]): string {
+  return path.join("/");
+}
+
+export interface UseAiPatchReviewParams {
+  boardId: string | null;
+  boardRef: React.MutableRefObject<Board | null>;
+  pathRef: React.MutableRefObject<string[]>;
+  mutateBoard: (
+    updater: (draft: Board) => Board,
+    opts?: { recordHistory?: boolean; save?: boolean }
+  ) => void;
+  onSelectIds: (ids: Set<string>) => void;
+  onSourcesUpdated?: (boardId: string, sources: BoardSourceRecord[]) => void;
+  showToast: (text: string, opts?: ToastOptions) => void;
+}
+
+export function useAiPatchReview({
+  boardId,
+  boardRef,
+  pathRef,
+  mutateBoard,
+  onSelectIds,
+  onSourcesUpdated,
+  showToast,
+}: UseAiPatchReviewParams) {
+  const [patchReview, setPatchReview] = useState<AiPatchReviewState | null>(null);
+  const patchReviewRef = useRef<AiPatchReviewState | null>(null);
+
+  const startPatchReview = useCallback((review: AiPatchReviewState) => {
+    patchReviewRef.current = review;
+    setPatchReview(review);
+  }, []);
+
+  const acceptPatchReview = useCallback(() => {
+    const rev = patchReviewRef.current;
+    if (!rev) return;
+    patchReviewRef.current = null;
+    setPatchReview(null);
+    const afterBoard = boardRef.current;
+    if (afterBoard && afterBoard.id === rev.boardId) {
+      boardRef.current = rev.beforeBoard;
+      setBoardSilent(rev.beforeBoard);
+      mutateBoard(() => afterBoard, { recordHistory: true, save: true });
+      const touched = [...rev.addedIds, ...rev.updatedIds];
+      if (touched.length > 0 && pathKey(pathRef.current) === pathKey(rev.targetPath)) {
+        onSelectIds(new Set(touched));
+      }
+    }
+    void api.ackAiJob(rev.job.id).catch(() => undefined);
+    void import("./aiJobApply.js").then(({ archiveJobSource }) =>
+      archiveJobSource(rev.boardId, rev.job, "增量融入画布", rev.summary, onSourcesUpdated)
+    );
+    showToast(`${rev.summary}（+${rev.addedCount} / 改 ${rev.updatedCount}）`, { undo: true });
+  }, [boardRef, mutateBoard, onSelectIds, onSourcesUpdated, pathRef, showToast]);
+
+  const rejectPatchReview = useCallback(() => {
+    const rev = patchReviewRef.current;
+    if (!rev) return;
+    patchReviewRef.current = null;
+    setPatchReview(null);
+    if (boardRef.current?.id === rev.boardId) {
+      boardRef.current = rev.beforeBoard;
+      setBoardSilent(rev.beforeBoard);
+      saveOfflineBoard(rev.beforeBoard);
+      onSelectIds(new Set());
+    }
+    void api.ackAiJob(rev.job.id).catch(() => undefined);
+    showToast("已放弃本次 AI 融入");
+  }, [boardRef, onSelectIds, showToast]);
+
+  useEffect(() => {
+    const rev = patchReviewRef.current;
+    if (rev && boardId !== rev.boardId) {
+      patchReviewRef.current = null;
+      setPatchReview(null);
+      saveOfflineBoard(rev.beforeBoard);
+      void api.ackAiJob(rev.job.id).catch(() => undefined);
+    }
+  }, [boardId]);
+
+  return { patchReview, patchReviewRef, startPatchReview, acceptPatchReview, rejectPatchReview };
+}

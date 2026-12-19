@@ -1,0 +1,226 @@
+/* ==================== Minimal Editorial Lock Screen ==================== */
+.df-login-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  padding: 24px;
+  overflow-y: auto;
+  background-image: radial-gradient(var(--canvas-dot) 1.15px, transparent 1.15px);
+  background-size: 26px 26px;
+}
+.df-login-card {
+  width: min(340px, 100%);
+  margin: auto;
+  padding: 30px 26px 26px;
+  border-radius: 18px;
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-bd);
+  box-shadow: var(--panel-shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  animation: dfModalIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.df-login-card.is-shaking {
+  animation: dfLoginShake 0.28s ease-in-out;
+}
+@keyframes dfLoginShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+.df-login-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 14px;
+}
+.df-login-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  animation: dfLoginDotBreathe 4.2s ease-in-out infinite;
+}
+.df-login-dot.core {
+  background: var(--login-dot-core);
+  border: 1px solid var(--chrome-bd);
+  animation-delay: 0s;
+}
+.df-login-dot.fuzzy {
+  background: var(--fuzzy-dot);
+  filter: blur(1px);
+  animation-delay: 0.7s;
+}
+.df-login-dot.clear {
+  background: var(--clear-dot);
+  animation-delay: 1.4s;
+}
+@keyframes dfLoginDotBreathe {
+  0%, 100% { opacity: 0.72; transform: scale(0.94); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+.df-login-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  color: var(--ink);
+}
+.df-login-sub {
+  margin: 6px 0 22px;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+.df-login-fields {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.df-login-field {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--card-bg);
+  border: 1.5px solid var(--chrome-bd);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.df-login-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.df-login-ico {
+  color: var(--ink-muted);
+  flex: none;
+}
+.df-login-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+.df-login-eye {
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  padding: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.df-login-eye:hover {
+  color: var(--ink);
+  background: var(--chrome-hover);
+}
+.df-login-err {
+  width: 100%;
+  margin-top: 9px;
+  font-size: 12px;
+  color: var(--urgent-ink);
+  text-align: left;
+  padding-left: 2px;
+}
+.df-login-submit {
+  width: 100%;
+  margin-top: 14px;
+  height: 39px;
+  border: 1px solid var(--btn-primary-bd);
+  border-radius: 11px;
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+  box-shadow: var(--btn-primary-shadow);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: opacity 0.14s, transform 0.12s;
+}
+.df-login-submit:hover:not(:disabled) {
+  opacity: 0.92;
+}
+.df-login-submit:active:not(:disabled) {
+  transform: scale(0.99);
+}
+.df-login-submit:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.df-login-actions {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.df-login-actions .df-login-submit {
+  margin-top: 0;
+  flex: 1;
+}
+.df-login-secondary {
+  flex: 1;
+  height: 39px;
+  border: 1px solid var(--chrome-bd);
+  border-radius: 11px;
+  background: var(--card-bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.14s, transform 0.12s;
+}
+.df-login-secondary:hover {
+  background: var(--chrome-hover);
+}
+.df-login-secondary:active {
+  transform: scale(0.99);
+}
+.df-login-demo-btn {
+  width: 100%;
+  margin-top: 8px;
+  height: 37px;
+  border: 1px solid var(--chrome-bd);
+  border-radius: 11px;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background-color 0.14s, color 0.14s, border-color 0.14s, transform 0.12s;
+}
+.df-login-demo-btn:hover:not(:disabled) {
+  background: var(--chrome-hover);
+  color: var(--ink);
+}
+.df-login-demo-btn:active:not(:disabled) {
+  transform: scale(0.99);
+}
+.df-login-demo-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}

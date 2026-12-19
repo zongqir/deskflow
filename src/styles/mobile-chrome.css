@@ -1,0 +1,583 @@
+/* ==================== Unified Mobile Chrome: Top Header, Bottom Inspector Tray & Quick Capture ==================== */
+.df-mobile-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 48;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 6px;
+  padding: max(6px, env(safe-area-inset-top)) 12px 6px;
+  min-height: calc(max(6px, env(safe-area-inset-top)) + var(--mobile-header-h, 48px));
+  background: var(--ml-paper-bg);
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+.df-mobile-header.is-scrolled,
+.df-mobile-header.is-canvas {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
+  border-bottom-color: color-mix(in srgb, var(--chrome-bd) 80%, transparent);
+}
+.df-mh-left,
+.df-mh-right {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.df-mh-left {
+  min-width: 0;
+  justify-self: start;
+  max-width: 100%;
+}
+.df-mh-right {
+  justify-self: end;
+}
+.df-mh-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 0.12s ease, transform 0.14s cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+.df-mh-btn:active {
+  background: var(--chrome-active);
+  transform: scale(0.93);
+}
+.df-mh-title {
+  font-size: 14.5px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: 0;
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 0.18s ease, transform 0.18s ease, max-width 0.18s ease;
+  pointer-events: none;
+}
+.df-mh-title.visible {
+  max-width: 120px;
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Quiet flat 2-state segmented view switcher (strictly centered) */
+.df-mh-seg {
+  position: relative;
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ink) 4.2%, transparent);
+  border: none;
+}
+.df-mh-seg > .df-seg-thumb { border-radius: 7px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08); }
+.df-app.theme-night .df-mh-seg > .df-seg-thumb { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.32); }
+.df-mh-seg-btn {
+  position: relative;
+  z-index: 1;
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 520;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+.df-mh-seg-btn.active {
+  background: var(--card-bg);
+  color: var(--ink);
+  font-weight: 580;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+.df-mh-seg[data-thumb-measured="true"] .df-mh-seg-btn.active {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Mobile More Popover */
+.df-mobile-more-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 82;
+  width: 234px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--drawer-bg);
+  border: 1px solid var(--chrome-bd);
+  box-shadow: var(--panel-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transform-origin: top right;
+  animation: dfMorePopIn 0.14s cubic-bezier(0.22, 1.15, 0.36, 1);
+}
+@keyframes dfMorePopIn {
+  from { opacity: 0; transform: translate3d(0, -4px, 0) scale(0.97); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.df-mobile-more-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.df-mobile-more-act,
+.df-mobile-more-item {
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  transition: background-color 0.12s;
+}
+.df-mobile-more-act {
+  justify-content: center;
+  background: var(--chrome-hover);
+}
+.df-mobile-more-act:disabled {
+  opacity: 0.35;
+}
+.df-mobile-more-item:hover,
+.df-mobile-more-act:hover:not(:disabled) {
+  background: var(--chrome-active);
+}
+.df-mobile-more-sep {
+  height: 1px;
+  background: var(--chrome-bd);
+  margin: 4px 2px;
+}
+.df-mobile-theme-seg {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--chrome-hover);
+  border: 1px solid color-mix(in srgb, var(--chrome-bd) 80%, transparent);
+}
+.df-mobile-theme-seg > .df-seg-thumb {
+  border-radius: 7px;
+}
+.df-mobile-theme-btn {
+  position: relative;
+  z-index: 1;
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 560;
+  height: 31px;
+  border-radius: 7px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+.df-mobile-theme-btn.active {
+  background: var(--card-bg);
+  color: var(--ink);
+  box-shadow: var(--control-shadow);
+}
+.df-mobile-theme-seg[data-thumb-measured="true"] .df-mobile-theme-btn.active {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* ==================== Unified Bottom Inspector + Optical Tray ==================== */
+.df-msel-tray {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 74;
+  max-width: 540px;
+  margin: 0 auto;
+  border-radius: var(--mobile-tray-radius, 18px);
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-bd);
+  box-shadow: var(--glass-shadow);
+  overflow: hidden;
+  animation: dfTrayUp 0.16s cubic-bezier(0.2, 0.85, 0.3, 1);
+}
+@keyframes dfTrayUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.df-msel-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--ml-divider);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.df-msel-actions::-webkit-scrollbar {
+  display: none;
+}
+.df-msel-act {
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 540;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+  transition: background-color 0.12s ease, color 0.12s ease, transform 0.14s cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+.df-msel-act svg {
+  color: var(--ink-muted);
+  flex: none;
+}
+.df-msel-act:active {
+  background: var(--chrome-hover);
+  transform: scale(0.95);
+}
+.df-msel-act.primary {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+  font-weight: 620;
+}
+.df-msel-act.primary svg {
+  color: var(--ink);
+}
+.df-msel-act.urgent {
+  color: var(--overdue-ink);
+}
+.df-msel-act.urgent svg {
+  color: var(--overdue-ink);
+}
+.df-msel-end {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+}
+.df-msel-ico {
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.12s ease, transform 0.14s cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+.df-msel-ico:active {
+  background: var(--chrome-hover);
+  transform: scale(0.92);
+}
+.df-msel-ico.is-active {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.df-msel-ico.danger {
+  color: var(--overdue-ink);
+}
+.df-msel-orbs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 5px 8px 6px;
+}
+.df-msel-orb {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  padding: 6px 2px 5px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4.5px;
+  cursor: pointer;
+  transition: background-color 0.12s, color 0.12s, transform 0.14s cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+.df-msel-orb:active {
+  transform: scale(0.92);
+}
+.df-msel-orb .df-tok {
+  transition: transform 0.16s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+.df-msel-orb.attached .df-tok {
+  transform: scale(1.08);
+}
+.df-msel-orb.attached {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--ink);
+}
+.df-msel-orb-lbl {
+  font-size: 10.5px;
+  font-weight: 560;
+  line-height: 1;
+  white-space: nowrap;
+}
+.df-msel-orb.attached .df-msel-orb-lbl {
+  color: var(--ink);
+  font-weight: 640;
+}
+.df-msel-orb-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--ml-divider);
+  margin: 0 2px;
+  flex: none;
+}
+
+/* Soft bottom fade veil behind floating dock/tray */
+.df-m-bottom-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(max(12px, env(safe-area-inset-bottom)) + 68px);
+  z-index: 69;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--ml-paper-bg) 78%, transparent) 52%,
+    var(--ml-paper-bg) 100%
+  );
+}
+.df-app.kb-open .df-m-bottom-fade {
+  display: none;
+}
+
+/* ==================== Bottom Structured Quick Capture ==================== */
+.df-m-capture-dock {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 72;
+  max-width: 540px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.df-app.kb-open .df-m-capture-dock {
+  bottom: 8px;
+}
+.df-m-quick-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px;
+}
+.df-m-quick-chip {
+  border: 1px solid var(--chrome-bd);
+  background: var(--card-bg);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 560;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: var(--control-shadow);
+  transition: background-color 0.12s ease, transform 0.14s cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+.df-m-quick-chip:active {
+  transform: scale(0.95);
+}
+.df-m-quick-chip.dismiss {
+  margin-left: auto;
+  color: var(--ink-muted);
+}
+.df-m-capture-card {
+  border-radius: 16px;
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-bd);
+  box-shadow: var(--sheet-shadow);
+  overflow: hidden;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.df-m-capture-dock.focused .df-m-capture-card,
+.df-m-capture-dock.has-parent .df-m-capture-card,
+.df-m-capture-dock.is-ai .df-m-capture-card {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--chrome-bd));
+}
+.df-m-capture-err {
+  padding: 6px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  color: var(--overdue-ink);
+  background: color-mix(in srgb, var(--overdue-ink) 10%, var(--ml-paper-bg));
+  border: 1px solid color-mix(in srgb, var(--overdue-ink) 26%, transparent);
+}
+.df-m-capture-ctx {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 6px 14px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--chrome-bd) 70%, transparent);
+  font-size: 11.5px;
+  color: var(--accent);
+  font-weight: 560;
+}
+.df-m-capture-ctx-ico {
+  flex: none;
+}
+.df-m-capture-ctx-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.df-m-capture-ctx-x {
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+}
+.df-m-quick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 15px;
+}
+.df-m-quick-ai-btn {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-muted);
+  opacity: 0.42;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 0.14s ease, color 0.14s ease, opacity 0.14s ease, transform 0.12s ease;
+}
+.df-m-quick-ai-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+.df-m-quick-ai-btn.active {
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--accent);
+  opacity: 1;
+}
+.df-m-quick-ai-status {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 540;
+  color: var(--accent);
+  padding: 7px 0;
+}
+.df-m-quick-cancel {
+  border: 1px solid var(--chrome-bd);
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 560;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  flex: none;
+}
+.df-m-quick-btn.is-ai {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.df-m-quick-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+  padding: 7px 0;
+}
+.df-m-quick-input::placeholder {
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+.df-m-quick-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--btn-primary-bd);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+  box-shadow: var(--btn-primary-shadow);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+  transition: opacity 0.14s ease, transform 0.12s ease;
+}
+.df-m-quick-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+.df-m-quick-btn:disabled {
+  opacity: 0.28;
+}

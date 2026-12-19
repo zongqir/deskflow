@@ -1,0 +1,362 @@
+/* ==================== Card Edge Controls (Clean Layered Visibility) ==================== */
+.df-edge-ctrl {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+/* Link ports hint on hover or single-selected (suppressed during multi-select & drag) */
+.df-node:not(.editing):not(.is-dragging):not(.multi-selected):hover .df-port-link,
+.df-node:not(.editing):not(.is-dragging).selected:not(.multi-selected) .df-port-link {
+  opacity: 1;
+  pointer-events: auto;
+}
+/* While dragging a connection onto a target card, show all 4 landing ports and accent-highlight the snapped side */
+.df-node.drop-target .df-port-link {
+  opacity: 0.72;
+}
+.df-node.drop-target .df-port-link.is-snap-target {
+  opacity: 1 !important;
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.df-node.drop-target .df-port-link.is-snap-target::after {
+  background: var(--on-accent);
+}
+.df-node.drop-target .df-port-right.is-snap-target,
+.df-node.drop-target .df-port-left.is-snap-target {
+  transform: translateY(-50%) scale(1.38);
+}
+.df-node.drop-target .df-port-top.is-snap-target,
+.df-node.drop-target .df-port-bottom.is-snap-target {
+  transform: translateX(-50%) scale(1.38);
+}
+.df-port-link.is-link-source {
+  opacity: 1 !important;
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.df-port-link.is-link-source::after {
+  background: var(--on-accent);
+}
+
+.df-port-link {
+  z-index: 6;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--handle-bg);
+  border: 1.5px solid var(--handle-bd);
+  cursor: crosshair;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 1.5px var(--canvas-bg), var(--control-shadow);
+}
+.df-port-link:not(.df-port-mobile)::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+}
+.df-port-link::after {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.df-port-right {
+  right: -13px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.df-node.selected .df-port-right:not(.df-port-mobile) {
+  right: -17px;
+}
+.df-port-right:hover {
+  transform: translateY(-50%) scale(1.24);
+  border-color: var(--accent);
+}
+.df-port-left {
+  left: -13px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.df-node.selected .df-port-left:not(.df-port-mobile) {
+  left: -17px;
+}
+.df-port-left:hover {
+  transform: translateY(-50%) scale(1.24);
+  border-color: var(--accent);
+}
+.df-port-top {
+  top: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.df-port-top:hover {
+  transform: translateX(-50%) scale(1.24);
+  border-color: var(--accent);
+}
+.df-port-bottom {
+  bottom: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.df-port-bottom:hover {
+  transform: translateX(-50%) scale(1.24);
+  border-color: var(--accent);
+}
+
+/* Bottom-right card width resize grip (single-selected desktop only, geometrically disjoint from side ports) */
+.df-node.is-resizing-w {
+  transition: none !important;
+  user-select: none;
+}
+.df-node.is-resizing-w .df-port-link {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.df-node.has-custom-w .df-prose {
+  width: 100%;
+}
+.df-node-resize-w {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 12px;
+  height: 12px;
+  z-index: 5;
+  cursor: nwse-resize;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+.df-node-resize-w::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid color-mix(in srgb, var(--ink-muted) 56%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--ink-muted) 56%, transparent);
+  border-bottom-right-radius: 3px;
+  transition: border-color 0.14s ease, transform 0.14s ease;
+}
+.df-node.w-1:not(.is-done) .df-node-resize-w::after {
+  border-right-color: color-mix(in srgb, var(--core-ink) 55%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--core-ink) 55%, transparent);
+}
+.df-node-resize-w.is-custom::after,
+.df-node-resize-w:hover::after,
+.df-node-resize-w.is-active::after {
+  border-right-color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.df-node-resize-w:hover::after,
+.df-node-resize-w.is-active::after {
+  transform: scale(1.14);
+}
+.df-node-resize-badge {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+  background: var(--handle-bg);
+  color: var(--ink);
+  border: 1px solid var(--chrome-bd);
+  box-shadow: var(--control-shadow);
+}
+
+.df-act-sep {
+  width: 1px;
+  height: 13px;
+  margin: 0 2px;
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  flex: none;
+}
+
+.df-mini-pill {
+  border: 1px solid var(--chrome-bd);
+  background: var(--handle-bg);
+  color: var(--ink);
+  font-size: 10px;
+  line-height: 1;
+  padding: 3.5px 6.5px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  box-shadow: var(--control-shadow);
+  transition: border-color 0.12s, color 0.12s;
+}
+.df-mini-pill:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.df-mini-pill.del {
+  color: var(--ink-muted);
+  padding: 3.5px 5.5px;
+}
+.df-mini-pill.del:hover {
+  color: var(--edge-hover);
+  border-color: var(--edge-hover);
+}
+
+
+/* ==================== Sub-canvas First-Layer Hover Peek ==================== */
+.df-peek-card {
+  position: fixed;
+  z-index: 85;
+  width: 248px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--drawer-bg);
+  border: 1px solid var(--chrome-bd);
+  box-shadow: var(--panel-shadow);
+  pointer-events: none;
+  animation: dfPeekIn 0.16s ease-out;
+}
+@keyframes dfPeekIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.df-peek-head {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  margin-bottom: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.df-peek-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.df-peek-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink);
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: var(--canvas-bg);
+  border: 1px solid transparent;
+}
+.df-peek-item.is-core {
+  background: var(--core-bg);
+  color: var(--core-ink);
+  font-weight: 600;
+}
+.df-peek-item.is-fuzzy {
+  border-style: dashed;
+  border-color: var(--fuzzy-bd);
+}
+.df-peek-item.is-done {
+  opacity: 0.48;
+  text-decoration: line-through;
+}
+.df-peek-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.df-peek-due {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+  flex: none;
+}
+.df-peek-due.urgent {
+  color: color-mix(in srgb, var(--overdue-ink) 86%, var(--ink-muted));
+  opacity: 0.88;
+  font-weight: 460;
+}
+.df-peek-due.overdue {
+  color: var(--overdue-ink);
+  opacity: 0.92;
+  font-weight: 480;
+}
+.df-peek-item.is-core .df-peek-due.urgent,
+.df-peek-item.is-core .df-peek-due.overdue {
+  color: var(--core-overdue-ink);
+  opacity: 0.88;
+}
+/* ==================== Card Shape Variants (Zero Mode Switch) ==================== */
+.df-node.shape-pill {
+  border-radius: 26px;
+  padding-inline: 20px;
+}
+.df-node.shape-pill.w-1 {
+  padding-inline: 22px;
+}
+.df-node.shape-pill.w--1 {
+  padding-inline: 15px;
+}
+
+/* Chamfered horizontal hexagon for decision/branch nodes (rendered via crisp backdrop SVG, ZERO clipping!) */
+.df-node.shape-decision {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  padding: 11px 28px;
+}
+.df-node.shape-decision.w-1 {
+  padding: 12px 30px;
+}
+.df-node.shape-decision.w--1 {
+  padding: 8.5px 24px;
+}
+.df-decision-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+  overflow: visible;
+  filter: var(--decision-shadow);
+  transition: filter 0.18s ease;
+}
+.df-node.shape-decision.w-1:not(.is-done) .df-decision-svg {
+  filter: var(--decision-core-shadow);
+}
+.df-node.shape-decision.f-active:not(.is-done) .df-decision-svg {
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--active-dot) 30%, transparent)) var(--decision-shadow);
+}
+.df-node.shape-decision.f-fuzzy:not(.is-done) .df-decision-svg {
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--fuzzy-dot) 28%, transparent)) var(--decision-shadow);
+}
+.df-node.shape-decision.f-waiting:not(.is-done) .df-decision-svg {
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--waiting-dot) 28%, transparent)) var(--decision-shadow);
+}
+.df-node.shape-decision.w--1 .df-decision-svg,
+.df-node.shape-decision.is-done .df-decision-svg {
+  filter: none;
+}
+.df-node.shape-decision.selected .df-decision-svg,
+.df-node.shape-decision.orb-target .df-decision-svg,
+.df-node.shape-decision.drop-target .df-decision-svg,
+.df-node.shape-decision.absorb-target .df-decision-svg,
+.df-node.shape-decision.is-spotlight-anchor .df-decision-svg {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 34%, transparent));
+}

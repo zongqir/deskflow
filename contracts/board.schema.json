@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://desk.example.com/schemas/board.schema.json",
+  "title": "DeskFlow Board Contract",
+  "type": "object",
+  "required": ["id", "name", "archived", "createdAt", "updatedAt", "root"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{1,64}$" },
+    "name": { "type": "string", "maxLength": 160 },
+    "archived": { "type": "boolean" },
+    "createdAt": { "type": "string" },
+    "updatedAt": { "type": "string" },
+    "rev": { "type": "integer", "minimum": 0 },
+    "schemaVersion": { "type": "integer", "enum": [1, 2] },
+    "sweptLog": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/SweptItem" }
+    },
+    "root": { "$ref": "#/$defs/CanvasLayer" }
+  },
+  "$defs": {
+    "ViewportState": {
+      "type": "object",
+      "required": ["x", "y", "scale"],
+      "additionalProperties": false,
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "scale": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "PortSide": {
+      "type": "string",
+      "enum": ["top", "right", "bottom", "left"]
+    },
+    "EdgeItem": {
+      "type": "object",
+      "required": ["id", "from", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "from": { "type": "string" },
+        "to": { "type": "string" },
+        "fromSide": { "$ref": "#/$defs/PortSide" },
+        "toSide": { "$ref": "#/$defs/PortSide" },
+        "bend": {
+          "type": "object",
+          "required": ["x", "y"],
+          "additionalProperties": false,
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" }
+          }
+        },
+        "label": { "type": "string", "maxLength": 240 },
+        "dashed": { "type": "boolean" },
+        "routing": { "type": "string", "enum": ["curve", "ortho"] }
+      }
+    },
+    "StageFrame": {
+      "type": "object",
+      "required": ["id", "title", "x", "y", "w", "h"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 240 },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number" },
+        "h": { "type": "number" },
+        "tint": { "type": "string", "enum": ["none", "sky", "mint", "amber", "lavender"] },
+        "pinned": { "type": "boolean" },
+        "parentFrameId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "collapsed": { "type": "boolean" }
+      }
+    },
+    "CardPortalRef": {
+      "type": "object",
+      "required": ["boardId"],
+      "additionalProperties": false,
+      "properties": {
+        "boardId": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{1,64}$" },
+        "nodeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fallbackTitle": { "type": "string", "maxLength": 240 }
+      }
+    },
+    "SweptItem": {
+      "type": "object",
+      "required": ["title", "path", "sweptAt", "weight"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string" },
+        "path": { "type": "array", "items": { "type": "string" } },
+        "sweptAt": { "type": "string" },
+        "deadline": { "type": "string" },
+        "weight": { "type": "integer", "enum": [-1, 0, 1] }
+      }
+    },
+    "CardNode": {
+      "type": "object",
+      "required": ["id", "html", "title", "x", "y", "weight", "flow", "done", "children"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "html": { "type": "string" },
+        "title": { "type": "string" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number", "minimum": 120, "maximum": 640 },
+        "h": { "type": "number", "minimum": 22, "maximum": 560 },
+        "frameId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "weight": { "type": "integer", "enum": [-1, 0, 1] },
+        "flow": { "type": "string", "enum": ["none", "active", "fuzzy", "waiting"] },
+        "done": { "type": "boolean" },
+        "shape": { "type": "string", "enum": ["rect", "pill", "decision"] },
+        "deadline": { "type": "string" },
+        "createdAt": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "portal": { "$ref": "#/$defs/CardPortalRef" },
+        "children": { "$ref": "#/$defs/CanvasLayer" }
+      }
+    },
+    "CanvasLayer": {
+      "type": "object",
+      "required": ["nodes", "edges"],
+      "additionalProperties": false,
+      "properties": {
+        "nodes": { "type": "array", "items": { "$ref": "#/$defs/CardNode" } },
+        "edges": { "type": "array", "items": { "$ref": "#/$defs/EdgeItem" } },
+        "frames": { "type": "array", "items": { "$ref": "#/$defs/StageFrame" } },
+        "viewport": { "$ref": "#/$defs/ViewportState" }
+      }
+    }
+  }
+}

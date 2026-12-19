@@ -1,0 +1,73 @@
+{
+  "name": "排查线上内存泄漏",
+  "stages": [
+    {
+      "id": "st-1",
+      "title": "阶段一 · 取证定位",
+      "tint": "sky",
+      "nodes": ["n1", "n2"]
+    },
+    {
+      "id": "st-2",
+      "title": "阶段二 · 修复验证",
+      "tint": "mint",
+      "nodes": ["n3", "n4"]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "orb": "core",
+      "shape": "pill",
+      "deadline": "2026-12-20",
+      "md": "### 采集 Heap Profile\n- [x] 拉取低谷基线\n- [ ] 对比高峰分配 [监控面板](https://docs.example.com/metrics)"
+    },
+    {
+      "id": "n2",
+      "orb": "fuzzy",
+      "shape": "decision",
+      "md": "是否由 **Redis 缓存** ==未设 TTL== 引起？",
+      "children": {
+        "nodes": [
+          {
+            "id": "n2a",
+            "orb": "active",
+            "md": "扫描无 TTL 的大 key 前缀 `cache:*`"
+          },
+          {
+            "id": "n2b",
+            "orb": "none",
+            "md": "核对进程内 LRU 上限与淘汰曲线",
+            "children": {
+              "nodes": [
+                {
+                  "id": "n2b1",
+                  "orb": "recede",
+                  "md": "留档历史配置快照"
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          { "from": "n2a", "to": "n2b", "label": "确认非 Redis 主因" }
+        ]
+      }
+    },
+    {
+      "id": "n3",
+      "orb": "waiting",
+      "md": "补齐 TTL 随机抖动并灰度发布"
+    },
+    {
+      "id": "n4",
+      "orb": "done",
+      "md": "确认 Goroutine 数量基线正常"
+    }
+  ],
+  "edges": [
+    { "from": "n1", "to": "n2", "label": "拿到火焰图" },
+    { "from": "n2", "to": "n3", "label": "是，补 TTL" },
+    { "from": "n2", "to": "n4", "label": "否，排查 Goroutine", "dashed": true }
+  ]
+}

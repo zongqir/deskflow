@@ -1,0 +1,110 @@
+{
+  "id": "board-contract-v1",
+  "name": "契约测试作战桌",
+  "archived": false,
+  "createdAt": "2026-12-17T08:00:00.000Z",
+  "updatedAt": "2026-12-17T09:30:00.000Z",
+  "rev": 3,
+  "sweptLog": [
+    {
+      "title": "完成线上压测",
+      "path": ["架构评审"],
+      "sweptAt": "2026-12-17T08:15:00.000Z",
+      "deadline": "2026-12-18",
+      "weight": 1
+    }
+  ],
+  "root": {
+    "viewport": { "x": 12, "y": -8, "scale": 1 },
+    "frames": [
+      {
+        "id": "f-stage-1",
+        "title": "灰度验证",
+        "x": -120,
+        "y": -80,
+        "w": 480,
+        "h": 220,
+        "tint": "sky",
+        "pinned": true
+      }
+    ],
+    "nodes": [
+      {
+        "id": "n-start",
+        "html": "<p><strong>发布启动</strong> 检查 <code>p99</code> <mark>重点</mark></p>",
+        "title": "发布启动 检查 p99 重点",
+        "shape": "pill",
+        "x": 0,
+        "y": 0,
+        "weight": 1,
+        "flow": "active",
+        "done": false,
+        "deadline": "2026-12-20",
+        "createdAt": "2026-12-17T08:05:00.000Z",
+        "children": {
+          "nodes": [
+            {
+              "id": "n-sub-1",
+              "html": "<ul data-type=\"taskList\"><li data-type=\"taskItem\" data-checked=\"true\"><label><input type=\"checkbox\" checked=\"checked\"></label><div><p>核对监控面板</p></div></li><li data-type=\"taskItem\" data-checked=\"false\"><label><input type=\"checkbox\"></label><div><p>确认回滚开关</p></div></li></ul>",
+              "title": "核对监控面板",
+              "x": -40,
+              "y": 10,
+              "weight": 0,
+              "flow": "none",
+              "done": false,
+              "createdAt": "2026-12-17T08:12:00.000Z",
+              "children": { "nodes": [], "edges": [] }
+            }
+          ],
+          "edges": []
+        }
+      },
+      {
+        "id": "n-gate",
+        "html": "<p>是否回滚？</p>",
+        "title": "是否回滚？",
+        "shape": "decision",
+        "x": 240,
+        "y": 20,
+        "weight": 0,
+        "flow": "fuzzy",
+        "done": false,
+        "children": { "nodes": [], "edges": [] }
+      },
+      {
+        "id": "n-done",
+        "html": "<p>历史收尾项</p>",
+        "title": "历史收尾项",
+        "x": 240,
+        "y": 210,
+        "w": 240,
+        "h": 44,
+        "weight": -1,
+        "flow": "none",
+        "done": true,
+        "children": { "nodes": [], "edges": [] }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-flow",
+        "from": "n-start",
+        "to": "n-gate",
+        "fromSide": "right",
+        "toSide": "top",
+        "bend": { "x": 24, "y": -36 },
+        "label": "异常",
+        "routing": "ortho",
+        "dashed": true
+      },
+      {
+        "id": "e-back",
+        "from": "n-gate",
+        "to": "n-start",
+        "fromSide": "bottom",
+        "toSide": "bottom",
+        "label": "重试"
+      }
+    ]
+  }
+}

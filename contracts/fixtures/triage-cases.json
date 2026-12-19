@@ -1,0 +1,225 @@
+{
+  "now": "2026-04-18",
+  "boards": [
+    {
+      "id": "b-ops",
+      "schemaVersion": 2,
+      "name": "线上稳定性",
+      "archived": false,
+      "createdAt": "2026-04-01T00:00:00Z",
+      "updatedAt": "2026-04-18T00:00:00Z",
+      "root": {
+        "nodes": [
+          {
+            "id": "cat-root",
+            "title": "本周治理分类",
+            "html": "<p>本周治理分类</p>",
+            "x": 0,
+            "y": 0,
+            "weight": 0,
+            "flow": "none",
+            "done": false,
+            "children": { "nodes": [], "edges": [] }
+          },
+          {
+            "id": "bn-gate",
+            "title": "重构连接池配置",
+            "html": "<p>重构连接池配置</p>",
+            "x": 100,
+            "y": 0,
+            "weight": 0,
+            "flow": "active",
+            "done": false,
+            "children": { "nodes": [], "edges": [] }
+          },
+          {
+            "id": "down-1",
+            "title": "灰度验证节点1",
+            "html": "<p>灰度验证节点1</p>",
+            "x": 200,
+            "y": -40,
+            "weight": 1,
+            "flow": "none",
+            "done": false,
+            "children": { "nodes": [], "edges": [] }
+          },
+          {
+            "id": "down-2",
+            "title": "灰度验证节点2",
+            "html": "<p>灰度验证节点2</p>",
+            "x": 200,
+            "y": 40,
+            "weight": 0,
+            "flow": "none",
+            "done": false,
+            "children": { "nodes": [], "edges": [] }
+          },
+          {
+            "id": "draft-low",
+            "title": "顺手整理会议纪要",
+            "html": "<p>顺手整理会议纪要</p>",
+            "x": 100,
+            "y": 140,
+            "weight": 0,
+            "flow": "none",
+            "done": false,
+            "children": { "nodes": [], "edges": [] }
+          },
+          {
+            "id": "hot-parent",
+            "title": "线上报警根因排查",
+            "html": "<p>线上报警根因排查</p>",
+            "x": 0,
+            "y": 200,
+            "weight": 1,
+            "flow": "active",
+            "done": false,
+            "deadline": "2026-04-19",
+            "children": {
+              "nodes": [
+                {
+                  "id": "hot-done",
+                  "title": "拉取慢查询",
+                  "html": "<p>拉取慢查询</p>",
+                  "x": 0,
+                  "y": 0,
+                  "weight": 0,
+                  "flow": "none",
+                  "done": true,
+                  "children": { "nodes": [], "edges": [] }
+                },
+                {
+                  "id": "hot-fuzzy",
+                  "title": "确认主从延迟根因",
+                  "html": "<p>确认主从延迟根因</p>",
+                  "x": 120,
+                  "y": 0,
+                  "weight": 1,
+                  "flow": "fuzzy",
+                  "done": false,
+                  "children": { "nodes": [], "edges": [] }
+                }
+              ],
+              "edges": [{ "id": "es1", "from": "hot-done", "to": "hot-fuzzy" }]
+            }
+          }
+        ],
+        "edges": [
+          { "id": "e1", "from": "cat-root", "to": "bn-gate" },
+          { "id": "e2", "from": "cat-root", "to": "draft-low" },
+          { "id": "e3", "from": "bn-gate", "to": "down-1" },
+          { "id": "e4", "from": "bn-gate", "to": "down-2" }
+        ]
+      }
+    },
+    {
+      "id": "b-prod",
+      "schemaVersion": 2,
+      "name": "Q2 规划",
+      "archived": false,
+      "createdAt": "2026-04-02T00:00:00Z",
+      "updatedAt": "2026-04-18T01:00:00Z",
+      "root": {
+        "nodes": [
+          {
+            "id": "week-due",
+            "title": "提交方案评审稿",
+            "html": "<p>提交方案评审稿</p>",
+            "x": 0,
+            "y": 0,
+            "weight": 0,
+            "flow": "none",
+            "done": false,
+            "deadline": "2026-04-23",
+            "children": { "nodes": [], "edges": [] }
+          },
+          {
+            "id": "far-due",
+            "title": "下月季度复盘模板",
+            "html": "<p>下月季度复盘模板</p>",
+            "x": 0,
+            "y": 100,
+            "weight": 0,
+            "flow": "none",
+            "done": false,
+            "deadline": "2026-05-20",
+            "children": { "nodes": [], "edges": [] }
+          },
+          {
+            "id": "recede-branch",
+            "title": "已放弃自研引擎",
+            "html": "<p>已放弃自研引擎</p>",
+            "x": 200,
+            "y": 0,
+            "weight": -1,
+            "flow": "none",
+            "done": false,
+            "children": {
+              "nodes": [
+                {
+                  "id": "ghost-leaf",
+                  "title": "幽灵子任务不该出现",
+                  "html": "<p>幽灵子任务不该出现</p>",
+                  "x": 0,
+                  "y": 0,
+                  "weight": 1,
+                  "flow": "fuzzy",
+                  "done": false,
+                  "deadline": "2026-04-18",
+                  "children": { "nodes": [], "edges": [] }
+                }
+              ],
+              "edges": []
+            }
+          },
+          {
+            "id": "overdue-leaf",
+            "title": "补齐接口权限单测",
+            "html": "<p>补齐接口权限单测</p>",
+            "x": 200,
+            "y": 100,
+            "weight": 0,
+            "flow": "none",
+            "done": false,
+            "deadline": "2026-04-16",
+            "children": { "nodes": [], "edges": [] }
+          }
+        ],
+        "edges": []
+      }
+    },
+    {
+      "id": "b-archived",
+      "schemaVersion": 2,
+      "name": "历史已归档盘",
+      "archived": true,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-02-01T00:00:00Z",
+      "root": {
+        "nodes": [
+          {
+            "id": "arch-core",
+            "title": "归档盘核心卡不该出现",
+            "html": "<p>归档盘核心卡不该出现</p>",
+            "x": 0,
+            "y": 0,
+            "weight": 1,
+            "flow": "fuzzy",
+            "done": false,
+            "deadline": "2026-04-18",
+            "children": { "nodes": [], "edges": [] }
+          }
+        ],
+        "edges": []
+      }
+    }
+  ],
+  "expected": {
+    "boardCount": 2,
+    "clarifyIds": ["hot-fuzzy"],
+    "urgentIds": ["overdue-leaf", "hot-parent"],
+    "actionableIds": ["bn-gate", "week-due"],
+    "blockedIds": ["down-1"],
+    "omittedLowSignalCount": 3
+  }
+}

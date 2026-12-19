@@ -1,0 +1,404 @@
+* {
+  box-sizing: border-box;
+}
+
+:root {
+  color-scheme: light;
+  background-color: #f5f5f6;
+  --mobile-header-h: 48px;
+  --mobile-gutter: 16px;
+  --mobile-sheet-radius: 18px;
+  --mobile-tray-radius: 20px;
+  --card-prose-max-h: 104px;
+  --mobile-prose-max-h: 124px;
+  /* Minimal optical-puck SVG cursors for canvas panning (crisp across Day/Night & DPI) */
+  --cursor-pan-ready: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='24'%20height='24'%20viewBox='0%200%2024%2024'%3E%3Ccircle%20cx='12'%20cy='12.8'%20r='7.2'%20fill='%230f172a'%20fill-opacity='.14'/%3E%3Ccircle%20cx='12'%20cy='12'%20r='7.2'%20fill='%23ffffff'%20fill-opacity='.94'%20stroke='%2318191d'%20stroke-width='1.35'/%3E%3Ccircle%20cx='12'%20cy='12'%20r='1.9'%20fill='%2318191d'/%3E%3C/svg%3E") 12 12, default;
+  --cursor-panning: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='24'%20height='24'%20viewBox='0%200%2024%2024'%3E%3Ccircle%20cx='12'%20cy='12.8'%20r='5.8'%20fill='%230f172a'%20fill-opacity='.22'/%3E%3Ccircle%20cx='12'%20cy='12'%20r='5.8'%20fill='%2318191d'%20stroke='%23ffffff'%20stroke-width='1.5'/%3E%3Ccircle%20cx='12'%20cy='12'%20r='1.5'%20fill='%23ffffff'/%3E%3C/svg%3E") 12 12, default;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="day"]) {
+    color-scheme: dark;
+    background-color: #111215;
+  }
+}
+
+:root[data-theme="day"] {
+  color-scheme: light;
+  background-color: #f5f5f6;
+}
+
+:root[data-theme="night"] {
+  color-scheme: dark;
+  background-color: #111215;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ==================== Theme 1: 白天 · 浅灰工坊 ==================== */
+.df-app.theme-day {
+  color-scheme: light;
+
+  /* Flat clean neutral paper-gray canvas & crisp white cards */
+  --canvas-bg: #f5f5f6;
+  --canvas-sub-bg: #ededef;
+  --canvas-surface: none;
+  --canvas-dot: rgba(15, 23, 42, 0.105);
+  --canvas-offscreen-glow: radial-gradient(circle, rgba(37, 99, 235, 0.18) 0%, rgba(37, 99, 235, 0.05) 48%, rgba(37, 99, 235, 0) 76%);
+  --ambient-focus-edge: rgba(15, 23, 42, 0.10);
+  --card-bg: #ffffff;
+  --card-surface: #ffffff;
+  --card-bd: rgba(15, 23, 42, 0.08);
+  --card-bd-hover: rgba(15, 23, 42, 0.155);
+  --card-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 6px 16px -4px rgba(0, 0, 0, 0.065);
+  --card-shadow-hover:
+    0 2px 5px rgba(0, 0, 0, 0.055),
+    0 12px 24px -6px rgba(0, 0, 0, 0.095);
+  --card-shadow-drag:
+    0 4px 10px rgba(15, 23, 42, 0.08),
+    0 18px 36px -8px rgba(15, 23, 42, 0.16);
+  --sheet-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 6px 18px -4px rgba(15, 23, 42, 0.065);
+  --stack-bg: #eef0f4;
+  --stack-bd: rgba(15, 23, 42, 0.10);
+
+  /* Crisp neutral typography & pure white mobile outline paper */
+  --ink: #111318;
+  --ink-muted: #666c78;
+  --recede-bg: rgba(255, 255, 255, 0.44);
+  --recede-bg-hover: rgba(255, 255, 255, 0.80);
+  --recede-ink: rgba(17, 19, 24, 0.44);
+  --recede-bd: rgba(15, 23, 42, 0.055);
+  --done-bg: rgba(238, 240, 245, 0.72);
+  --done-bd: rgba(15, 23, 42, 0.06);
+  --done-ink: rgba(17, 19, 24, 0.42);
+  --ml-paper-bg: #ffffff;
+  --ml-ink-child: #343944;
+  --ml-rail: rgba(15, 23, 42, 0.125);
+  --ml-divider: rgba(15, 23, 42, 0.075);
+
+  /* Restrained translucent glass islands & clean solid panels */
+  --glass-bg: rgba(255, 255, 255, 0.84);
+  --glass-bg-strong: rgba(255, 255, 255, 0.92);
+  --glass-filter: blur(16px) saturate(1.25);
+  --glass-bd: rgba(15, 23, 42, 0.085);
+  --glass-chrome-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 8px 20px -6px rgba(15, 23, 42, 0.09);
+  --glass-shadow:
+    0 2px 6px rgba(15, 23, 42, 0.055),
+    0 14px 30px -8px rgba(15, 23, 42, 0.125);
+  --chrome-bg: var(--glass-bg);
+  --chrome-bd: rgba(15, 23, 42, 0.085);
+  --chrome-hover: rgba(15, 23, 42, 0.048);
+  --chrome-active: rgba(15, 23, 42, 0.088);
+  --chrome-shadow: var(--glass-chrome-shadow);
+  --dock-bg: var(--glass-bg);
+  --dock-shadow: var(--glass-shadow);
+  --drawer-bg: #fbfbfc;
+  --panel-shadow:
+    0 2px 8px rgba(15, 23, 42, 0.055),
+    0 16px 40px -8px rgba(15, 23, 42, 0.14);
+  --modal-shadow:
+    0 4px 16px rgba(15, 23, 42, 0.07),
+    0 24px 56px -10px rgba(15, 23, 42, 0.18);
+  --scrim-bg: rgba(15, 23, 42, 0.24);
+  --drawer-scrim-bg: rgba(15, 23, 42, 0.14);
+  --control-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.06),
+    0 4px 10px -3px rgba(15, 23, 42, 0.075);
+  --selection-bg: rgba(37, 99, 235, 0.16);
+  --scrollbar-thumb: rgba(15, 23, 42, 0.15);
+  --scrollbar-thumb-hover: rgba(15, 23, 42, 0.28);
+
+  /* Machined Obsidian core card (Day: studio top-lit ceramic obsidian, mirrored in Night) */
+  --core-bg: #191c24;
+  --core-surface:
+    radial-gradient(115% 95% at 16% 0%, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(180deg, #232630 0%, #14161c 100%);
+  --core-ink: #f7f8fb;
+  --core-ink-sub: rgba(247, 248, 251, 0.70);
+  --core-bd: rgba(12, 14, 20, 0.92);
+  --core-glint: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.42) 50%, transparent 100%);
+  --core-specular: rgba(255, 255, 255, 0.20);
+  --core-link: #7dd3fc;
+  --core-active-dot: #38bdf8;
+  --core-active-bd: rgba(56, 189, 248, 0.66);
+  --core-fuzzy-dot: #fbbf24;
+  --core-waiting-bd: #fb7185;
+  --core-waiting-ring: rgba(251, 113, 133, 0.72);
+  --core-waiting-inset: rgba(251, 113, 133, 0.16);
+  --core-quote-bd: rgba(247, 248, 251, 0.28);
+  --core-due-hover: rgba(255, 255, 255, 0.12);
+  --core-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.42),
+    0 1px 2px rgba(9, 11, 18, 0.30),
+    0 8px 20px -4px rgba(15, 23, 42, 0.24),
+    0 18px 36px -10px rgba(15, 23, 42, 0.20);
+  --core-shadow-hover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.46),
+    0 2px 5px rgba(9, 11, 18, 0.32),
+    0 12px 28px -5px rgba(15, 23, 42, 0.30),
+    0 22px 44px -10px rgba(15, 23, 42, 0.22);
+  --core-shadow-drag:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 8px 18px rgba(15, 23, 42, 0.26),
+    0 24px 48px -8px rgba(15, 23, 42, 0.36);
+  --core-stack: #2a2e39;
+  --core-stack-bd: rgba(9, 11, 18, 0.60);
+  --core-child-bg: rgba(24, 25, 29, 0.045);
+  --core-child-ink: #111318;
+  --core-child-spine: #18191d;
+  --core-fuzzy-bg: #191c24;
+  --core-fuzzy-bd: rgba(251, 191, 36, 0.66);
+  --core-mark-bg: rgba(251, 191, 36, 0.30);
+  --core-code-bg: rgba(248, 249, 251, 0.14);
+  --core-inline-tag-bg: rgba(125, 211, 252, 0.16);
+  --core-inline-tag-bg-hover: rgba(125, 211, 252, 0.25);
+  --core-inline-tag-ink: #93c5fd;
+  --core-overdue-ink: #fca5a5;
+  --core-soon-ink: #fcd34d;
+
+  /* Optical flow rim & light tokens (Zero pastel fills, zero vertical accent bars) */
+  --active-card-bg: #ffffff;
+  --active-card-bd: rgba(2, 132, 199, 0.46);
+  --active-halo: rgba(14, 165, 233, 0.20);
+  --active-rim: rgba(14, 165, 233, 0.14);
+  --active-row-bg: rgba(2, 132, 199, 0.045);
+  --waiting-card-bg: #ffffff;
+  --waiting-card-bd: rgba(225, 29, 72, 0.48);
+  --waiting-inner-shadow: rgba(225, 29, 72, 0.14);
+  --waiting-ring-glow: rgba(225, 29, 72, 0.22);
+  --waiting-row-bg: rgba(225, 29, 72, 0.05);
+  --fuzzy-bg: #ffffff;
+  --fuzzy-bd: rgba(217, 119, 6, 0.54);
+  --fuzzy-bloom: rgba(245, 158, 11, 0.16);
+  --fuzzy-inner: rgba(245, 158, 11, 0.085);
+  --fuzzy-shadow:
+    inset 0 0 16px -4px var(--fuzzy-inner),
+    0 0 16px -3px var(--fuzzy-bloom),
+    var(--card-shadow);
+  --fuzzy-row-bg: rgba(217, 119, 6, 0.055);
+  --overdue-ink: #c2413a;
+
+  /* Primary interactive actions & feedback */
+  --btn-primary-bg: #18191d;
+  --btn-primary-ink: #f8f9fb;
+  --btn-primary-bd: rgba(24, 25, 29, 0.92);
+  --btn-primary-shadow: 0 2px 8px -1px rgba(15, 23, 42, 0.22);
+  --toast-bg: #18191d;
+  --toast-ink: #f8f9fb;
+  --toast-bd: rgba(255, 255, 255, 0.08);
+  --toast-btn-bg: rgba(255, 255, 255, 0.14);
+  --toast-btn-bd: rgba(255, 255, 255, 0.24);
+  --toast-btn-hover: rgba(255, 255, 255, 0.24);
+  --toast-shadow:
+    0 2px 8px rgba(15, 23, 42, 0.16),
+    0 14px 32px -4px rgba(15, 23, 42, 0.26);
+  --on-accent: #ffffff;
+  --login-dot-core: #18191d;
+
+  /* Optical flow dots, edges & neutral workshop accent */
+  --active-dot: #0284c7;
+  --waiting-dot: #e11d48;
+  --clear-dot: #10b981;
+  --fuzzy-dot: #d97706;
+  --urgent-ink: #dc2626;
+  --edge-color: #c9cdd4;
+  --edge-hover: #dc2626;
+  --edge-label-bg: #ffffff;
+  --edge-label-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+  --accent: #2563eb;
+  --handle-bg: #ffffff;
+  --handle-bd: rgba(15, 23, 42, 0.20);
+  --mark-bg: rgba(251, 191, 36, 0.32);
+  --code-bg: rgba(15, 23, 42, 0.055);
+  --inline-tag-bg: rgba(59, 130, 246, 0.09);
+  --inline-tag-bg-hover: rgba(59, 130, 246, 0.16);
+  --inline-tag-ink: #3b6fd8;
+  --marquee-bg: rgba(37, 99, 235, 0.08);
+  --room-edge: rgba(15, 23, 42, 0.065);
+  --room-frame: rgba(15, 23, 42, 0.08);
+  --decision-shadow: drop-shadow(0 3px 10px rgba(15, 23, 42, 0.07));
+  --decision-core-shadow: drop-shadow(0 10px 22px rgba(15, 23, 42, 0.24));
+
+  /* Low-interference architectural recessed stage mats (desaturated hue + hairline rim) */
+  --tint-sky: #3b82f6;
+  --tint-mint: #10b981;
+  --tint-amber: #d97706;
+  --tint-lavender: #6366f1;
+  --frame-bg: rgba(15, 23, 42, 0.032);
+  --frame-bd: rgba(15, 23, 42, 0.075);
+  --frame-bd-hover: rgba(15, 23, 42, 0.16);
+  --frame-hue-neutral: var(--ink);
+  --frame-mat-chroma: 70%;
+  --frame-edge-chroma: 52%;
+  --frame-tint-fill: 6.4%;
+  --frame-tint-bd: 11.5%;
+  --frame-tint-bd-hover: 24%;
+  --frame-outer-bg: rgba(15, 23, 42, 0.016);
+  --frame-outer-bd: rgba(15, 23, 42, 0.095);
+  --frame-outer-tint-fill: 2.8%;
+  --frame-outer-tint-bd: 14%;
+  --frame-lod-bd: rgba(15, 23, 42, 0.13);
+  --frame-lod-tint-bd: 18%;
+}
+
+.df-app {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background-color: var(--canvas-bg);
+  background-image: var(--canvas-surface);
+  color: var(--ink);
+  transition: background-color 0.22s ease, color 0.22s ease;
+  overflow: hidden;
+}
+.df-app.is-mobile {
+  position: fixed;
+  top: var(--vv-top, 0px);
+  left: 0;
+  right: 0;
+  height: var(--vv-height, 100dvh);
+}
+
+/* ==================== Global Edge-Case Craft: Selection, Focus Ring, Scrollbars & Reduced Motion ==================== */
+.df-app ::selection {
+  background: var(--selection-bg);
+}
+:where(.df-app) :where(button, a, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"]):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 86%, transparent);
+  outline-offset: 1.5px;
+}
+:where(.df-app) :where(button, a):focus:not(:focus-visible) {
+  outline: none;
+}
+:where(.df-app) [role="dialog"][tabindex="-1"]:focus {
+  outline: none;
+}
+
+.df-drawer-list,
+.df-exec-body,
+.df-ol-scroll,
+.df-cmd-list,
+.df-token-list,
+.df-help-panel,
+.df-sources-list,
+.df-sources-content,
+.df-history-body,
+.df-conflict-diff-card,
+.df-ai-compose-area,
+.df-ai-empty-input {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+.df-drawer-list::-webkit-scrollbar,
+.df-exec-body::-webkit-scrollbar,
+.df-ol-scroll::-webkit-scrollbar,
+.df-cmd-list::-webkit-scrollbar,
+.df-token-list::-webkit-scrollbar,
+.df-help-panel::-webkit-scrollbar,
+.df-sources-list::-webkit-scrollbar,
+.df-sources-content::-webkit-scrollbar,
+.df-history-body::-webkit-scrollbar,
+.df-conflict-diff-card::-webkit-scrollbar,
+.df-ai-compose-area::-webkit-scrollbar,
+.df-ai-empty-input::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.df-drawer-list::-webkit-scrollbar-track,
+.df-exec-body::-webkit-scrollbar-track,
+.df-ol-scroll::-webkit-scrollbar-track,
+.df-cmd-list::-webkit-scrollbar-track,
+.df-token-list::-webkit-scrollbar-track,
+.df-help-panel::-webkit-scrollbar-track,
+.df-sources-list::-webkit-scrollbar-track,
+.df-sources-content::-webkit-scrollbar-track,
+.df-history-body::-webkit-scrollbar-track,
+.df-conflict-diff-card::-webkit-scrollbar-track,
+.df-ai-compose-area::-webkit-scrollbar-track,
+.df-ai-empty-input::-webkit-scrollbar-track {
+  background: transparent;
+}
+.df-drawer-list::-webkit-scrollbar-thumb,
+.df-exec-body::-webkit-scrollbar-thumb,
+.df-ol-scroll::-webkit-scrollbar-thumb,
+.df-cmd-list::-webkit-scrollbar-thumb,
+.df-token-list::-webkit-scrollbar-thumb,
+.df-help-panel::-webkit-scrollbar-thumb,
+.df-sources-list::-webkit-scrollbar-thumb,
+.df-sources-content::-webkit-scrollbar-thumb,
+.df-history-body::-webkit-scrollbar-thumb,
+.df-conflict-diff-card::-webkit-scrollbar-thumb,
+.df-ai-compose-area::-webkit-scrollbar-thumb,
+.df-ai-empty-input::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--scrollbar-thumb);
+}
+.df-drawer-list::-webkit-scrollbar-thumb:hover,
+.df-exec-body::-webkit-scrollbar-thumb:hover,
+.df-ol-scroll::-webkit-scrollbar-thumb:hover,
+.df-cmd-list::-webkit-scrollbar-thumb:hover,
+.df-token-list::-webkit-scrollbar-thumb:hover,
+.df-help-panel::-webkit-scrollbar-thumb:hover,
+.df-sources-list::-webkit-scrollbar-thumb:hover,
+.df-sources-content::-webkit-scrollbar-thumb:hover,
+.df-history-body::-webkit-scrollbar-thumb:hover,
+.df-conflict-diff-card::-webkit-scrollbar-thumb:hover,
+.df-ai-compose-area::-webkit-scrollbar-thumb:hover,
+.df-ai-empty-input::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .df-app *,
+  .df-app *::before,
+  .df-app *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ==================== Shared Sliding Segmented Control Thumb ==================== */
+.df-seg-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  opacity: 0;
+  pointer-events: none;
+  border-radius: 999px;
+  background: var(--card-bg);
+  box-shadow: var(--control-shadow);
+  transition: none;
+}
+[data-thumb-ready="true"] > .df-seg-thumb {
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1.18, 0.36, 1),
+    width 0.24s cubic-bezier(0.22, 1.18, 0.36, 1);
+}

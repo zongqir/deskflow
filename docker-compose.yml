@@ -1,0 +1,22 @@
+services:
+  desk-flow:
+    build: .
+    image: desk-flow:latest
+    container_name: desk-flow
+    user: "1000:1000"
+    restart: unless-stopped
+    ports:
+      - "4321:4321"
+    volumes:
+      # 首次启动前建议在宿主机先执行 mkdir -p ./data，避免 Docker 以 root 建目录
+      - ./data:/data
+    environment:
+      TZ: Asia/Shanghai
+      # 可选：启用网页 AI 一键生图（OpenAI 兼容接口或 Gemini OpenAI 兼容网关）
+      # AI_API_BASE: https://generativelanguage.googleapis.com/v1beta/openai
+      # AI_API_KEY: your_api_key
+      # AI_MODEL: gemini-3-flash-preview
+      # 若容器需访问宿主机上的本地代理或网关，取消下面注释并配合 extra_hosts：
+      # AI_PROXY: http://host.docker.internal:7890
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"

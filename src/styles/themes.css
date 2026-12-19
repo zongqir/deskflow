@@ -1,0 +1,226 @@
+/* ==================== Theme 2: 黑夜 · 深空石墨 ==================== */
+.df-app.theme-night {
+  color-scheme: dark;
+
+  /* Flat deep graphite canvas & elevated neutral slate cards */
+  --canvas-bg: #111215;
+  --canvas-sub-bg: #0c0d10;
+  --canvas-surface: none;
+  --canvas-dot: rgba(255, 255, 255, 0.08);
+  --canvas-offscreen-glow: radial-gradient(circle, rgba(96, 165, 250, 0.24) 0%, rgba(96, 165, 250, 0.06) 48%, rgba(96, 165, 250, 0) 76%);
+  --ambient-focus-edge: rgba(0, 0, 0, 0.52);
+  --card-bg: #1b1d22;
+  --card-surface: #1b1d22;
+  --card-bd: rgba(255, 255, 255, 0.085);
+  --card-bd-hover: rgba(255, 255, 255, 0.16);
+  --card-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 2px 6px rgba(0, 0, 0, 0.34),
+    0 10px 24px -6px rgba(0, 0, 0, 0.44);
+  --card-shadow-hover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 4px 12px rgba(0, 0, 0, 0.40),
+    0 14px 30px -6px rgba(0, 0, 0, 0.52);
+  --card-shadow-drag:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 8px 20px rgba(0, 0, 0, 0.48),
+    0 24px 48px -10px rgba(0, 0, 0, 0.66);
+  --sheet-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.045),
+    0 2px 8px rgba(0, 0, 0, 0.28),
+    0 10px 24px -6px rgba(0, 0, 0, 0.38);
+  --stack-bg: #22252c;
+  --stack-bd: rgba(255, 255, 255, 0.09);
+
+  /* Clean cool-neutral dark typography & outline surface */
+  --ink: #f1f3f7;
+  --ink-muted: #8b92a1;
+  --recede-bg: rgba(27, 29, 34, 0.38);
+  --recede-bg-hover: rgba(27, 29, 34, 0.76);
+  --recede-ink: rgba(241, 243, 247, 0.38);
+  --recede-bd: rgba(255, 255, 255, 0.045);
+  --done-bg: rgba(20, 22, 27, 0.58);
+  --done-bd: rgba(255, 255, 255, 0.05);
+  --done-ink: rgba(241, 243, 247, 0.36);
+  --ml-paper-bg: #111215;
+  --ml-ink-child: #cbd2df;
+  --ml-rail: rgba(255, 255, 255, 0.12);
+  --ml-divider: rgba(255, 255, 255, 0.075);
+
+  /* Restrained dark translucent glass islands & solid graphite panels */
+  --glass-bg: rgba(22, 24, 29, 0.78);
+  --glass-bg-strong: rgba(22, 24, 29, 0.88);
+  --glass-filter: blur(16px) saturate(1.25);
+  --glass-bd: rgba(255, 255, 255, 0.10);
+  --glass-chrome-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 0 0 1px rgba(0, 0, 0, 0.38),
+    0 2px 8px rgba(0, 0, 0, 0.30),
+    0 12px 26px -6px rgba(0, 0, 0, 0.44);
+  --glass-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.10),
+    0 0 0 1px rgba(0, 0, 0, 0.42),
+    0 6px 16px rgba(0, 0, 0, 0.36),
+    0 18px 40px -8px rgba(0, 0, 0, 0.56);
+  --chrome-bg: var(--glass-bg);
+  --chrome-bd: rgba(255, 255, 255, 0.09);
+  --chrome-hover: rgba(255, 255, 255, 0.068);
+  --chrome-active: rgba(255, 255, 255, 0.12);
+  --chrome-shadow: var(--glass-chrome-shadow);
+  --dock-bg: var(--glass-bg);
+  --dock-shadow: var(--glass-shadow);
+  --drawer-bg: #16181d;
+  --panel-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 6px 18px rgba(0, 0, 0, 0.40),
+    0 22px 48px -8px rgba(0, 0, 0, 0.62);
+  --modal-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 28px 68px -8px rgba(0, 0, 0, 0.68),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
+  --scrim-bg: rgba(0, 0, 0, 0.56);
+  --drawer-scrim-bg: rgba(0, 0, 0, 0.42);
+  --control-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.065),
+    0 3px 12px rgba(0, 0, 0, 0.36);
+  --selection-bg: rgba(96, 165, 250, 0.24);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
+
+  /* Soft Lunar Ceramic core card (Night: glare-free mirrored optical contrast vs Day Obsidian) */
+  --core-bg: #e5e8f0;
+  --core-surface:
+    radial-gradient(115% 95% at 16% 0%, rgba(255, 255, 255, 0.90) 0%, rgba(255, 255, 255, 0) 60%),
+    linear-gradient(180deg, #eceff5 0%, #dde2ec 100%);
+  --core-ink: #12141a;
+  --core-ink-sub: rgba(18, 20, 26, 0.64);
+  --core-bd: rgba(255, 255, 255, 0.72);
+  --core-glint: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.95) 50%, transparent 100%);
+  --core-specular: rgba(255, 255, 255, 0.96);
+  --core-link: #1d4ed8;
+  --core-active-dot: #0284c7;
+  --core-active-bd: rgba(2, 132, 199, 0.62);
+  --core-fuzzy-dot: #d97706;
+  --core-waiting-bd: #e11d48;
+  --core-waiting-ring: rgba(225, 29, 72, 0.64);
+  --core-waiting-inset: rgba(225, 29, 72, 0.14);
+  --core-quote-bd: rgba(18, 20, 26, 0.24);
+  --core-due-hover: rgba(15, 23, 42, 0.08);
+  --core-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.09),
+    0 0 26px -6px rgba(226, 232, 240, 0.24),
+    0 6px 18px rgba(0, 0, 0, 0.54),
+    0 18px 38px -8px rgba(0, 0, 0, 0.68);
+  --core-shadow-hover:
+    inset 0 1px 0 #ffffff,
+    inset 0 -1px 0 rgba(15, 23, 42, 0.11),
+    0 0 32px -5px rgba(226, 232, 240, 0.32),
+    0 10px 24px rgba(0, 0, 0, 0.58),
+    0 22px 44px -8px rgba(0, 0, 0, 0.74);
+  --core-shadow-drag:
+    inset 0 1px 0 #ffffff,
+    0 0 34px -4px rgba(226, 232, 240, 0.34),
+    0 14px 32px rgba(0, 0, 0, 0.62),
+    0 28px 54px -10px rgba(0, 0, 0, 0.78);
+  --core-stack: #c9cfdc;
+  --core-stack-bd: rgba(15, 23, 42, 0.34);
+  --core-child-bg: rgba(241, 245, 249, 0.06);
+  --core-child-ink: #f8fafc;
+  --core-child-spine: #e2e8f0;
+  --core-fuzzy-bg: #e5e8f0;
+  --core-fuzzy-bd: rgba(217, 119, 6, 0.64);
+  --core-mark-bg: rgba(245, 158, 11, 0.28);
+  --core-code-bg: rgba(15, 23, 42, 0.085);
+  --core-inline-tag-bg: rgba(29, 78, 216, 0.10);
+  --core-inline-tag-bg-hover: rgba(29, 78, 216, 0.17);
+  --core-inline-tag-ink: #1d4ed8;
+  --core-overdue-ink: #b91c1c;
+  --core-soon-ink: #b45309;
+
+  /* Optical flow rim & light tokens (Zero pastel fills, zero vertical accent bars) */
+  --active-card-bg: #1b1d22;
+  --active-card-bd: rgba(56, 189, 248, 0.52);
+  --active-halo: rgba(56, 189, 248, 0.24);
+  --active-rim: rgba(56, 189, 248, 0.18);
+  --active-row-bg: rgba(56, 189, 248, 0.075);
+  --waiting-card-bg: #1b1d22;
+  --waiting-card-bd: rgba(251, 113, 133, 0.52);
+  --waiting-inner-shadow: rgba(251, 113, 133, 0.18);
+  --waiting-ring-glow: rgba(251, 113, 133, 0.24);
+  --waiting-row-bg: rgba(251, 113, 133, 0.08);
+  --fuzzy-bg: #1b1d22;
+  --fuzzy-bd: rgba(245, 158, 11, 0.58);
+  --fuzzy-bloom: rgba(245, 158, 11, 0.22);
+  --fuzzy-inner: rgba(245, 158, 11, 0.12);
+  --fuzzy-shadow:
+    inset 0 0 16px -4px var(--fuzzy-inner),
+    0 0 18px -3px var(--fuzzy-bloom),
+    var(--card-shadow);
+  --fuzzy-row-bg: rgba(245, 158, 11, 0.075);
+  --overdue-ink: #f87171;
+
+  /* Primary interactive actions & feedback */
+  --btn-primary-bg: #f1f3f7;
+  --btn-primary-ink: #111215;
+  --btn-primary-bd: rgba(255, 255, 255, 0.6);
+  --btn-primary-shadow:
+    inset 0 1px 0 #ffffff,
+    0 6px 20px -2px rgba(0, 0, 0, 0.45);
+  --toast-bg: #22252c;
+  --toast-ink: #f1f3f7;
+  --toast-bd: rgba(255, 255, 255, 0.12);
+  --toast-btn-bg: rgba(255, 255, 255, 0.11);
+  --toast-btn-bd: rgba(255, 255, 255, 0.22);
+  --toast-btn-hover: rgba(255, 255, 255, 0.2);
+  --toast-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 14px 34px rgba(0, 0, 0, 0.52);
+  --on-accent: #ffffff;
+  --login-dot-core: #e2e8f0;
+
+  /* Optical flow dots, edges & dark graphite accent */
+  --active-dot: #38bdf8;
+  --waiting-dot: #fb7185;
+  --clear-dot: #34d399;
+  --fuzzy-dot: #f59e0b;
+  --urgent-ink: #f87171;
+  --edge-color: #4b5162;
+  --edge-hover: #f87171;
+  --edge-label-bg: #1b1d22;
+  --edge-label-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+  --accent: #60a5fa;
+  --handle-bg: #1b1d22;
+  --handle-bd: rgba(255, 255, 255, 0.22);
+  --mark-bg: rgba(245, 158, 11, 0.24);
+  --code-bg: rgba(255, 255, 255, 0.09);
+  --inline-tag-bg: rgba(96, 165, 250, 0.14);
+  --inline-tag-bg-hover: rgba(96, 165, 250, 0.24);
+  --inline-tag-ink: #82b8ff;
+  --marquee-bg: rgba(96, 165, 250, 0.14);
+  --room-edge: rgba(0, 0, 0, 0.54);
+  --room-frame: rgba(255, 255, 255, 0.08);
+  --decision-shadow: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.4));
+  --decision-core-shadow: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.6));
+
+  /* Low-interference dark architectural stage mats (muted hue + hairline rim) */
+  --tint-sky: #60a5fa;
+  --tint-mint: #34d399;
+  --tint-amber: #f59e0b;
+  --tint-lavender: #818cf8;
+  --frame-bg: rgba(255, 255, 255, 0.028);
+  --frame-bd: rgba(255, 255, 255, 0.075);
+  --frame-bd-hover: rgba(255, 255, 255, 0.16);
+  --frame-hue-neutral: var(--ink);
+  --frame-mat-chroma: 88%;
+  --frame-edge-chroma: 58%;
+  --frame-tint-fill: 5.8%;
+  --frame-tint-bd: 12.5%;
+  --frame-tint-bd-hover: 26%;
+  --frame-outer-bg: rgba(255, 255, 255, 0.014);
+  --frame-outer-bd: rgba(255, 255, 255, 0.095);
+  --frame-outer-tint-fill: 2.6%;
+  --frame-outer-tint-bd: 15.5%;
+  --frame-lod-bd: rgba(255, 255, 255, 0.13);
+  --frame-lod-tint-bd: 20%;
+}

@@ -1,0 +1,138 @@
+{
+  "mdToHtmlCases": [
+    {
+      "name": "heading-inline-and-link",
+      "md": "### 核心目标\n确认 **关键指标** 与 ==重点风险==，调用 `check()` 查看 [报告](https://docs.example.com/a)",
+      "expectedHtmlContains": [
+        "<h3>核心目标</h3>",
+        "<strong>关键指标</strong>",
+        "<mark>重点风险</mark>",
+        "<code>check()</code>",
+        "href=\"https://docs.example.com/a\"",
+        ">报告</a>"
+      ],
+      "expectedTitle": "核心目标",
+      "expectedRoundtripContains": [
+        "### 核心目标",
+        "**关键指标**",
+        "==重点风险==",
+        "`check()`",
+        "[报告](https://docs.example.com/a)"
+      ]
+    },
+    {
+      "name": "task-list-and-strike",
+      "md": "- [x] 已完成步骤\n- [ ] 待办 ~~旧方案~~ *备选*",
+      "expectedHtmlContains": [
+        "<ul data-type=\"taskList\">",
+        "data-type=\"taskItem\" data-checked=\"true\"",
+        "data-type=\"taskItem\" data-checked=\"false\"",
+        "<s>旧方案</s>",
+        "<em>备选</em>"
+      ],
+      "expectedTitle": "已完成步骤",
+      "expectedRoundtripContains": [
+        "- [x] 已完成步骤",
+        "- [ ] 待办 ~~旧方案~~ *备选*"
+      ]
+    },
+    {
+      "name": "blockquote-and-bullet-list",
+      "md": "> 只保留核心假设\n- 维度一\n- 维度二",
+      "expectedHtmlContains": [
+        "<blockquote>",
+        "只保留核心假设",
+        "<ul>",
+        "<li><p>维度一</p></li>",
+        "<li><p>维度二</p></li>"
+      ],
+      "expectedTitle": "只保留核心假设",
+      "expectedRoundtripContains": [
+        "> 只保留核心假设",
+        "- 维度一",
+        "- 维度二"
+      ]
+    },
+    {
+      "name": "raw-html-escaped",
+      "md": "防止 <script>alert(1)</script> 注入",
+      "expectedHtmlContains": [
+        "&lt;script&gt;alert(1)&lt;/script&gt;"
+      ],
+      "expectedTitle": "防止 <script>alert(1)</script> 注入",
+      "expectedRoundtripContains": [
+        "alert(1)"
+      ]
+    }
+  ],
+  "invalidMdCases": [
+    {
+      "name": "fenced-code-block",
+      "md": "标题\n```go\nfmt.Println(1)\n```",
+      "expectedErrorSubstr": "code block"
+    },
+    {
+      "name": "markdown-table",
+      "md": "| 项 | 值 |\n| --- | --- |\n| A | 1 |",
+      "expectedErrorSubstr": "table"
+    },
+    {
+      "name": "markdown-image",
+      "md": "附图 ![截图](https://example.com/a.png)",
+      "expectedErrorSubstr": "image"
+    },
+    {
+      "name": "unsafe-link-protocol",
+      "md": "点这里 [恶意](javascript:alert(1))",
+      "expectedErrorSubstr": "unsafe link"
+    }
+  ],
+  "invalidPlanCases": [
+    {
+      "name": "duplicate-id-across-layers",
+      "plan": {
+        "name": "重复 ID 测试",
+        "nodes": [
+          {
+            "id": "n1",
+            "md": "顶层",
+            "children": {
+              "nodes": [{ "id": "n1", "md": "子层重名" }]
+            }
+          }
+        ]
+      },
+      "expectedErrorSubstr": "duplicate node id"
+    },
+    {
+      "name": "dangling-edge-target",
+      "plan": {
+        "name": "悬空边测试",
+        "nodes": [{ "id": "n1", "md": "唯一节点" }],
+        "edges": [{ "from": "n1", "to": "n999" }]
+      },
+      "expectedErrorSubstr": "unknown edge target"
+    },
+    {
+      "name": "unknown-stage-member",
+      "plan": {
+        "name": "无效底框成员",
+        "nodes": [{ "id": "n1", "md": "节点一" }],
+        "stages": [{ "title": "阶段一", "nodes": ["n1", "ghost"] }]
+      },
+      "expectedErrorSubstr": "unknown stage node"
+    },
+    {
+      "name": "node-in-multiple-stages",
+      "plan": {
+        "name": "节点重复归属底框",
+        "nodes": [{ "id": "n1", "md": "节点一" }],
+        "stages": [
+          { "title": "阶段一", "nodes": ["n1"] },
+          { "title": "阶段二", "nodes": ["n1"] }
+        ]
+      },
+      "expectedErrorSubstr": "multiple stages"
+    }
+  ]
+}

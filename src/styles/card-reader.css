@@ -1,0 +1,213 @@
+/* ==================== Zero-CLS Floating Card Reader Popover & Mobile Sheet ==================== */
+.df-reader-pop {
+  position: fixed;
+  z-index: 84;
+  width: min(400px, calc(100vw - 32px));
+  max-height: min(560px, calc(100vh - 156px));
+  border-radius: 16px;
+  background: var(--drawer-bg);
+  border: 1px solid var(--chrome-bd);
+  box-shadow: var(--panel-shadow);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: dfTipFade 0.13s ease-out;
+}
+
+.df-reader-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px 8px 15px;
+  border-bottom: 1px solid var(--ml-divider);
+  user-select: none;
+}
+
+.df-reader-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.df-reader-meta .df-glyph {
+  margin-top: 0;
+}
+
+.df-reader-meta .df-glyph-core {
+  margin: 0 1px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.df-reader-dot-plain {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink-muted) 48%, transparent);
+  flex: none;
+}
+
+.df-reader-chip {
+  border: none;
+  background: var(--chrome-hover);
+  color: var(--ink-muted);
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.df-reader-chip:hover {
+  background: var(--chrome-active);
+  color: var(--ink);
+}
+
+.df-reader-chip.is-due.urgent,
+.df-reader-chip.is-due.overdue {
+  color: var(--overdue-ink);
+  background: color-mix(in srgb, var(--overdue-ink) 10%, transparent);
+  font-weight: 540;
+}
+
+.df-reader-chip.is-due.soon {
+  color: var(--fuzzy-dot);
+  background: color-mix(in srgb, var(--fuzzy-dot) 11%, transparent);
+  font-weight: 520;
+}
+
+.df-reader-created {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  opacity: 0.58;
+  white-space: nowrap;
+}
+
+.df-reader-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.df-reader-act {
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  height: 26px;
+  min-width: 26px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 520;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
+}
+
+.df-reader-act:hover {
+  background: var(--chrome-hover);
+  color: var(--ink);
+}
+
+.df-reader-act:active {
+  transform: scale(0.94);
+}
+
+.df-reader-act.is-labeled {
+  padding: 0 8px;
+  color: var(--ink);
+}
+
+.df-reader-act.is-copied {
+  color: var(--clear-dot);
+}
+
+.df-reader-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 13px 16px 16px;
+  font-size: 14px;
+  line-height: 1.62;
+  color: var(--ink);
+  user-select: text;
+  cursor: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.df-reader-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.df-reader-scroll::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+}
+
+.df-reader-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+.df-reader-scroll.is-done .df-prose {
+  color: var(--done-ink);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.2px;
+  text-decoration-color: color-mix(in srgb, currentColor 54%, transparent);
+}
+
+/* Mobile Native Bottom Sheet Reader (respects .df-app.is-mobile visualViewport box & safe-area) */
+.df-reader-pop.is-mobile-sheet {
+  position: absolute;
+  top: auto;
+  left: 10px;
+  right: 10px;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 84;
+  width: auto;
+  max-width: 520px;
+  max-height: min(74%, 600px);
+  margin: 0 auto;
+  border-radius: 22px;
+  animation: dfSheetUp 0.2s cubic-bezier(0.22, 1.08, 0.36, 1);
+}
+
+.df-reader-pop.is-mobile-sheet .df-sheet-handle {
+  margin: 8px auto 4px;
+}
+
+.df-reader-pop.is-mobile-sheet .df-reader-head {
+  padding: 6px 12px 9px 16px;
+}
+
+.df-reader-pop.is-mobile-sheet .df-reader-act {
+  height: 30px;
+  min-width: 30px;
+  font-size: 13px;
+}
+
+.df-reader-pop.is-mobile-sheet .df-reader-scroll {
+  padding: 14px 18px 20px;
+  font-size: 15px;
+  line-height: 1.66;
+}

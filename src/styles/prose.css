@@ -1,0 +1,433 @@
+/* ==================== Inline WYSIWYG Prose ==================== */
+.df-prose {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.6;
+  word-break: break-word;
+}
+.df-prose.clamp-box {
+  max-height: var(--card-prose-max-h);
+  overflow: hidden;
+}
+.df-prose.clamped {
+  mask-image: linear-gradient(to bottom, #000 max(21px, calc(100% - 18px)), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 max(21px, calc(100% - 18px)), transparent 100%);
+}
+.df-prose.clamped.clamped-compact {
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+.df-prose p {
+  margin: 0;
+  min-height: 1.6em;
+  text-wrap: pretty;
+}
+.df-prose h1,
+.df-prose h2,
+.df-prose h3 {
+  margin: 0;
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+.df-prose h1 {
+  font-size: 1.24em;
+}
+.df-prose h2 {
+  font-size: 1.12em;
+}
+.df-prose h3 {
+  font-size: 1.04em;
+}
+.df-prose blockquote {
+  margin: 4px 0 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--edge-color);
+  opacity: 0.85;
+}
+.df-node.w-1:not(.is-done) .df-prose blockquote {
+  border-left-color: var(--core-quote-bd);
+}
+.df-prose p + p,
+.df-prose h1 + p,
+.df-prose h2 + p,
+.df-prose h3 + p,
+.df-prose ul + p,
+.df-prose ol + p,
+.df-prose blockquote + p,
+.df-prose p + h1,
+.df-prose p + h2,
+.df-prose p + h3 {
+  margin-top: 6px;
+}
+
+/* Apple Notes-style automatic title/body visual hierarchy for multi-block cards (zero extra fields/forms) */
+.df-prose > p:first-child:not(:last-child),
+.df-prose .ProseMirror > p:first-child:not(:last-child) {
+  font-weight: 580;
+  line-height: 1.44;
+  letter-spacing: -0.01em;
+}
+.df-node.w-1:not(.is-done) .df-prose > p:first-child:not(:last-child),
+.df-node.w-1:not(.is-done) .df-prose .ProseMirror > p:first-child:not(:last-child) {
+  font-weight: 600;
+}
+.df-prose > :first-child + :is(p, ul, ol, blockquote),
+.df-prose .ProseMirror > :first-child + :is(p, ul, ol, blockquote) {
+  margin-top: 6px;
+}
+.df-prose > :is(p, ul, ol):not(:first-child),
+.df-prose .ProseMirror > :is(p, ul, ol):not(:first-child) {
+  font-size: 0.91em;
+  font-weight: 400;
+  line-height: 1.54;
+  opacity: 0.76;
+}
+.df-node.w-1:not(.is-done) .df-prose > :is(p, ul, ol):not(:first-child),
+.df-node.w-1:not(.is-done) .df-prose .ProseMirror > :is(p, ul, ol):not(:first-child) {
+  color: var(--core-ink-sub);
+  opacity: 1;
+}
+.df-prose > blockquote:not(:first-child),
+.df-prose .ProseMirror > blockquote:not(:first-child) {
+  font-size: 0.91em;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.df-prose strong {
+  font-weight: 700;
+}
+.df-prose mark {
+  background: var(--mark-bg);
+  color: inherit;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+.df-node.w-1:not(.is-done) .df-prose mark {
+  background: var(--core-mark-bg);
+}
+.df-prose code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88em;
+  background: var(--code-bg);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.df-node.w-1:not(.is-done) .df-prose code {
+  background: var(--core-code-bg);
+}
+.df-prose .df-inline-tag {
+  display: inline;
+  padding: 0.5px 5px;
+  border-radius: 5px;
+  font-size: 0.91em;
+  font-weight: 500;
+  color: var(--inline-tag-ink);
+  background: var(--inline-tag-bg);
+  cursor: pointer;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.df-prose .df-inline-tag:hover:not(.is-editing) {
+  background: var(--inline-tag-bg-hover);
+}
+.df-prose .df-inline-tag.is-editing {
+  cursor: text;
+}
+.df-node.w-1:not(.is-done) .df-prose .df-inline-tag {
+  color: var(--core-inline-tag-ink);
+  background: var(--core-inline-tag-bg);
+}
+.df-node.w-1:not(.is-done) .df-prose .df-inline-tag:hover:not(.is-editing) {
+  background: var(--core-inline-tag-bg-hover);
+}
+.df-node.is-done .df-prose .df-inline-tag,
+.df-ml-row.is-done .df-prose .df-inline-tag {
+  color: var(--done-ink);
+  background: color-mix(in srgb, var(--done-ink) 10%, transparent);
+}
+.df-node.w--1:not(.is-done) .df-prose .df-inline-tag,
+.df-ml-row.w--1:not(.is-done) .df-prose .df-inline-tag {
+  opacity: 0.72;
+}
+.df-prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.df-node.w-1:not(.is-done) .df-prose a {
+  color: var(--core-link);
+}
+.df-prose ul,
+.df-prose ol {
+  margin: 4px 0 0;
+  padding-left: 17px;
+  font-weight: 400;
+}
+.df-prose ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+  margin: 5px 0 0;
+}
+.df-prose > ul[data-type="taskList"]:first-child,
+.df-prose .ProseMirror > ul[data-type="taskList"]:first-child {
+  margin-top: 0;
+}
+.df-prose ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 3px;
+}
+.df-prose ul[data-type="taskList"] li > label {
+  flex: none;
+  margin-top: 2px;
+  display: inline-flex;
+  cursor: pointer;
+}
+.df-prose ul[data-type="taskList"] li input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  color: inherit;
+  width: 13.5px;
+  height: 13.5px;
+  border-radius: 3.5px;
+  border: 1.35px solid color-mix(in srgb, currentColor 42%, transparent);
+  background: transparent;
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  margin: 0;
+  transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.14s cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+.df-prose ul[data-type="taskList"] li > input[type="checkbox"] {
+  margin-top: 3px;
+}
+.df-prose ul[data-type="taskList"] li input[type="checkbox"]:hover {
+  border-color: color-mix(in srgb, currentColor 72%, transparent);
+}
+.df-prose ul[data-type="taskList"] li input[type="checkbox"]:checked {
+  border-color: var(--clear-dot);
+  background: var(--clear-dot) url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2012%2012'%3E%3Cpath%20d='M2.6%206.3L5%208.7L9.5%203.4'%20fill='none'%20stroke='%23ffffff'%20stroke-width='1.9'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E") center / 10px 10px no-repeat;
+}
+.df-prose ul[data-type="taskList"] li input[type="checkbox"]:active {
+  transform: scale(0.9);
+}
+.df-prose ul[data-type="taskList"] li > div {
+  flex: 1;
+  min-width: 0;
+  transition: opacity 0.16s ease, color 0.16s ease;
+}
+.df-prose ul[data-type="taskList"] li[data-checked="true"] > div {
+  text-decoration: line-through;
+  opacity: 0.56;
+}
+
+.df-prose .ProseMirror {
+  outline: none;
+  min-height: 20px;
+}
+
+/* ==================== Card Subtle Footer (Deadline + Sub-canvas X-Ray Dots) ==================== */
+.df-node-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 5px;
+  font-size: 10.5px;
+  line-height: 1.25;
+}
+.df-created-at {
+  font-size: 10.5px;
+  line-height: 1.25;
+  font-weight: 420;
+  letter-spacing: -0.005em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  opacity: 0.54;
+  user-select: none;
+  white-space: nowrap;
+}
+.df-node.w-1:not(.is-done) .df-created-at {
+  color: var(--core-ink);
+  opacity: 0.44;
+}
+.df-node.is-done .df-created-at {
+  color: var(--done-ink);
+  opacity: 0.58;
+}
+.df-node-foot-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.df-read-more {
+  border: none;
+  background: transparent;
+  padding: 1.5px 4px;
+  margin: -1.5px -4px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 10.5px;
+  line-height: 1.25;
+  font-weight: 480;
+  letter-spacing: -0.005em;
+  color: var(--ink-muted);
+  opacity: 0.76;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  transition: opacity 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+.df-read-more:hover {
+  opacity: 1;
+  color: var(--ink);
+  background: var(--chrome-hover);
+}
+.df-node.w-1:not(.is-done) .df-read-more {
+  color: var(--core-ink);
+  opacity: 0.66;
+}
+.df-node.w-1:not(.is-done) .df-read-more:hover {
+  opacity: 1;
+  background: var(--core-due-hover);
+}
+.df-node.is-done .df-read-more {
+  color: var(--done-ink);
+  opacity: 0.76;
+}
+.df-app.is-mobile .df-read-more {
+  padding: 2.5px 6px;
+  margin: -2.5px -6px;
+}
+
+.df-due {
+  border: none;
+  background: transparent;
+  padding: 0;
+  border-radius: 4px;
+  font-size: 10.5px;
+  line-height: 1.25;
+  font-weight: 430;
+  letter-spacing: -0.005em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  opacity: 0.72;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  transition: opacity 0.14s, color 0.14s, background-color 0.14s;
+}
+button.df-due {
+  padding: 1.5px 4px;
+  margin: -1.5px -4px;
+}
+.df-node.w-1:not(.is-done) .df-due {
+  color: var(--core-ink);
+  opacity: 0.62;
+}
+.df-due:hover {
+  opacity: 1;
+  background: var(--chrome-hover);
+}
+.df-node.w-1:not(.is-done) .df-due:hover {
+  background: var(--core-due-hover);
+}
+.df-due.urgent {
+  color: color-mix(in srgb, var(--overdue-ink) 86%, var(--ink-muted));
+  opacity: 0.88;
+  font-weight: 460;
+}
+.df-due.overdue {
+  color: var(--overdue-ink);
+  opacity: 0.92;
+  font-weight: 480;
+}
+.df-node.w-1:not(.is-done) .df-due.urgent,
+.df-node.w-1:not(.is-done) .df-due.overdue {
+  color: var(--core-overdue-ink);
+  opacity: 0.88;
+}
+.df-due.soon {
+  color: color-mix(in srgb, var(--fuzzy-dot) 82%, var(--ink-muted));
+  opacity: 0.85;
+  font-weight: 450;
+}
+.df-node.w-1:not(.is-done) .df-due.soon {
+  color: var(--core-soon-ink);
+  opacity: 0.92;
+}
+.df-node.is-done .df-due {
+  color: var(--done-ink);
+  opacity: 0.76;
+  font-weight: 420;
+}
+
+/* X-Ray Nested Radar Micro-Glow Dots */
+.df-radar {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0.72;
+  cursor: pointer;
+  padding: 1px 2px;
+  border-radius: 4px;
+  transition: opacity 0.14s;
+}
+.df-radar:hover {
+  opacity: 1;
+}
+.df-radar-dot {
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.df-radar-dot.core {
+  background: var(--ink);
+}
+.df-node.w-1:not(.is-done) .df-radar-dot.core {
+  background: var(--core-ink);
+}
+.df-radar-dot.active {
+  background: var(--active-dot);
+}
+.df-node.w-1:not(.is-done) .df-radar-dot.active {
+  background: var(--core-active-dot);
+}
+.df-radar-dot.fuzzy {
+  width: 8px;
+  height: 8px;
+  background: radial-gradient(
+    circle,
+    var(--fuzzy-dot) 30%,
+    color-mix(in srgb, var(--fuzzy-dot) 40%, transparent) 66%,
+    transparent 100%
+  );
+}
+.df-radar-dot.waiting {
+  width: 6.5px;
+  height: 6.5px;
+  background: transparent;
+  border: 1.4px solid var(--waiting-dot);
+}
+.df-node.w-1:not(.is-done) .df-radar-dot.waiting {
+  border-color: var(--core-waiting-bd);
+}
+.df-radar-dot.urgent {
+  background: var(--urgent-ink);
+}
+.df-radar-count {
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+

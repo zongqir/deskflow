@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-pages/
+dist-cli/
+dist-server/
+bin/desk-flow
+.releases/
+.tmp/
+data/
+.DS_Store
+*.log

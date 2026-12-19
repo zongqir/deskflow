@@ -1,0 +1,55 @@
+{
+  "htmlCases": [
+    {
+      "name": "strips script, img onerror, onclick, javascript links, and entity-encoded javascript links while preserving safe links and tasklists",
+      "input": "<p onclick=\"alert(1)\">安全正文</p><script>alert(2)</script><img src=x onerror=alert(3)><a href=\"javascript:alert(4)\">坏链</a><a href=\"&#106;avascript:alert(5)\">实体坏链</a><a href=\"https://example.com/doc\">好链</a><ul data-type=\"taskList\"><li data-type=\"taskItem\" data-checked=\"true\"><label><input type=\"checkbox\" checked></label><div><p>已完成</p></div></li></ul>",
+      "mustContain": [
+        "安全正文",
+        "href=\"https://example.com/doc\"",
+        "rel=\"noopener noreferrer\"",
+        "target=\"_blank\"",
+        "data-type=\"taskList\"",
+        "data-type=\"taskItem\"",
+        "data-checked=\"true\"",
+        "type=\"checkbox\""
+      ],
+      "mustNotContain": [
+        "<script",
+        "alert(2)",
+        "<img",
+        "onerror",
+        "onclick",
+        "javascript:"
+      ]
+    },
+    {
+      "name": "drops non-checkbox inputs, iframe, style, and disallowed data attributes",
+      "input": "<p data-evil=\"1\" style=\"color:red\">文本</p><input type=\"text\" value=\"bad\"><iframe src=\"https://evil.com\"></iframe><style>body{display:none}</style>",
+      "mustContain": ["<p>文本</p>"],
+      "mustNotContain": ["data-evil", "style=", "<input", "<iframe", "<style", "display:none"]
+    },
+    {
+      "name": "allows mailto and light markdown formatting tags",
+      "input": "<h1>标题</h1><p><strong>加粗</strong> <em>斜体</em> <mark>高亮</mark> <code>p99</code> <s>删除</s> <a href=\"mailto:ops@example.com\">联系</a></p><blockquote><p>引用</p></blockquote>",
+      "mustContain": [
+        "<h1>标题</h1>",
+        "<strong>加粗</strong>",
+        "<mark>高亮</mark>",
+        "<code>p99</code>",
+        "href=\"mailto:ops@example.com\"",
+        "<blockquote>"
+      ],
+      "mustNotContain": ["javascript:", "onclick"]
+    }
+  ],
+  "urlCases": [
+    { "url": "https://docs.example.com", "safe": true },
+    { "url": "http://127.0.0.1:4321", "safe": true },
+    { "url": "mailto:test@example.com", "safe": true },
+    { "url": "javascript:alert(1)", "safe": false },
+    { "url": "&#106;avascript:alert(1)", "safe": false },
+    { "url": "data:text/html,<script>alert(1)</script>", "safe": false },
+    { "url": "//evil.example.com", "safe": false },
+    { "url": "   ", "safe": false }
+  ]
+}

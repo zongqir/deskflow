@@ -1,0 +1,226 @@
+import type { CanvasLayer, CardNode, StageFrame, ViewportState } from "../../shared/types.js";
+import { clamp, findNonOverlappingWorldPos, MIN_SCALE } from "./coordinates.js";
+import { getStageFramePadTop, resolveCardBox, STAGE_FRAME_PAD_X, type CardBoxSize, type NodeRect } from "./cardBox.js";
+import {
+  buildFrameMap,
+  getOutermostCollapsedFrameId,
+  getRootFrameId,
+  type StageFrameRect,
+} from "./frameTree.js";
+import { expandStageFramesToFit } from "./layerGeometry.js";
+import { frameBodyId, resolveSpatialBodyCollisions } from "./spatialSeparation.js";
+
+export type SemanticZoomTier = "detail" | "macro" | "stage" | "zone";
+
+export interface EdgeProxyEndpoint {
+  kind: "node" | "frame";
+  id: string;
+}
+
+export interface AggregatedProxyEdge {
+  id: string;
+  from: EdgeProxyEndpoint;
+  to: EdgeProxyEndpoint;
+  count: number;
+  allDone: boolean;
+  hasBlocked: boolean;
+  dashed: boolean;
+  labels: string[];
+}
+
+/** True when a layer has at least one nested (depth >= 1) StageFrame, enabling the 4th `zone` zoom tier. */
+export function layerHasNestedFrames(layer: CanvasLayer): boolean {
+  const frames = layer.frames ?? [];
+  if (frames.length < 2) return false;
+  const frameById = buildFrameMap(frames);
+  return frames.some((f) => Boolean(f.parentFrameId && frameById.has(f.parentFrameId)));
+}
+
+/** True when semantic zoom may enter `stage` overview (has at least one framed card or empty stage template). */
+export function layerHasMeaningfulStages(layer: CanvasLayer): boolean {
+  const frames = layer.frames ?? [];
+  if (frames.length === 0) return false;
+  if (layer.nodes.length === 0) return true;
+  const frameIds = new Set(frames.map((f) => f.id));
+  let framedCount = 0;
+  for (const n of layer.nodes) {
+    if (n.frameId && frameIds.has(n.frameId)) framedCount += 1;
+  }
+  if (framedCount === 0) return false;
+  const hasNested = frames.some((f) => Boolean(f.parentFrameId && frameIds.has(f.parentFrameId)));
+  return hasNested || frames.length >= 2 || framedCount * 3 >= layer.nodes.length;
+}
+
+/**
+ * Unified `resolveVisibleProxy` endpoint resolver (rules BOTH manual folding AND multi-tier semantic zoom):
+ * - Manual collapse always takes precedence (outermost collapsed ancestor).
+ * - In `stage` LOD, framed cards project onto their direct frame (or outermost collapsed ancestor).
+ * - In `zone` LOD, framed cards project onto their root outer zone frame.
+ */
+export function resolveVisibleEdgeProxy(
+  node: CardNode,
+  frameById: ReadonlyMap<string, StageFrame>,
+  lod: SemanticZoomTier
+): EdgeProxyEndpoint {
+  if (!node.frameId || !frameById.has(node.frameId)) {
+    return { kind: "node", id: node.id };
+  }
+  if (lod === "zone") {
+    return { kind: "frame", id: getRootFrameId(node.frameId, frameById) };
+  }
+  const collapsedAnchor = getOutermostCollapsedFrameId(node.frameId, frameById);
+  if (collapsedAnchor) return { kind: "frame", id: collapsedAnchor };
+  if (lod === "stage") {
+    return { kind: "frame", id: node.frameId };
+  }
+  return { kind: "node", id: node.id };
+}
+
+/**
+ * Partition layer edges into hidden detail edges vs deduplicated macro proxy edges.
+ * When no frame is collapsed and `lod` is `detail`/`macro`, returns empty sets with zero allocations.
+ */
+export function computeProxyEdgePartition(
+  layer: CanvasLayer,
+  lod: SemanticZoomTier
+): { hiddenDetailEdgeIds: Set<string>; macroEdges: AggregatedProxyEdge[] } {
+  const frames = layer.frames ?? [];
+  const hasCollapsed = frames.some((f) => Boolean(f.collapsed));
+  const isSemanticProxy = lod === "stage" || lod === "zone";
+  if ((!hasCollapsed && !isSemanticProxy) || frames.length === 0 || layer.edges.length === 0) {
+    return { hiddenDetailEdgeIds: new Set(), macroEdges: [] };
+  }
+
+  const frameById = buildFrameMap(frames);
+  const nodeById = new Map<string, CardNode>();
+  for (const n of layer.nodes) nodeById.set(n.id, n);
+
+  const hiddenDetailEdgeIds = new Set<string>();
+  const aggMap = new Map<string, AggregatedProxyEdge>();
+
+  for (const e of layer.edges) {
+    const fromNode = nodeById.get(e.from);
+    const toNode = nodeById.get(e.to);
+    if (!fromNode || !toNode) continue;
+
+    const pu = resolveVisibleEdgeProxy(fromNode, frameById, lod);
+    const pv = resolveVisibleEdgeProxy(toNode, frameById, lod);
+    if (pu.kind === "node" && pv.kind === "node") continue;
+
+    hiddenDetailEdgeIds.add(e.id);
+    if (pu.kind === pv.kind && pu.id === pv.id) continue;
+
+    const key = `${pu.kind}:${pu.id}->${pv.kind}:${pv.id}`;
+    const edgeDone = fromNode.done || toNode.done;
+    const edgeBlocked =
+      (!fromNode.done && fromNode.flow === "waiting") ||
+      (!toNode.done && toNode.flow === "waiting");
+    const existing = aggMap.get(key);
+    if (existing) {
+      existing.count += 1;
+      existing.allDone = existing.allDone && edgeDone;
+      existing.hasBlocked = existing.hasBlocked || edgeBlocked;
+      existing.dashed = existing.dashed && Boolean(e.dashed);
+      if (e.label && !existing.labels.includes(e.label)) existing.labels.push(e.label);
+    } else {
+      aggMap.set(key, {
+        id: `proxy:${key}`,
+        from: pu,
+        to: pv,
+        count: 1,
+        allDone: edgeDone,
+        hasBlocked: edgeBlocked,
+        dashed: Boolean(e.dashed),
+        labels: e.label ? [e.label] : [],
+      });
+    }
+  }
+
+  return { hiddenDetailEdgeIds, macroEdges: Array.from(aggMap.values()) };
+}
+
+/** Single source of truth for smooth camera focus on a StageFrame (semantic zoom click-dive & Outline jump). */
+export function computeStageFocusViewport(
+  rect: StageFrameRect,
+  stageW: number,
+  stageH: number,
+  rightInsetPx = 0,
+  isMobile = false
+): ViewportState {
+  const effectiveRight = rightInsetPx > 0 && stageW >= 900 ? rightInsetPx : 0;
+  const padX = isMobile ? 36 : 88;
+  const padY = isMobile ? 132 : 148;
+  const availW = Math.max(220, stageW - effectiveRight - padX);
+  const availH = Math.max(200, stageH - padY);
+  const rawFit = Math.min(availW / Math.max(1, rect.w), availH / Math.max(1, rect.h));
+  const minTarget = isMobile ? 0.64 : Math.max(MIN_SCALE, 0.36);
+  const scale = Number(clamp(rawFit, minTarget, 1).toFixed(3));
+  const offsetX = Math.round(effectiveRight / 2);
+  return {
+    scale,
+    x: Math.round(-(rect.x + rect.w / 2) * scale - offsetX),
+    y: Math.round(-(rect.y + rect.h / 2) * scale),
+  };
+}
+
+/** Convert a StageFrameRect into NodeRect shape for unified edge routing via computeCurvedEdge. */
+export function frameRectToNodeRect(r: StageFrameRect): NodeRect {
+  return {
+    left: r.x,
+    top: r.y,
+    right: r.x + r.w,
+    bottom: r.y + r.h,
+    w: r.w,
+    h: r.h,
+    cx: r.x + r.w / 2,
+    cy: r.y + r.h / 2,
+  };
+}
+
+/**
+ * Unfold a collapsed StageFrame and push colliding neighbors cleanly out of its expanded footprint.
+ */
+export function unfoldFrameAndSeparate(
+  layer: CanvasLayer,
+  frameId: string,
+  measuredSizes?: ReadonlyMap<string, CardBoxSize>
+): boolean {
+  const frames = layer.frames ?? [];
+  const target = frames.find((f) => f.id === frameId);
+  if (!target) return false;
+  delete target.collapsed;
+  expandStageFramesToFit(layer, measuredSizes);
+  const frameById = buildFrameMap(frames);
+  const rootId = getRootFrameId(frameId, frameById);
+  return resolveSpatialBodyCollisions(
+    layer,
+    new Set([frameBodyId(rootId)]),
+    (n) => resolveCardBox(n, measuredSizes),
+    { lockUpper: false }
+  );
+}
+
+/** Place a card dropped onto a collapsed StageFrame cleanly inside its hidden interior without jumping frame origin. */
+export function depositNodeIntoCollapsedFrame(
+  layer: CanvasLayer,
+  node: CardNode,
+  frame: StageFrame,
+  measuredSizes?: ReadonlyMap<string, CardBoxSize>
+): void {
+  const peers = layer.nodes.filter((o) => o.id !== node.id && o.frameId === frame.id);
+  const padTop = getStageFramePadTop(frame);
+  const maxB = peers.reduce(
+    (m, o) => Math.max(m, o.y + resolveCardBox(o, measuredSizes).h),
+    frame.y + padTop
+  );
+  const pos = findNonOverlappingWorldPos(
+    peers,
+    frame.x + STAGE_FRAME_PAD_X,
+    peers.length > 0 ? maxB + 16 : frame.y + padTop,
+    resolveCardBox(node, measuredSizes),
+    20,
+    16
+  );
+  node.x = pos.x;
+  node.y = pos.y;
+}

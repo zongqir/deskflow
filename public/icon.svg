@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <filter id="fuzzyBlur" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="8" />
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="#f4f5f7" />
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="none" stroke="#dfe3ea" stroke-width="6" />
+  <!-- Subtle spatial connection curve -->
+  <path d="M 156 276 C 218 276, 218 196, 276 196" fill="none" stroke="#c4c8d1" stroke-width="10" stroke-linecap="round" />
+  <path d="M 156 276 C 228 276, 228 332, 326 332" fill="none" stroke="#c4c8d1" stroke-width="10" stroke-linecap="round" />
+  <!-- Three signature matte optical tokens: Core graphite, Fuzzy amber, Clear emerald -->
+  <circle cx="152" cy="276" r="56" fill="#18191d" />
+  <circle cx="318" cy="196" r="46" fill="#d97706" opacity="0.92" filter="url(#fuzzyBlur)" />
+  <circle cx="352" cy="332" r="40" fill="#10b981" />
+</svg>

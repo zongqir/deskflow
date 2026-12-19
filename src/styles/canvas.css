@@ -1,0 +1,362 @@
+/* ==================== Infinite Stage ==================== */
+.df-stage {
+  position: absolute;
+  inset: 0;
+  user-select: none;
+  touch-action: none;
+  overflow: hidden;
+  cursor: default;
+  background-color: var(--canvas-bg);
+  transition: background-color 0.24s ease;
+}
+.df-stage.is-subcanvas {
+  background-color: var(--canvas-sub-bg);
+}
+.df-stage-grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.62;
+  transition: opacity 0.34s ease;
+  -webkit-mask-image: radial-gradient(ellipse 84% 78% at 50% 50%, #000 58%, rgba(0, 0, 0, 0.32) 100%);
+  mask-image: radial-gradient(ellipse 84% 78% at 50% 50%, #000 58%, rgba(0, 0, 0, 0.32) 100%);
+}
+.df-stage.is-grid-awake .df-stage-grid,
+.df-stage[data-backdrop-intent="dragging"] .df-stage-grid {
+  opacity: 1;
+  transition: opacity 0.14s ease;
+}
+.df-stage[data-backdrop-intent="editing"] .df-stage-grid {
+  opacity: 0.38;
+  transition: opacity 0.22s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .df-stage-grid {
+    transition: none;
+    opacity: 0.82;
+  }
+}
+.df-stage-offscreen-glow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 320px;
+  height: 320px;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  background-image: var(--canvas-offscreen-glow);
+  transition: opacity 0.24s ease;
+}
+.df-stage-ambient {
+  --spotlight-x: 50%;
+  --spotlight-y: 50%;
+  --spotlight-rx: 70%;
+  --spotlight-ry: 66%;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse 70% 66% at 50% 50%,
+    transparent 40%,
+    var(--ambient-focus-edge) 100%
+  );
+  transition: opacity 0.28s ease;
+}
+.df-stage[data-ambient-mode="spotlight"] .df-stage-ambient {
+  opacity: 1;
+  background: radial-gradient(
+    ellipse var(--spotlight-rx) var(--spotlight-ry) at var(--spotlight-x) var(--spotlight-y),
+    transparent 44%,
+    var(--ambient-focus-edge) 100%
+  );
+}
+.df-stage[data-ambient-mode="focus"] .df-stage-ambient,
+.df-stage[data-ambient-mode="frontier"] .df-stage-ambient {
+  opacity: 0.68;
+}
+/* Promote canvas layers to GPU only during active pan/zoom frames; releasing will-change on settle
+ * allows Blink/WebKit to re-rasterize crisp vector text at the exact settled scale * DPR. */
+.df-stage.is-viewport-moving .df-world,
+.df-stage.is-viewport-moving .df-edges-svg,
+.df-stage.is-viewport-moving .df-edge-overlays {
+  will-change: transform;
+}
+/* Suppress floating frosted-glass action bars during scripted camera glides to avoid per-frame blur & layout thrash */
+.df-stage.is-camera-gliding .df-node-bar,
+.df-stage.is-camera-gliding .df-multi-bar {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: none !important;
+}
+.df-stage.marquee-ready {
+  cursor: crosshair;
+}
+.df-stage.pan-ready {
+  cursor: var(--cursor-pan-ready);
+}
+.df-stage.stamp-cursor {
+  cursor: copy;
+}
+.df-stage.panning,
+.df-stage.panning * {
+  cursor: var(--cursor-panning) !important;
+}
+
+.df-world {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.df-frames-world {
+  z-index: 4;
+}
+.df-nodes-world {
+  z-index: 10;
+}
+
+.df-stage-scene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+}
+
+.df-stage.df-layer-anim-in .df-stage-scene {
+  animation: dfZoomIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.df-stage.df-layer-anim-out .df-stage-scene {
+  animation: dfZoomOut 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes dfZoomIn {
+  from {
+    opacity: 0;
+    transform: scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes dfZoomOut {
+  from {
+    opacity: 0;
+    transform: scale(1.035);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+
+/* ==================== SVG Edges Layer ==================== */
+.df-edges-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+  pointer-events: none;
+  overflow: visible;
+  transform-origin: 0 0;
+}
+.df-edge-overlays {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+.df-edge-overlays.has-active-edge {
+  z-index: 22;
+}
+.df-edges-svg .arr-head {
+  stroke: var(--edge-color);
+}
+.df-edges-svg .arr-done {
+  stroke: var(--edge-color);
+  opacity: 0.35;
+}
+.df-edges-svg .arr-live {
+  stroke: var(--accent);
+}
+.df-edges-svg .arr-blocked {
+  stroke: var(--waiting-dot);
+}
+.df-live-spawn-ghost rect {
+  fill: color-mix(in srgb, var(--card-bg) 82%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.df-live-spawn-ghost line {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0.72;
+}
+.df-edge-vis {
+  stroke: var(--edge-color);
+  transition: stroke 0.14s ease, stroke-width 0.14s ease, opacity 0.18s ease;
+}
+.df-edges-svg g[data-edge-id]:hover .df-edge-vis {
+  stroke: color-mix(in srgb, var(--ink) 52%, var(--edge-color));
+  stroke-width: 2.15;
+  opacity: 0.95;
+}
+.df-edge-vis.tree {
+  stroke: color-mix(in srgb, var(--edge-color) 86%, var(--ink) 14%);
+}
+.tree-dot {
+  fill: color-mix(in srgb, var(--edge-color) 86%, var(--ink) 14%);
+}
+.tree-dot-done {
+  fill: var(--edge-color);
+  opacity: 0.35;
+}
+.tree-dot-live {
+  fill: var(--accent);
+}
+.df-edge-vis.done {
+  stroke-dasharray: 4 4;
+  opacity: 0.32;
+}
+.df-edge-vis.dashed {
+  stroke-dasharray: 6 4;
+}
+.df-edge-hit {
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.df-edge-label-wrap {
+  position: absolute;
+  z-index: 8;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+.df-edge-label-wrap.active {
+  z-index: 22;
+}
+.df-edge-label-wrap.has-handle {
+  transform: translate(-50%, calc(-100% - 14px));
+}
+.df-edge-handle {
+  position: absolute;
+  z-index: 23;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--accent);
+  border: 2px solid var(--handle-bg);
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent),
+    0 2px 8px rgba(0, 0, 0, 0.16);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.df-edge-handle:hover {
+  transform: translate(-50%, -50%) scale(1.22);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--accent) 24%, transparent),
+    0 3px 10px rgba(0, 0, 0, 0.2);
+}
+.df-edge-handle.is-dragging {
+  transform: translate(-50%, -50%) scale(1.28);
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--accent) 26%, transparent),
+    0 4px 12px rgba(0, 0, 0, 0.22);
+}
+.df-edge-label {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  background: var(--edge-label-bg);
+  padding: 2.5px 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  box-shadow: var(--edge-label-shadow);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition: border-color 0.14s, color 0.14s;
+}
+.df-edge-label:hover {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+.df-edge-label-input {
+  width: 84px;
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+  color: var(--ink);
+  background: var(--card-bg);
+  border: 1.5px solid var(--accent);
+  border-radius: 999px;
+  padding: 2px 7px;
+  outline: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+/* ---------- Proxy Aggregated Macro Edges ---------- */
+.df-edge-macro {
+  stroke: color-mix(in srgb, var(--ink) 28%, var(--edge-color));
+  opacity: 0.82;
+}
+.df-edge-macro.has-blocked {
+  stroke: var(--waiting-dot);
+  opacity: 0.88;
+}
+.df-edge-macro.done {
+  stroke: var(--edge-color);
+  opacity: 0.34;
+}
+.df-macro-edge-badge-wrap {
+  pointer-events: none;
+}
+.df-macro-edge-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 5.5px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 620;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  background: var(--edge-label-bg);
+  border: 1px solid var(--chrome-bd);
+  box-shadow: var(--edge-label-shadow);
+  pointer-events: none;
+  user-select: none;
+}
+.df-macro-edge-badge-wrap.has-blocked .df-macro-edge-badge {
+  color: var(--waiting-dot);
+  border-color: var(--waiting-card-bd);
+}
+
+/* ==================== Marquee Selection ==================== */
+.df-marquee {
+  position: absolute;
+  z-index: 35;
+  border: 1px solid var(--accent);
+  background: var(--marquee-bg);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+
+

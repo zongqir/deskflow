@@ -1,0 +1,570 @@
+/* ==================== Top Chrome ==================== */
+.df-top-left {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(56vw, calc(100% - 260px));
+  transition: opacity 0.24s ease;
+}
+
+.df-pill-bar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 4.5px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-bd);
+  box-shadow: var(--glass-chrome-shadow);
+}
+.df-bar-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 3px;
+  background: var(--chrome-bd);
+  flex: none;
+}
+
+.df-top-right {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  transition: opacity 0.24s ease;
+}
+
+.df-icon-btn,
+.df-chip {
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 540;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background-color 0.14s, color 0.14s, box-shadow 0.14s, transform 0.14s cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+.df-icon-btn:active:not(:disabled),
+.df-chip:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.df-icon-btn {
+  width: 28px;
+  padding: 0;
+}
+.df-icon-btn.is-ai svg,
+.df-chip.is-ai svg {
+  color: color-mix(in srgb, var(--accent) 88%, var(--ink-muted));
+  transition: color 0.14s;
+}
+.df-icon-btn.is-ai:hover svg,
+.df-chip.is-ai:hover svg {
+  color: var(--accent);
+}
+.df-icon-btn.is-ai.is-contextual,
+.df-chip.is-ai.is-contextual {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--accent);
+}
+.df-icon-btn.is-ai.is-contextual svg,
+.df-chip.is-ai.is-contextual svg {
+  color: var(--accent);
+}
+.df-icon-btn.is-ai.is-contextual:hover,
+.df-chip.is-ai.is-contextual:hover {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+}
+.df-sources-chip {
+  gap: 4px;
+}
+.df-chip-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
+.df-icon-btn:hover,
+.df-chip:hover {
+  color: var(--ink);
+  background: var(--chrome-hover);
+}
+.df-icon-btn:disabled,
+.df-chip:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+.df-icon-btn:disabled:hover,
+.df-chip:disabled:hover {
+  background: transparent;
+  color: var(--ink-muted);
+}
+.df-icon-btn.active,
+.df-icon-btn.is-open,
+.df-chip.active {
+  background: var(--chrome-active);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.df-icon-btn.is-frontier {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.df-icon-btn.is-frontier:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+
+.df-crumbs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  overflow: hidden;
+  max-width: 100%;
+}
+.df-crumb-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color 0.14s, box-shadow 0.14s, color 0.14s;
+}
+.df-crumb-btn:hover {
+  background: var(--chrome-hover);
+  color: var(--ink);
+}
+.df-crumb-btn.current {
+  color: var(--ink);
+  font-weight: 600;
+  cursor: default;
+}
+.df-crumb-btn.current:hover {
+  background: transparent;
+}
+.df-crumb-btn.orb-target,
+.df-crumb-btn.drop-promote {
+  background: color-mix(in srgb, var(--accent) 18%, transparent) !important;
+  box-shadow: 0 0 0 2px var(--accent);
+  color: var(--ink) !important;
+}
+.df-crumb-sep {
+  color: var(--ink-muted);
+  font-size: 11px;
+  opacity: 0.55;
+}
+
+.df-save-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--clear-dot);
+  opacity: 0.65;
+  margin: 0 4px;
+  flex: none;
+}
+.df-save-dot.saving {
+  background: var(--fuzzy-dot);
+  opacity: 1;
+}
+.df-save-dot.error {
+  background: var(--urgent-ink);
+  opacity: 1;
+}
+
+
+/* ==================== Matte Optical Dock (Bottom Center) ==================== */
+.df-dock-wrap {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+}
+
+.df-orb-tray {
+  position: relative;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 40px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-bd);
+  box-shadow: var(--glass-shadow);
+}
+
+.df-orb-btn {
+  position: relative;
+  height: 30px;
+  padding: 0 10px;
+  gap: 5px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  transition: background-color 0.14s ease, transform 0.18s cubic-bezier(0.22, 1.28, 0.36, 1), box-shadow 0.14s ease;
+}
+.df-orb-btn:hover {
+  background: var(--chrome-hover);
+  transform: translateY(-1.5px);
+}
+.df-orb-btn:active {
+  transform: scale(0.95);
+}
+.df-orb-btn.stamped {
+  background: color-mix(in srgb, var(--accent) 12%, var(--dock-bg));
+  box-shadow: 0 0 0 1.5px var(--accent);
+  transform: translateY(-1.5px);
+}
+.df-orb-btn.attached {
+  background: var(--chrome-active);
+  box-shadow: inset 0 0 0 1.2px color-mix(in srgb, var(--ink) 26%, transparent);
+}
+.df-orb-btn.is-compact {
+  padding: 0 7.5px;
+}
+
+.df-orb-short {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 540;
+  line-height: 1;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.df-orb-btn.stamped .df-orb-short {
+  color: var(--accent);
+}
+
+.df-orb-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--chrome-bd);
+  margin: 0 3px;
+}
+
+/* Unified Optical Status Tokens (Card & Tray Single Visual Grammar) */
+.df-tok {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.df-tok-core {
+  color: var(--core-child-spine);
+}
+.df-tok-recede {
+  color: var(--ink-muted);
+  opacity: 0.76;
+}
+.df-tok-active {
+  color: var(--active-dot);
+}
+.df-tok-fuzzy {
+  color: var(--fuzzy-dot);
+}
+.df-tok-waiting {
+  color: var(--waiting-dot);
+}
+.df-tok-done {
+  color: var(--clear-dot);
+}
+.df-tok-reset {
+  color: var(--ink-muted);
+}
+.df-og {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 50%;
+}
+.df-og-active {
+  width: 8px;
+  height: 8px;
+  background: var(--active-dot);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--active-dot) 22%, transparent);
+}
+.df-og-active.is-on {
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--active-dot) 30%, transparent);
+}
+.df-og-fuzzy {
+  width: 12px;
+  height: 12px;
+  background: radial-gradient(
+    circle,
+    var(--fuzzy-dot) 30%,
+    color-mix(in srgb, var(--fuzzy-dot) 42%, transparent) 66%,
+    transparent 100%
+  );
+}
+.df-og-fuzzy.is-on {
+  transform: scale(1.12);
+}
+.df-og-waiting {
+  position: relative;
+  width: 11px;
+  height: 11px;
+  background: transparent;
+  border: 1.7px solid var(--waiting-dot);
+}
+.df-og-waiting::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 1.6px;
+  border-radius: 1px;
+  transform: translate(-50%, -50%);
+  background: var(--waiting-dot);
+}
+.df-og-waiting.is-on {
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--waiting-dot) 24%, transparent);
+}
+.df-og-done {
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid color-mix(in srgb, var(--clear-dot) 55%, transparent);
+  color: var(--clear-dot);
+}
+.df-og-done.is-on {
+  background: var(--clear-dot);
+  border-color: var(--clear-dot);
+  color: var(--on-accent);
+}
+
+.df-ghost-orb {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 95;
+  height: 30px;
+  padding: 0 11px;
+  gap: 5px;
+  border-radius: 999px;
+  pointer-events: none;
+  will-change: transform;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
+  border: 1.25px solid color-mix(in srgb, var(--accent) 68%, var(--glass-bd));
+  box-shadow: var(--panel-shadow);
+  transition: border-color 0.12s ease, box-shadow 0.14s ease;
+}
+.df-ghost-orb.is-locked {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent),
+    var(--panel-shadow);
+}
+
+/* ==================== Viewport Reset & Zoom HUD (Bottom Right) ==================== */
+.df-viewport-hud {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 40px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-bd);
+  box-shadow: var(--glass-shadow);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.24s ease;
+}
+.df-viewport-hud.is-lost {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--chrome-bd));
+}
+.df-vh-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 540;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, transform 0.14s cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+.df-vh-icon {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.df-vh-btn:hover {
+  color: var(--ink);
+  background: var(--chrome-hover);
+}
+.df-vh-btn:active {
+  transform: scale(0.95);
+}
+.df-vh-reset.is-drifted {
+  color: var(--ink);
+}
+.df-vh-reset.is-lost {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.df-vh-reset.is-lost:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.df-vh-pct {
+  min-width: 46px;
+  padding: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+.df-vh-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--chrome-bd);
+  margin: 0 1px;
+  flex: none;
+}
+
+/* ==================== Ambient Quietness (Chrome Recedes During Active Edit/Drag) ==================== */
+.df-app:not(.is-mobile):has(.df-stage[data-backdrop-intent="editing"]) .df-top-right:not(:hover):not(:focus-within):not(.is-open):not(.is-busy),
+.df-app:not(.is-mobile):has(.df-stage[data-backdrop-intent="dragging"]) .df-top-right:not(:hover):not(:focus-within):not(.is-open):not(.is-busy),
+.df-app:not(.is-mobile):has(.df-stage[data-backdrop-intent="editing"]) .df-dock-wrap:not(:hover):not(:focus-within),
+.df-app:not(.is-mobile):has(.df-stage[data-backdrop-intent="dragging"]) .df-dock-wrap:not(:hover):not(:focus-within),
+.df-app:not(.is-mobile):has(.df-stage[data-backdrop-intent="editing"]) .df-viewport-hud:not(:hover):not(:focus-within),
+.df-app:not(.is-mobile):has(.df-stage[data-backdrop-intent="dragging"]) .df-viewport-hud:not(:hover):not(:focus-within),
+.df-app:not(.is-mobile):has(.df-stage[data-backdrop-intent="editing"]) .df-demo-pill:not(:hover):not(:focus-within),
+.df-app:not(.is-mobile):has(.df-stage[data-backdrop-intent="dragging"]) .df-demo-pill:not(:hover):not(:focus-within) {
+  opacity: 0.36;
+}
+.df-app:not(.is-mobile):has(.df-stage[data-backdrop-intent="editing"]) .df-top-left:not(:hover):not(:focus-within),
+.df-app:not(.is-mobile):has(.df-stage[data-backdrop-intent="dragging"]) .df-top-left:not(:hover):not(:focus-within):not(:has(.drop-promote, .orb-target)) {
+  opacity: 0.46;
+}
+
+/* ==================== Zero-Login Demo Sandbox Pill (Desktop Bottom-Left) ==================== */
+.df-demo-pill {
+  position: absolute;
+  left: 18px;
+  bottom: 18px;
+  z-index: 45;
+  height: 40px;
+  padding: 0 5px 0 12px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-bd);
+  box-shadow: var(--glass-shadow);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  user-select: none;
+  transition: opacity 0.24s ease;
+}
+.df-demo-pill-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 540;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.df-demo-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+.df-demo-pill-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--chrome-bd);
+}
+.df-demo-pill-btn {
+  height: 30px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 540;
+  text-decoration: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.df-demo-pill-btn:hover {
+  background: var(--chrome-hover);
+  color: var(--ink);
+}
+.df-demo-pill-btn.is-primary {
+  color: var(--ink);
+  font-weight: 600;
+}
+

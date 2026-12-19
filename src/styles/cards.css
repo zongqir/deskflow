@@ -1,0 +1,535 @@
+/* ==================== Node Card ==================== */
+.df-node {
+  position: absolute;
+  z-index: 10;
+  pointer-events: auto;
+  touch-action: none;
+  width: max-content;
+  min-width: 52px;
+  max-width: 280px;
+  border-radius: 12px;
+  cursor: default;
+  overflow: visible;
+  transition:
+    opacity 0.2s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+.df-stage.stamp-cursor .df-node {
+  cursor: copy;
+}
+.df-node.editing {
+  cursor: text;
+  z-index: 36 !important;
+  min-width: 68px;
+  user-select: text;
+  touch-action: auto;
+}
+.df-node:hover {
+  z-index: 20;
+}
+.df-node.selected {
+  z-index: 26;
+  outline: 1.5px solid var(--accent);
+  outline-offset: 3px;
+  box-shadow:
+    0 0 0 5px color-mix(in srgb, var(--accent) 12%, transparent),
+    var(--card-shadow-hover);
+}
+.df-node.selected.w-1:not(.is-done) {
+  box-shadow:
+    0 0 0 5px color-mix(in srgb, var(--accent) 15%, transparent),
+    var(--core-shadow-hover);
+}
+.df-node.selected.has-children.w-0:not(.is-done) {
+  box-shadow:
+    0 3.5px 0 -1.5px var(--stack-bg),
+    0 3.5px 0 -0.5px var(--stack-bd),
+    0 0 0 4.5px color-mix(in srgb, var(--accent) 13%, transparent),
+    var(--card-shadow-hover);
+}
+.df-node.selected.has-children.w-1:not(.is-done) {
+  box-shadow:
+    0 4px 0 -1.5px var(--core-stack),
+    0 4px 0 -0.5px var(--core-stack-bd),
+    0 0 0 4.5px color-mix(in srgb, var(--accent) 16%, transparent),
+    var(--core-shadow);
+}
+.df-node.orb-target,
+.df-node.drop-target,
+.df-node.absorb-target {
+  z-index: 34;
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 14%, transparent) !important;
+}
+.df-node.is-dragging {
+  cursor: default !important;
+  z-index: 38 !important;
+  will-change: transform;
+  transition: none !important;
+}
+.df-node.is-dragging.w-0:not(.is-done) {
+  border-color: var(--card-bd-hover);
+  box-shadow: var(--card-shadow-drag);
+}
+.df-node.is-dragging.w-1:not(.is-done) {
+  box-shadow: var(--core-shadow-drag);
+}
+.df-node.is-spotlight-anchor {
+  z-index: 29;
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 0 0 7px color-mix(in srgb, var(--accent) 13%, transparent),
+    var(--core-shadow) !important;
+}
+.df-topo-gate {
+  position: absolute;
+  top: -9px;
+  right: 10px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  background: var(--card-bg);
+  color: var(--ink-muted);
+  border: 1px solid var(--card-bd-hover);
+  box-shadow: var(--control-shadow);
+  pointer-events: auto;
+  user-select: none;
+  z-index: 4;
+}
+.df-topo-gate.is-clarify {
+  color: var(--fuzzy-dot);
+  border-color: color-mix(in srgb, var(--fuzzy-dot) 45%, var(--card-bd-hover));
+}
+.df-topo-gate.is-waiting {
+  color: var(--waiting-dot);
+  border-color: color-mix(in srgb, var(--waiting-dot) 48%, var(--card-bd-hover));
+}
+
+/* ==================== Sub-canvas Focus Room Vignette & Editorial Masthead ==================== */
+.df-room-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 76% 72% at 50% 50%,
+    transparent 50%,
+    var(--room-edge) 100%
+  );
+  animation: dfRoomFade 0.24s ease-out;
+}
+.df-room-vignette::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 11px;
+  border: 1px solid var(--room-frame);
+}
+@keyframes dfRoomFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.df-focal-header-wrap {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(560px, calc(100% - 48px));
+  animation: dfMastheadIn 0.22s ease-out;
+}
+@keyframes dfMastheadIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(-5px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+.df-focal-eyebrow {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  opacity: 0.78;
+  margin-bottom: 3px;
+}
+.df-focal-back {
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.14s, background 0.14s;
+}
+.df-focal-back:hover {
+  color: var(--ink);
+  background: var(--chrome-hover);
+}
+.df-focal-header {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 16px;
+  border-radius: 12px;
+  border: 1.5px solid transparent;
+  transition: background-color 0.16s, border-color 0.16s, box-shadow 0.16s;
+  cursor: default;
+}
+.df-focal-header:hover {
+  background: color-mix(in srgb, var(--chrome-bg) 72%, transparent);
+}
+.df-focal-header.is-fuzzy {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--fuzzy-bd) 55%, transparent);
+}
+.df-focal-header.orb-target {
+  background: color-mix(in srgb, var(--accent) 12%, var(--chrome-bg)) !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.df-focal-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  line-height: 1.25;
+  text-wrap: balance;
+  color: var(--ink);
+  cursor: text;
+}
+.df-focal-title.is-done {
+  text-decoration: line-through;
+  opacity: 0.52;
+}
+.df-focal-edit {
+  font: inherit;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid var(--accent);
+  outline: none;
+  text-align: center;
+  min-width: 180px;
+}
+.df-focal-meta {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0.84;
+  pointer-events: auto;
+}
+.df-focal-rule {
+  width: min(360px, 78%);
+  height: 1px;
+  margin-top: 10px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--chrome-bd) 20%,
+    var(--edge-color) 50%,
+    var(--chrome-bd) 80%,
+    transparent 100%
+  );
+  opacity: 0.72;
+}
+
+/* ==================== Contextual Causal Spotlight Pill ==================== */
+.df-spotlight-pill {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 44;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 13px;
+  border-radius: 999px;
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 55%, var(--glass-bd));
+  box-shadow: var(--glass-shadow);
+  font-size: 12px;
+  color: var(--ink);
+}
+.df-spotlight-pill-exit {
+  border: none;
+  background: var(--chrome-hover);
+  color: var(--ink-muted);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.df-spotlight-pill-exit:hover {
+  background: var(--chrome-active);
+  color: var(--ink);
+}
+.df-mini-pill.active-focus {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.df-node.attach-pop {
+  animation: dfAttachPop 0.24s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+@keyframes dfAttachPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+.df-node.dimmed {
+  opacity: 0.14 !important;
+}
+
+/* Weight axis (Physical Mass, Elevation & Depth-of-Field) */
+.df-node.w--1 {
+  padding: 9px 14px;
+  font-size: 12.5px;
+  font-weight: 430;
+  color: var(--recede-ink);
+  background: var(--recede-bg);
+  border: 1px solid var(--recede-bd);
+  box-shadow: none;
+}
+.df-node.w--1:hover:not(.is-done),
+.df-node.w--1.selected:not(.is-done) {
+  background: var(--recede-bg-hover);
+  color: var(--ink);
+  border-color: var(--card-bd-hover);
+}
+
+.df-node.w-0 {
+  padding: 13px 16px;
+  font-size: 13.5px;
+  font-weight: 400;
+  letter-spacing: -0.008em;
+  color: var(--ink);
+  background: var(--card-surface);
+  border: 1px solid var(--card-bd);
+  box-shadow: var(--card-shadow);
+}
+.df-node.w-0:hover:not(.editing):not(.is-done) {
+  border-color: var(--card-bd-hover);
+  box-shadow: var(--card-shadow-hover);
+}
+
+.df-node.w-1 {
+  padding: 13px 18px;
+  font-size: 14px;
+  font-weight: 560;
+  letter-spacing: -0.012em;
+  color: var(--core-ink);
+  background: var(--core-surface);
+  border: 1px solid var(--core-bd);
+  box-shadow: var(--core-shadow);
+}
+.df-node.w-1:hover:not(.editing):not(.is-done) {
+  box-shadow: var(--core-shadow-hover);
+}
+/* Centered top-edge optical specular catchlight on Core hardware surface (zero left vertical bars) */
+.df-node.shape-rect.w-1:not(.is-done)::before,
+.df-node.shape-pill.w-1:not(.is-done)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(56%, 116px);
+  height: 1px;
+  border-radius: 999px;
+  pointer-events: none;
+  background: var(--core-glint);
+}
+
+/* Stacked paper depth cue when card has nested children (placed before flow overrides so flow auras stay intact) */
+.df-node.has-children.w-0:not(.is-done) {
+  box-shadow: 0 3.5px 0 -1.5px var(--stack-bg), 0 3.5px 0 -0.5px var(--stack-bd), var(--card-shadow);
+}
+.df-node.has-children.w-0:not(.editing):not(.is-done):hover {
+  border-color: var(--card-bd-hover);
+  box-shadow: 0 3.5px 0 -1.5px var(--stack-bg), 0 3.5px 0 -0.5px var(--stack-bd), var(--card-shadow-hover);
+}
+.df-node.has-children.w-1:not(.is-done) {
+  box-shadow: 0 4px 0 -1.5px var(--core-stack), 0 4px 0 -0.5px var(--core-stack-bd), var(--core-shadow);
+}
+
+/* Flow axis (Orthogonal Pure Optics: Edge-Light, Defocus & Frosted Stasis — zero pastel fills, zero left bars) */
+.df-node.w-0.f-active:not(.is-done) {
+  border-color: var(--active-card-bd);
+  box-shadow: inset 0 0 0 0.5px var(--active-rim), 0 0 0 2.5px color-mix(in srgb, var(--active-dot) 10%, transparent), 0 8px 22px -6px var(--active-halo), var(--card-shadow);
+}
+.df-node.w-0.f-active:hover:not(.editing):not(.is-done) {
+  border-color: color-mix(in srgb, var(--active-dot) 68%, transparent);
+  box-shadow: inset 0 0 0 0.5px var(--active-rim), 0 0 0 3px color-mix(in srgb, var(--active-dot) 14%, transparent), 0 10px 26px -5px var(--active-halo), var(--card-shadow-hover);
+}
+.df-node.w-1.f-active:not(.is-done) {
+  border-color: var(--core-active-bd);
+  box-shadow: inset 0 1px 0 var(--core-specular), 0 0 0 2.5px color-mix(in srgb, var(--core-active-dot) 18%, transparent), 0 10px 26px -5px color-mix(in srgb, var(--core-active-dot) 30%, transparent), var(--core-shadow);
+}
+.df-node.w-0.f-fuzzy:not(.is-done) {
+  border-style: dashed;
+  border-color: var(--fuzzy-bd);
+  box-shadow: var(--fuzzy-shadow);
+}
+.df-node.w-1.f-fuzzy:not(.is-done) {
+  border-style: dashed;
+  border-color: var(--core-fuzzy-bd);
+  box-shadow: inset 0 1px 0 var(--core-specular), inset 0 0 16px -4px color-mix(in srgb, var(--core-fuzzy-dot) 18%, transparent), 0 0 18px -3px color-mix(in srgb, var(--core-fuzzy-dot) 26%, transparent), var(--core-shadow);
+}
+.df-node.w--1.f-fuzzy:not(.is-done) {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--fuzzy-dot) 32%, var(--recede-bd));
+  box-shadow: none;
+}
+.df-node.w-0.f-waiting:not(.is-done) {
+  border-color: var(--waiting-card-bd);
+  box-shadow: inset 0 0 0 1px var(--waiting-inner-shadow), 0 0 0 2.5px color-mix(in srgb, var(--waiting-dot) 9%, transparent), 0 7px 20px -5px var(--waiting-ring-glow), var(--card-shadow);
+}
+.df-node.w-0.f-waiting:hover:not(.editing):not(.is-done) {
+  border-color: color-mix(in srgb, var(--waiting-dot) 68%, transparent);
+  box-shadow: inset 0 0 0 1px var(--waiting-inner-shadow), 0 0 0 3px color-mix(in srgb, var(--waiting-dot) 13%, transparent), 0 9px 24px -5px var(--waiting-ring-glow), var(--card-shadow-hover);
+}
+.df-node.w-1.f-waiting:not(.is-done) {
+  border-color: var(--core-waiting-ring);
+  box-shadow: inset 0 1px 0 var(--core-specular), inset 0 0 0 1px var(--core-waiting-inset), 0 0 0 2.5px color-mix(in srgb, var(--core-waiting-bd) 16%, transparent), 0 10px 26px -5px color-mix(in srgb, var(--core-waiting-bd) 30%, transparent), var(--core-shadow);
+}
+.df-node.w--1.f-waiting:not(.is-done) {
+  border-color: color-mix(in srgb, var(--waiting-dot) 28%, var(--recede-bd));
+  box-shadow: none;
+}
+
+/* Done (Settled flat into canvas plane — zero whole-card opacity washout, crisp emerald seal) */
+.df-node.is-done {
+  background: var(--done-bg);
+  color: var(--done-ink);
+  border: 1px solid var(--done-bd);
+  box-shadow: none;
+  font-weight: 420;
+}
+.df-node.is-done .df-prose {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.2px;
+  text-decoration-color: color-mix(in srgb, currentColor 58%, transparent);
+  transition: opacity 0.16s ease, color 0.16s ease;
+}
+.df-node.is-done:hover,
+.df-node.is-done.selected {
+  color: var(--ink-muted);
+  border-color: var(--card-bd-hover);
+}
+
+.df-node-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.df-glyph {
+  flex: none;
+  margin-top: 6px;
+  width: 7.5px;
+  height: 7.5px;
+  border-radius: 50%;
+}
+.df-glyph-core {
+  width: 6px;
+  height: 6px;
+  margin: 7.5px 1px 0;
+  border-radius: 1.5px;
+  transform: rotate(45deg);
+  background: var(--core-ink);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--core-ink) 16%, transparent), 0 0 8px color-mix(in srgb, var(--core-ink) 32%, transparent);
+}
+.df-glyph-active {
+  background: var(--active-dot);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--active-dot) 24%, transparent), 0 0 8px color-mix(in srgb, var(--active-dot) 44%, transparent);
+  animation: dfActivePulse 2.8s ease-in-out infinite;
+}
+.df-node.w-1:not(.is-done) .df-glyph-active {
+  background: var(--core-active-dot);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--core-active-dot) 30%, transparent), 0 0 10px color-mix(in srgb, var(--core-active-dot) 54%, transparent);
+}
+.df-glyph-waiting {
+  position: relative;
+  width: 10.5px;
+  height: 10.5px;
+  margin-top: 4.5px;
+  margin-left: -1px;
+  margin-right: -1px;
+  background: transparent;
+  border: 1.7px solid var(--waiting-dot);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--waiting-dot) 15%, transparent);
+}
+.df-glyph-waiting::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 1.6px;
+  border-radius: 1px;
+  transform: translate(-50%, -50%);
+  background: var(--waiting-dot);
+}
+.df-node.w-1:not(.is-done) .df-glyph-waiting {
+  border-color: var(--core-waiting-bd);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--core-waiting-bd) 22%, transparent);
+}
+.df-node.w-1:not(.is-done) .df-glyph-waiting::after {
+  background: var(--core-waiting-bd);
+}
+.df-node.w--1:not(.is-done) .df-glyph-waiting {
+  opacity: 0.56;
+  box-shadow: none;
+}
+.df-glyph-fuzzy {
+  width: 11px;
+  height: 11px;
+  margin: 4.5px -2px 0;
+  background: radial-gradient(circle, var(--fuzzy-dot) 26%, color-mix(in srgb, var(--fuzzy-dot) 44%, transparent) 62%, transparent 100%);
+}
+.df-node.w-1:not(.is-done) .df-glyph-fuzzy {
+  background: radial-gradient(circle, var(--core-fuzzy-dot) 28%, color-mix(in srgb, var(--core-fuzzy-dot) 46%, transparent) 62%, transparent 100%);
+}
+.df-node.w--1:not(.is-done) .df-glyph-fuzzy { opacity: 0.56; }
+.df-glyph-done {
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--clear-dot) 15%, transparent);
+  color: var(--clear-dot);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+

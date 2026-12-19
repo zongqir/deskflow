@@ -1,0 +1,375 @@
+/* ==================== Whole-Board Structure Outline (Right Drawer) ==================== */
+.df-ol-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.df-ol-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px 7px 12px;
+  border-bottom: 1px solid var(--chrome-bd);
+  flex: none;
+}
+
+.df-ol-presets {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.df-ol-preset-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 560;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 0.12s, color 0.12s;
+}
+
+.df-ol-preset-btn:hover {
+  background: var(--chrome-hover);
+  color: var(--ink);
+}
+
+.df-ol-preset-btn.is-active {
+  background: var(--chrome-active);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.df-ol-toolbar-meta {
+  font-size: 10.8px;
+  color: var(--ink-muted);
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.df-ol-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 8px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 22px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 22px), transparent 100%);
+}
+
+.df-ol-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 29px;
+  padding: 3.5px 7px 3.5px 4px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+
+.df-ol-row:hover {
+  background: var(--chrome-hover);
+}
+
+.df-ol-row.is-active {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.df-ol-row.is-current-layer:not(.is-active) {
+  background: color-mix(in srgb, var(--accent) 4.5%, transparent);
+}
+
+.df-ol-row.is-current-layer::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.df-ol-row.is-stage {
+  margin-top: 6px;
+  min-height: 27px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+.df-ol-row.is-stage:first-child {
+  margin-top: 0;
+}
+
+.df-ol-row.is-recede {
+  opacity: 0.62;
+}
+
+.df-ol-row.is-done {
+  opacity: 0.6;
+}
+
+.df-ol-guides {
+  display: inline-flex;
+  align-items: stretch;
+  align-self: stretch;
+  flex: none;
+  pointer-events: none;
+}
+
+.df-ol-indent-slot {
+  width: 14px;
+  position: relative;
+  flex: none;
+}
+
+.df-ol-indent-slot::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: -4px;
+  bottom: -4px;
+  width: 1px;
+  background: color-mix(in srgb, var(--chrome-bd) 80%, transparent);
+}
+
+.df-ol-toggle {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 0.12s, color 0.12s;
+}
+
+.df-ol-toggle:hover {
+  background: color-mix(in srgb, var(--ink-muted) 14%, transparent);
+  color: var(--ink);
+}
+
+.df-ol-toggle-spacer {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.df-ol-stage-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 999px;
+  flex: none;
+  background: var(--ink-muted);
+  opacity: 0.55;
+}
+
+.df-ol-stage-dot.t-sky {
+  background: var(--tint-sky);
+  opacity: 1;
+}
+
+.df-ol-stage-dot.t-mint {
+  background: var(--tint-mint);
+  opacity: 1;
+}
+
+.df-ol-stage-dot.t-amber {
+  background: var(--tint-amber);
+  opacity: 1;
+}
+
+.df-ol-stage-dot.t-lavender {
+  background: var(--tint-lavender);
+  opacity: 1;
+}
+
+.df-ol-main {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: inherit;
+}
+
+.df-ol-stage-title {
+  font-size: 11.4px;
+  font-weight: 680;
+  letter-spacing: 0.02em;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-ol-row.is-stage:hover .df-ol-stage-title {
+  color: var(--ink);
+}
+
+.df-ol-sub-mark {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink-muted);
+  opacity: 0.72;
+  flex: none;
+}
+
+.df-ol-title {
+  font-size: 12.4px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1;
+}
+
+.df-ol-row.is-core .df-ol-title {
+  font-weight: 640;
+}
+
+.df-ol-row.is-done .df-ol-title {
+  text-decoration: line-through;
+  color: var(--ink-muted);
+}
+
+.df-ol-trail-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.df-ol-ref {
+  font-size: 10.2px;
+  color: var(--ink-muted);
+  opacity: 0.72;
+  max-width: 72px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.df-ol-count {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.df-ol-count.is-folded {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--chrome-hover);
+  color: var(--ink);
+  font-size: 10.2px;
+  line-height: 17px;
+}
+
+.df-ol-check {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1.3px solid color-mix(in srgb, var(--ink-muted) 42%, transparent);
+  background: transparent;
+  color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s, border-color 0.12s, background-color 0.12s, color 0.12s;
+}
+
+.df-ol-row:hover .df-ol-check,
+.df-ol-row.is-active .df-ol-check,
+.df-ol-row.is-done .df-ol-check,
+.df-ol-check:focus-visible {
+  opacity: 1;
+}
+
+.df-ol-check:hover {
+  border-color: var(--clear-dot);
+  background: color-mix(in srgb, var(--clear-dot) 12%, transparent);
+  color: var(--clear-dot);
+}
+
+.df-ol-row.is-done .df-ol-check {
+  border-color: var(--clear-dot);
+  background: color-mix(in srgb, var(--clear-dot) 16%, transparent);
+  color: var(--clear-dot);
+}
+
+.df-ol-done-sec {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--chrome-bd) 75%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.df-ol-done-trail {
+  font-size: 10.4px;
+  color: var(--ink-muted);
+  opacity: 0.72;
+  max-width: 96px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
+}
+
+.df-ol-swept-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.df-ol-row.is-swept {
+  cursor: default;
+}
+
+.df-ol-swept-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.df-ol-swept-date {
+  font-size: 10.2px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+  flex: none;
+}
