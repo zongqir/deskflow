@@ -4,7 +4,7 @@
 
 一个克制、零表单的个人空间草稿台与轻量执行画布：把**自由白板空间**、**思维导图式 `Tab`/`Enter` 键盘流与自动避让**、**2×4 正交光学状态球**，以及 **Go 单二进制自托管 + AI CLI 控制面**融在一张干净的纸面上。
 
-👉 **免登录立即在线体验（纯浏览器本地模式，零服务器依赖）**：**[https://deskflow-a5q.pages.dev](https://deskflow-a5q.pages.dev)**
+👉 **免登录立即在线体验（纯浏览器本地模式，零服务器依赖）**：**[https://deskflow.zongqir.com](https://deskflow.zongqir.com)**
 
 ![DeskFlow Preview](docs/assets/preview.png)
 
