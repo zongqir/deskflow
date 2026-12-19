@@ -75,10 +75,17 @@ export function useAiPatchReview({
     if (!rev) return;
     patchReviewRef.current = null;
     setPatchReview(null);
-    if (boardRef.current?.id === rev.boardId) {
-      boardRef.current = rev.beforeBoard;
-      setBoardSilent(rev.beforeBoard);
-      saveOfflineBoard(rev.beforeBoard);
+    const live = boardRef.current;
+    if (live && live.id === rev.boardId) {
+      const reconciled: Board = {
+        ...rev.beforeBoard,
+        rev: Math.max(rev.beforeBoard.rev ?? 0, live.rev ?? 0),
+        updatedAt:
+          (live.rev ?? 0) > (rev.beforeBoard.rev ?? 0) ? live.updatedAt : rev.beforeBoard.updatedAt,
+      };
+      boardRef.current = reconciled;
+      setBoardSilent(reconciled);
+      saveOfflineBoard(reconciled);
       onSelectIds(new Set());
     }
     void api.ackAiJob(rev.job.id).catch(() => undefined);
@@ -91,7 +98,6 @@ export function useAiPatchReview({
       patchReviewRef.current = null;
       setPatchReview(null);
       saveOfflineBoard(rev.beforeBoard);
-      void api.ackAiJob(rev.job.id).catch(() => undefined);
     }
   }, [boardId]);
 

@@ -45,14 +45,24 @@ fs.writeFileSync(
   [
     "/",
     "  Cache-Control: no-store, no-cache, must-revalidate, max-age=0",
+    "  CDN-Cache-Control: no-store",
+    "  Cloudflare-CDN-Cache-Control: no-store",
     "  X-Content-Type-Options: nosniff",
+    "  X-Frame-Options: DENY",
     "  Referrer-Policy: strict-origin-when-cross-origin",
     "/index.html",
     "  Cache-Control: no-store, no-cache, must-revalidate, max-age=0",
+    "  CDN-Cache-Control: no-store",
+    "  Cloudflare-CDN-Cache-Control: no-store",
+    "  X-Frame-Options: DENY",
     "/sw.js",
     "  Cache-Control: no-store, no-cache, must-revalidate, max-age=0",
+    "  CDN-Cache-Control: no-store",
+    "  Cloudflare-CDN-Cache-Control: no-store",
     "/manifest.webmanifest",
     "  Cache-Control: no-store, no-cache, must-revalidate, max-age=0",
+    "  CDN-Cache-Control: no-store",
+    "  Cloudflare-CDN-Cache-Control: no-store",
     "/assets/*",
     "  Cache-Control: public, max-age=31536000, immutable",
     "",
@@ -60,5 +70,5 @@ fs.writeFileSync(
   "utf8"
 );
 
-fs.writeFileSync(path.join(OUT_DIR, "_redirects"), "/* /index.html 200\n", "utf8");
+fs.writeFileSync(path.join(OUT_DIR, "_redirects"), "/api/* /404 404\n/* /index.html 200\n", "utf8");
 console.log("[build:pages] OK — standalone static bundle ready in dist-pages/");

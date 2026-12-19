@@ -22,6 +22,7 @@ import type {
 import type { Board, BoardSummary, CanvasLayer, SaveBoardPayload } from "../../shared/types.js";
 import { buildWorkspaceExecutionPlan, type ExecutionItem } from "../domain/boardExecution.js";
 import { cloneBoard, computeLocalBoardSummary, updateLayerAtPath } from "../domain/index.js";
+import { buildOfflineBoardRelations } from "../domain/portalModel.js";
 import { searchBoardsList } from "../domain/offlineSearch.js";
 import { DEMO_USER, enterDemoMode, exitDemoMode, getDemoUser, hasDemoQueryParam, isDemoMode } from "./demoState.js";
 import {
@@ -128,7 +129,7 @@ export const demoApi = {
   },
 
   async authMe(): Promise<AuthMeResponse> {
-    return { authEnabled: true, authenticated: true, user: DEMO_USER };
+    return { authEnabled: true, authenticated: true, user: getDemoUser() };
   },
 
   async authLogout(): Promise<OkResponse> {
@@ -248,7 +249,12 @@ export const demoApi = {
   },
 
   async getBoardRelations(id: string): Promise<BoardRelationsResponse> {
-    return { boardId: id, backlinks: [], portalTargets: {} };
+    const state = loadDemoState();
+    const target = state.boards[id];
+    if (!target) {
+      return { boardId: id, backlinks: [], portalTargets: {} };
+    }
+    return buildOfflineBoardRelations(target, orderedBoards(state));
   },
 
   async search(query = ""): Promise<SearchResponse> {

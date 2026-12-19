@@ -16,7 +16,7 @@ import { autoLayoutLayer } from "../src/domain/autoLayout.js";
 import { computeSpatialSummary, type SpatialSummary } from "../src/domain/aiDiff.js";
 
 const SHORTHAND_EDGE_RE =
-  /^\s*([a-zA-Z0-9_-]{1,64})\s*(->|-->|-\.->|-\.-\.>)\s*([a-zA-Z0-9_-]{1,64})(?:\s*[:：]\s*(.+))?\s*$/;
+  /^\s*([a-zA-Z0-9_-]{1,64})\s*(->|-->|-\.->|-\.-\.>)\s*([a-zA-Z0-9_-]{1,64})(?:\s*[:：]\s*(.*))?\s*$/;
 
 export interface ParsedPlanResult {
   plan: AIPlan;

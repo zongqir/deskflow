@@ -71,7 +71,7 @@ const SCOPES = {
     artifactOk: () => true,
   },
   cli: {
-    entries: ["cli", "shared", "package.json", "package-lock.json"],
+    entries: ["cli", "shared", "src/domain", "package.json", "package-lock.json"],
     filter: null,
     cmd: ["npm", ["run", "build:cli"]],
     artifactOk: () => fs.existsSync(path.join(ROOT, "dist-cli/desk-cli.mjs")),

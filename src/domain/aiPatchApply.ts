@@ -101,7 +101,7 @@ function computePreferredPosForAddedNode(
 }
 
 function expandFrameToContainNodes(frame: StageFrame, members: CardNode[]): StageFrame {
-  if (members.length === 0) return frame;
+  if (members.length === 0 || frame.collapsed) return frame;
   let minX = frame.x;
   let minY = frame.y;
   let maxX = frame.x + frame.w;
@@ -245,6 +245,9 @@ export async function applyAiPatchToLayer(
 
   // 5. Create new stage frames & expand touched existing stage frames to enclose new nodes
   const childParentIds = new Set(patch.addStages.map((s) => s.parentFrameId).filter(Boolean));
+  const stageParentMap = new Map<string, string | undefined>();
+  for (const f of nextLayer.frames) stageParentMap.set(f.id, f.parentFrameId);
+  const newStageIds = new Set(patch.addStages.map((s) => s.id));
   for (const st of patch.addStages) {
     const members = st.nodes
       .map((id) => nodeById.get(id))
@@ -253,11 +256,19 @@ export async function applyAiPatchToLayer(
     for (const m of members) {
       if (!m.frameId) m.frameId = st.id;
     }
+    let parentFrameId = st.parentFrameId;
+    if (parentFrameId) {
+      const parentExists = existingFrameIds.has(parentFrameId) || newStageIds.has(parentFrameId);
+      const parentHasParent = Boolean(stageParentMap.get(parentFrameId));
+      if (!parentExists || parentFrameId === st.id || parentHasParent) {
+        parentFrameId = undefined;
+      }
+    }
     const baseFrame = {
       id: st.id,
       title: st.title,
       tint: st.tint || ("none" as const),
-      ...(st.parentFrameId ? { parentFrameId: st.parentFrameId } : {}),
+      ...(parentFrameId ? { parentFrameId } : {}),
       ...(st.collapsed ? { collapsed: true } : {}),
       x: members.length > 0 ? members[0].x - 28 : 0,
       y: members.length > 0 ? members[0].y - 44 : 0,
@@ -266,9 +277,11 @@ export async function applyAiPatchToLayer(
     };
     const frame = members.length > 0 ? expandFrameToContainNodes(baseFrame, members) : baseFrame;
     nextLayer.frames.push(frame);
+    stageParentMap.set(frame.id, frame.parentFrameId);
   }
 
   nextLayer.frames = nextLayer.frames.map((frame) => {
+    if (frame.collapsed) return frame;
     const members = nextLayer.nodes.filter((n) => n.frameId === frame.id);
     return expandFrameToContainNodes(frame, members);
   });

@@ -1,25 +1,65 @@
 import fs from "node:fs";
 import http from "node:http";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawn } from "node:child_process";
 import type { CliConfig } from "./client.js";
 
-const LOCK_PATH = "/tmp/deskflow-snapshot.lock";
+const LOCK_UID = typeof process.getuid === "function" ? process.getuid() : "u";
+const LOCK_PATH = path.join(os.tmpdir(), `deskflow-snapshot-${LOCK_UID}.lock`);
+
+function safeHomeDir(): string {
+  try {
+    return os.homedir() || process.env.HOME || os.tmpdir();
+  } catch {
+    return process.env.HOME || os.tmpdir();
+  }
+}
+
+export function isSameOriginApiUrl(inputUrl: string, baseHref: string, origin: string): boolean {
+  try {
+    const parsed = new URL(inputUrl, baseHref);
+    return parsed.origin === origin && parsed.pathname.startsWith("/api/");
+  } catch {
+    return false;
+  }
+}
+
+function getFreeLoopbackPort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const addr = srv.address();
+      if (!addr || typeof addr === "string") {
+        srv.close(() => reject(new Error("Failed to allocate ephemeral debug port")));
+        return;
+      }
+      const { port } = addr;
+      srv.close(() => resolve(port));
+    });
+  });
+}
 
 function findChromeBinary(): string {
   if (process.env.CHROME_PATH && fs.existsSync(process.env.CHROME_PATH)) {
     return process.env.CHROME_PATH;
   }
   const cacheRoots = [
-    path.join(os.homedir(), ".cache/ms-playwright"),
+    path.join(safeHomeDir(), ".cache/ms-playwright"),
     path.join(process.env.HOME || "", ".cache/ms-playwright"),
   ];
-  const profileBase = path.join("/home", os.userInfo().username, ".antigravity-profiles");
-  if (fs.existsSync(profileBase)) {
-    for (const p of fs.readdirSync(profileBase)) {
-      cacheRoots.push(path.join(profileBase, p, ".cache/ms-playwright"));
+  try {
+    const profileBase = path.join("/home", os.userInfo().username, ".antigravity-profiles");
+    if (fs.existsSync(profileBase)) {
+      for (const p of fs.readdirSync(profileBase)) {
+        cacheRoots.push(path.join(profileBase, p, ".cache/ms-playwright"));
+      }
     }
+  } catch {
+    // ignore if passwd lookup unavailable
   }
   for (const root of cacheRoots) {
     if (!root || !fs.existsSync(root)) continue;
@@ -77,10 +117,14 @@ function acquireSnapshotLock(timeoutMs = 15_000): () => void {
           continue;
         }
       } catch {
+        if (Date.now() - start > timeoutMs) {
+          throw new Error(`Timed out waiting for snapshot lock (${LOCK_PATH})`, { cause: err });
+        }
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
         continue;
       }
       if (Date.now() - start > timeoutMs) {
-        throw new Error("Timed out waiting for snapshot lock (/tmp/deskflow-snapshot.lock)", {
+        throw new Error(`Timed out waiting for snapshot lock (${LOCK_PATH})`, {
           cause: err,
         });
       }
@@ -89,10 +133,18 @@ function acquireSnapshotLock(timeoutMs = 15_000): () => void {
   }
 }
 
-function fetchDebuggerWsUrl(port: number, timeoutMs = 8000): Promise<string> {
+function fetchDebuggerWsUrl(
+  port: number,
+  timeoutMs = 8000,
+  isChildDead?: () => boolean
+): Promise<string> {
   const deadline = Date.now() + timeoutMs;
   return new Promise((resolve, reject) => {
     const attempt = () => {
+      if (isChildDead?.()) {
+        reject(new Error("Chromium exited before CDP target became ready"));
+        return;
+      }
       const req = http.get(`http://127.0.0.1:${port}/json/list`, (res) => {
         let body = "";
         res.on("data", (c) => (body += c));
@@ -170,10 +222,24 @@ class CdpSession {
     });
   }
 
-  send(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
+  send(method: string, params: Record<string, unknown> = {}, timeoutMs = 15_000): Promise<unknown> {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      const timer = setTimeout(() => {
+        if (this.pending.delete(id)) {
+          reject(new Error(`CDP command timeout (${timeoutMs}ms): ${method}`));
+        }
+      }, timeoutMs);
+      this.pending.set(id, {
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      });
       this.ws.send(JSON.stringify({ id, method, params }));
     });
   }
@@ -198,7 +264,7 @@ export async function captureBoardSnapshot(
   const releaseLock = acquireSnapshotLock();
   const chromeBin = findChromeBinary();
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "df-snap-"));
-  const debugPort = 19222 + (process.pid % 500);
+  const debugPort = await getFreeLoopbackPort();
   const width = opts.viewport === "mobile" ? 390 : 1440;
   const height = opts.viewport === "mobile" ? 844 : 900;
   const timeoutMs = opts.timeoutMs ?? 15_000;
@@ -227,6 +293,40 @@ export async function captureBoardSnapshot(
     { env: chromeEnv, stdio: "ignore" }
   );
 
+  let childDead = false;
+  chrome.once("exit", () => {
+    childDead = true;
+  });
+  chrome.once("error", () => {
+    childDead = true;
+  });
+
+  let cdp: CdpSession | null = null;
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    clearTimeout(killTimer);
+    try {
+      cdp?.close();
+    } catch {
+      // ignore
+    }
+    try {
+      chrome.kill("SIGKILL");
+    } catch {
+      // ignore
+    }
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+    releaseLock();
+  };
+  const onSignal = () => {
+    cleanup();
+    process.exit(130);
+  };
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
+
   const killTimer = setTimeout(() => {
     try {
       chrome.kill("SIGKILL");
@@ -235,21 +335,27 @@ export async function captureBoardSnapshot(
     }
   }, timeoutMs + 8000);
 
-  let cdp: CdpSession | null = null;
   try {
-    const wsUrl = await fetchDebuggerWsUrl(debugPort, Math.min(8000, timeoutMs));
+    const wsUrl = await fetchDebuggerWsUrl(debugPort, Math.min(8000, timeoutMs), () => childDead);
     cdp = await CdpSession.connect(wsUrl);
     await cdp.send("Page.enable");
     await cdp.send("Runtime.enable");
     if (cfg.token) {
-      // Inject Bearer strictly on same-origin /api/* fetch calls (avoids Chromium headless Network.setExtraHTTPHeaders stall & prevents leaking token to non-API URLs)
+      // Inject Bearer strictly on same-origin /api/* fetch calls via URL origin parsing
       await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
         source: `(() => {
           const origFetch = window.fetch.bind(window);
           const tok = ${JSON.stringify(cfg.token)};
           window.fetch = (input, init) => {
             const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
-            if (url.startsWith("/api/") || url.includes("://" + location.host + "/api/")) {
+            let sameOriginApi = false;
+            try {
+              const parsed = new URL(url, location.href);
+              sameOriginApi = parsed.origin === location.origin && parsed.pathname.startsWith("/api/");
+            } catch {
+              sameOriginApi = false;
+            }
+            if (sameOriginApi) {
               const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
               if (!headers.has("Authorization")) headers.set("Authorization", "Bearer " + tok);
               return origFetch(input, { ...(init || {}), headers });
@@ -266,12 +372,13 @@ export async function captureBoardSnapshot(
       mobile: opts.viewport === "mobile",
     });
 
-    const targetUrl = `${cfg.baseUrl}/?board=${encodeURIComponent(opts.boardId)}`;
+    const targetUrl = `${cfg.baseUrl.replace(/\/+$/, "")}/?board=${encodeURIComponent(opts.boardId)}`;
     await cdp.send("Page.navigate", { url: targetUrl });
 
     // Wait for DeskFlow canvas/list & nodes to render
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
+      if (childDead) throw new Error("Chromium exited unexpectedly during snapshot");
       const evalRes = (await cdp.send("Runtime.evaluate", {
         expression: `Boolean(document.querySelector('[data-testid="canvas-node"], [data-testid="mobile-outline-item"], .df-stage')) && !document.querySelector('.df-login-stage')`,
         returnByValue: true,
@@ -287,18 +394,8 @@ export async function captureBoardSnapshot(
     fs.writeFileSync(absOut, Buffer.from(shot.data, "base64"));
     return { outPath: absOut, width, height };
   } finally {
-    clearTimeout(killTimer);
-    try {
-      cdp?.close();
-    } catch {
-      // ignore
-    }
-    try {
-      chrome.kill("SIGKILL");
-    } catch {
-      // ignore
-    }
-    fs.rmSync(userDataDir, { recursive: true, force: true });
-    releaseLock();
+    process.removeListener("SIGINT", onSignal);
+    process.removeListener("SIGTERM", onSignal);
+    cleanup();
   }
 }

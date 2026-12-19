@@ -2,7 +2,8 @@ import type { Board, CanvasLayer, CardNode } from "../../shared/types.js";
 import { nodeFlagsToOrb, type AIPlanOrb } from "../../shared/aiPlan.js";
 import { extractTitleFromHtml, htmlToMarkdown } from "../../shared/markdown.js";
 import { isZhLocale, t } from "../../shared/i18n/index.js";
-import { estimateCardBox } from "./layoutComponents.js";
+import { estimateCardBox, getNodeRect } from "./cardBox.js";
+import { getCollapsedAncestorsForNode } from "./frameTree.js";
 
 export interface SnapshotNodeRecord {
   path: string[];
@@ -213,19 +214,22 @@ export function computeSemanticDiff(prev: SemanticSnapshot, current: Board): Sem
 }
 
 export function computeSpatialSummary(layer: CanvasLayer): SpatialSummary {
-  if (layer.nodes.length === 0) {
+  const visibleNodes = layer.nodes.filter(
+    (n) => getCollapsedAncestorsForNode(layer, n.id).length === 0
+  );
+  if (visibleNodes.length === 0) {
     return { bbox: "0x0", aspectRatio: 1, overlaps: 0 };
   }
-  const boxes = layer.nodes.map((n) => {
-    const s = estimateCardBox(n);
+  const boxes = visibleNodes.map((n) => {
+    const rect = getNodeRect({ x: n.x, y: n.y }, estimateCardBox(n));
     return {
       id: n.id,
-      x: n.x,
-      y: n.y,
-      left: n.x - s.w / 2,
-      right: n.x + s.w / 2,
-      top: n.y - s.h / 2,
-      bottom: n.y + s.h / 2,
+      x: rect.cx,
+      y: rect.cy,
+      left: rect.left,
+      right: rect.right,
+      top: rect.top,
+      bottom: rect.bottom,
     };
   });
   let minX = Infinity;

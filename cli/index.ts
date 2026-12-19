@@ -13,36 +13,12 @@ import { resolveLayerChain } from "../src/domain/layerTree.js";
 import { findNonOverlappingWorldPos } from "../src/domain/coordinates.js";
 import { estimateCardBox } from "../src/domain/layoutComponents.js";
 import { markdownToCardHtml, extractTitleFromMarkdown } from "../shared/aiPlan.js";
+import { loadLocaleMessages, setLocale } from "../shared/i18n/index.js";
+import { parseCliArgs, parseIntFlag, resolveCliLocale } from "./args.js";
 import { DeskFlowClient, loadCliConfig, saveCliConfig } from "./client.js";
 import { handleExtendedCliCommand } from "./commands-ops.js";
 import { layoutAIPlan, parseAndValidatePlanText } from "./plan-parser.js";
 import { captureBoardSnapshot } from "./snapshot.js";
-
-function parseFlags(argv: string[]): { positional: string[]; flags: Record<string, string | boolean> } {
-  const positional: string[] = [];
-  const flags: Record<string, string | boolean> = {};
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg.startsWith("--")) {
-      const eq = arg.indexOf("=");
-      if (eq > 0) {
-        flags[arg.slice(2, eq)] = arg.slice(eq + 1);
-      } else {
-        const key = arg.slice(2);
-        const next = argv[i + 1];
-        if (next !== undefined && !next.startsWith("--")) {
-          flags[key] = next;
-          i += 1;
-        } else {
-          flags[key] = true;
-        }
-      }
-    } else {
-      positional.push(arg);
-    }
-  }
-  return { positional, flags };
-}
 
 function readInputText(fileArg?: string): string {
   if (!fileArg || fileArg === "-") {
@@ -108,7 +84,11 @@ async function main() {
     return;
   }
 
-  const { positional, flags } = parseFlags(rest);
+  const locale = resolveCliLocale();
+  await loadLocaleMessages(locale);
+  setLocale(locale);
+
+  const { positional, flags } = parseCliArgs(rest);
   const asJson = Boolean(flags.json);
   const cfg = loadCliConfig({
     url: typeof flags.url === "string" ? flags.url : undefined,
@@ -185,8 +165,8 @@ async function main() {
       const boardId = positional[0];
       if (!boardId) throw new Error("map requires <boardId>");
       const board = await client.getBoard(boardId);
-      const maxDepth = typeof flags["max-depth"] === "string" ? Number(flags["max-depth"]) : 32;
-      printOutput(buildBoardMap(board, Number.isFinite(maxDepth) ? maxDepth : 32), asJson);
+      const maxDepth = parseIntFlag(flags["max-depth"], "max-depth", 32, 1, 32);
+      printOutput(buildBoardMap(board, maxDepth), asJson);
       return;
     }
 
@@ -194,12 +174,12 @@ async function main() {
       const boardId = positional[0];
       if (!boardId) throw new Error("export requires <boardId>");
       const board = await client.getBoard(boardId);
-      const maxNodes = typeof flags["max-nodes"] === "string" ? Number(flags["max-nodes"]) : 25;
+      const maxNodes = parseIntFlag(flags["max-nodes"], "max-nodes", 25, 1, 500);
       const prevSnapshot = flags.diff ? client.loadSnapshot(boardId) : null;
       const view = exportLayerView(board, {
         path: splitPathFlag(flags.path),
         expand: splitCsvFlag(flags.expand),
-        maxNodes: Number.isFinite(maxNodes) ? maxNodes : 25,
+        maxNodes,
         includeDone: Boolean(flags["include-done"]),
         autoInline: !flags["no-auto-inline"],
         prevSnapshot,
@@ -282,7 +262,9 @@ async function main() {
       if (!boardId) throw new Error("patch requires <boardId>");
       let ops: BoardPatchOp[] = [];
       let expectedRev =
-        typeof flags["expected-rev"] === "string" ? Number(flags["expected-rev"]) : undefined;
+        flags["expected-rev"] !== undefined
+          ? parseIntFlag(flags["expected-rev"], "expected-rev", 1, 1, 1_000_000_000)
+          : undefined;
 
       if (typeof flags.ops === "string") {
         const raw = readInputText(flags.ops);
@@ -404,6 +386,10 @@ async function main() {
 
 main().catch((err: unknown) => {
   const msg = err instanceof Error ? err.message : String(err);
-  process.stderr.write(`[desk-cli] ${msg}\n`);
+  if (process.argv.includes("--json")) {
+    process.stderr.write(JSON.stringify({ error: msg }) + "\n");
+  } else {
+    process.stderr.write(`[desk-cli] ${msg}\n`);
+  }
   process.exit(1);
 });

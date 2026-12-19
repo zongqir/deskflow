@@ -84,6 +84,7 @@ export async function applyCompletedAiJob(
 
   const targetPath = job.targetPath ?? [];
   const chain = resolveLayerChain(currentBoard, targetPath);
+  if (chain.length - 1 !== targetPath.length) return "invalid";
   const targetLayer = chain[chain.length - 1]?.layer;
   if (!targetLayer) return "invalid";
 

@@ -127,171 +127,167 @@ export class CliHttpError extends Error {
   }
 }
 
-function requestBuffer(
+function assertSafeUrl(raw: string, label: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`Invalid ${label}: ${raw}`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`Unsupported ${label} protocol: ${parsed.protocol}`);
+  }
+  return raw.replace(/\/+$/, "");
+}
+
+function assertSafeToken(token: string): void {
+  if (/[\r\n\0]/.test(token)) {
+    throw new Error("Invalid API token: contains control characters");
+  }
+}
+
+export function buildApiTargetUrl(baseUrl: string, reqPath: string): URL {
+  const base = new URL(assertSafeUrl(baseUrl, "DESKFLOW_URL"));
+  const basePath = base.pathname.replace(/\/+$/, "");
+  const cleanRel = reqPath.startsWith("/") ? reqPath : `/${reqPath}`;
+  return new URL(`${basePath}${cleanRel}`, `${base.origin}/`);
+}
+
+function isTransientNetworkError(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | undefined)?.code;
+  return code === "ECONNRESET" || code === "ETIMEDOUT" || code === "EAI_AGAIN";
+}
+
+function requestRaw(
+  cfg: CliConfig,
+  method: string,
+  reqPath: string,
+  opts: { body?: Buffer; contentType?: string; accept?: string; timeoutMs?: number } = {}
+): Promise<{ status: number; buffer: Buffer }> {
+  const timeoutMs = opts.timeoutMs ?? 15_000;
+  const target = buildApiTargetUrl(cfg.baseUrl, reqPath);
+  if (cfg.token) assertSafeToken(cfg.token);
+
+  const attempt = (retriesLeft: number): Promise<{ status: number; buffer: Buffer }> =>
+    new Promise((resolve, reject) => {
+      const isHttps = target.protocol === "https:";
+      const headers: Record<string, string> = { Accept: opts.accept ?? "application/json" };
+      if (cfg.token) headers.Authorization = `Bearer ${cfg.token}`;
+      if (opts.body !== undefined) {
+        if (opts.contentType) headers["Content-Type"] = opts.contentType;
+        headers["Content-Length"] = String(opts.body.byteLength);
+      }
+
+      const req = (isHttps ? https : http).request(
+        {
+          protocol: target.protocol,
+          hostname: target.hostname,
+          port: target.port || (isHttps ? 443 : 80),
+          path: `${target.pathname}${target.search}`,
+          method,
+          headers,
+          timeout: timeoutMs,
+        },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on("data", (c: Buffer) => chunks.push(c));
+          res.on("end", () => {
+            const status = res.statusCode ?? 0;
+            const buffer = Buffer.concat(chunks);
+            if (
+              retriesLeft > 0 &&
+              (method === "GET" || method === "HEAD") &&
+              (status === 502 || status === 503 || status === 504)
+            ) {
+              setTimeout(() => {
+                attempt(retriesLeft - 1).then(resolve, reject);
+              }, 250);
+              return;
+            }
+            resolve({ status, buffer });
+          });
+        }
+      );
+      req.on("timeout", () => {
+        req.destroy(new Error(`Request timeout after ${timeoutMs}ms: ${method} ${reqPath}`));
+      });
+      req.on("error", (err) => {
+        if (retriesLeft > 0 && (method === "GET" || method === "HEAD") && isTransientNetworkError(err)) {
+          setTimeout(() => {
+            attempt(retriesLeft - 1).then(resolve, reject);
+          }, 250);
+          return;
+        }
+        reject(err);
+      });
+      if (opts.body !== undefined) req.write(opts.body);
+      req.end();
+    });
+
+  return attempt(method === "GET" || method === "HEAD" ? 1 : 0);
+}
+
+function parseJsonResponse<T>(status: number, buffer: Buffer): T {
+  const text = buffer.toString("utf8");
+  let parsed: unknown;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = text;
+  }
+  if (status < 200 || status >= 300) {
+    const msg =
+      parsed && typeof parsed === "object" && "error" in parsed
+        ? String((parsed as { error: unknown }).error)
+        : `HTTP ${status}: ${text.slice(0, 240)}`;
+    throw new CliHttpError(status, msg, parsed);
+  }
+  return parsed as T;
+}
+
+async function requestBuffer(
   cfg: CliConfig,
   method: string,
   reqPath: string,
   timeoutMs = 30_000
 ): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const target = new URL(reqPath, cfg.baseUrl + "/");
-    const isHttps = target.protocol === "https:";
-    const headers: Record<string, string> = { Accept: "*/*" };
-    if (cfg.token) headers.Authorization = `Bearer ${cfg.token}`;
-    const req = (isHttps ? https : http).request(
-      {
-        protocol: target.protocol,
-        hostname: target.hostname,
-        port: target.port || (isHttps ? 443 : 80),
-        path: `${target.pathname}${target.search}`,
-        method,
-        headers,
-        timeout: timeoutMs,
-      },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () => {
-          const buf = Buffer.concat(chunks);
-          const status = res.statusCode ?? 0;
-          if (status < 200 || status >= 300) {
-            reject(new CliHttpError(status, `HTTP ${status}: ${buf.toString("utf8", 0, 240)}`));
-            return;
-          }
-          resolve(buf);
-        });
-      }
-    );
-    req.on("timeout", () => {
-      req.destroy(new Error(`Request timeout after ${timeoutMs}ms: ${method} ${reqPath}`));
-    });
-    req.on("error", reject);
-    req.end();
-  });
+  const { status, buffer } = await requestRaw(cfg, method, reqPath, { accept: "*/*", timeoutMs });
+  if (status < 200 || status >= 300) {
+    throw new CliHttpError(status, `HTTP ${status}: ${buffer.toString("utf8", 0, 240)}`);
+  }
+  return buffer;
 }
 
-/** Direct node:http/https JSON request bypassing env proxies for loopback hosts. */
-function requestJson<T>(
+/** Direct node:http/https JSON request preserving base URL subpath and bypassing env proxies. */
+async function requestJson<T>(
   cfg: CliConfig,
   method: string,
   reqPath: string,
   body?: unknown,
   timeoutMs = 15_000
 ): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const target = new URL(reqPath, cfg.baseUrl + "/");
-    const isHttps = target.protocol === "https:";
-    const data = body !== undefined ? JSON.stringify(body) : undefined;
-    const headers: Record<string, string> = {
-      Accept: "application/json",
-    };
-    if (cfg.token) {
-      headers.Authorization = `Bearer ${cfg.token}`;
-    }
-    if (data !== undefined) {
-      headers["Content-Type"] = "application/json; charset=utf-8";
-      headers["Content-Length"] = String(Buffer.byteLength(data, "utf8"));
-    }
-
-    const req = (isHttps ? https : http).request(
-      {
-        protocol: target.protocol,
-        hostname: target.hostname,
-        port: target.port || (isHttps ? 443 : 80),
-        path: `${target.pathname}${target.search}`,
-        method,
-        headers,
-        timeout: timeoutMs,
-      },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () => {
-          const text = Buffer.concat(chunks).toString("utf8");
-          let parsed: unknown;
-          try {
-            parsed = text ? JSON.parse(text) : null;
-          } catch {
-            parsed = text;
-          }
-          const status = res.statusCode ?? 0;
-          if (status < 200 || status >= 300) {
-            const msg =
-              parsed && typeof parsed === "object" && "error" in parsed
-                ? String((parsed as { error: unknown }).error)
-                : `HTTP ${status}: ${text.slice(0, 240)}`;
-            reject(new CliHttpError(status, msg, parsed));
-            return;
-          }
-          resolve(parsed as T);
-        });
-      }
-    );
-
-    req.on("timeout", () => {
-      req.destroy(new Error(`Request timeout after ${timeoutMs}ms: ${method} ${reqPath}`));
-    });
-    req.on("error", reject);
-    if (data !== undefined) req.write(data);
-    req.end();
+  const data = body !== undefined ? Buffer.from(JSON.stringify(body), "utf8") : undefined;
+  const { status, buffer } = await requestRaw(cfg, method, reqPath, {
+    body: data,
+    contentType: data !== undefined ? "application/json; charset=utf-8" : undefined,
+    timeoutMs,
   });
+  return parseJsonResponse<T>(status, buffer);
 }
 
-function requestUploadJson<T>(
+async function requestUploadJson<T>(
   cfg: CliConfig,
   reqPath: string,
   contentType: string,
   payload: Buffer,
   timeoutMs = 60_000
 ): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const target = new URL(reqPath, cfg.baseUrl + "/");
-    const isHttps = target.protocol === "https:";
-    const headers: Record<string, string> = {
-      Accept: "application/json",
-      "Content-Type": contentType,
-      "Content-Length": String(payload.byteLength),
-    };
-    if (cfg.token) headers.Authorization = `Bearer ${cfg.token}`;
-    const req = (isHttps ? https : http).request(
-      {
-        protocol: target.protocol,
-        hostname: target.hostname,
-        port: target.port || (isHttps ? 443 : 80),
-        path: `${target.pathname}${target.search}`,
-        method: "POST",
-        headers,
-        timeout: timeoutMs,
-      },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () => {
-          const text = Buffer.concat(chunks).toString("utf8");
-          let parsed: unknown;
-          try {
-            parsed = text ? JSON.parse(text) : null;
-          } catch {
-            parsed = text;
-          }
-          const status = res.statusCode ?? 0;
-          if (status < 200 || status >= 300) {
-            const msg =
-              parsed && typeof parsed === "object" && "error" in parsed
-                ? String((parsed as { error: unknown }).error)
-                : `HTTP ${status}: ${text.slice(0, 240)}`;
-            reject(new CliHttpError(status, msg, parsed));
-            return;
-          }
-          resolve(parsed as T);
-        });
-      }
-    );
-    req.on("timeout", () => req.destroy(new Error(`Request timeout after ${timeoutMs}ms: POST ${reqPath}`)));
-    req.on("error", reject);
-    req.write(payload);
-    req.end();
+  const { status, buffer } = await requestRaw(cfg, "POST", reqPath, {
+    body: payload,
+    contentType,
+    timeoutMs,
   });
+  return parseJsonResponse<T>(status, buffer);
 }
 
 export class DeskFlowClient {

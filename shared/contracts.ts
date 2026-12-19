@@ -170,6 +170,8 @@ export type BoardPatchOp =
       orb?: AIPlanOrb;
       shape?: CardShape;
       deadline?: string | null;
+      frameId?: string;
+      portal?: AIPlanNode["portal"] | null;
     }
   | {
       op: "add_node";
@@ -208,7 +210,9 @@ export type BoardPatchOp =
         id?: string;
         title: string;
         tint?: FrameTint;
+        pinned?: boolean;
         parentFrameId?: string;
+        parent?: string;
         collapsed?: boolean;
         rect: AIPlanRect;
       };

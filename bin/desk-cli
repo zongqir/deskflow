@@ -142,7 +142,7 @@ patch() {
   [ -n "${argc_md:-}" ] && args+=(--md "$argc_md")
   [ -n "${argc_append_md:-}" ] && args+=(--append-md "$argc_append_md")
   [ -n "${argc_shape:-}" ] && args+=(--shape "$argc_shape")
-  [ -n "${argc_deadline:-}" ] && args+=(--deadline "$argc_deadline")
+  [ "${argc_deadline+x}" = "x" ] && args+=(--deadline "$argc_deadline")
   run_node patch "$argc_board_id" "${args[@]}"
 }
 

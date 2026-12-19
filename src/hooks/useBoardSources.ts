@@ -32,20 +32,25 @@ export function useBoardSources({
   const [loading, setLoading] = useState(false);
   const consumedSeedKeyRef = useRef<string | null>(null);
   const activeSourceBoardIdRef = useRef<string | null>(null);
+  const reqSeqRef = useRef(0);
 
   const refreshSources = useCallback(async () => {
+    const seq = ++reqSeqRef.current;
     if (authState !== "ready" || isOffline || !boardId) {
       setSources([]);
+      setLoading(false);
       return;
     }
     setLoading(true);
     try {
       const res = await api.listBoardSources(boardId);
+      if (seq !== reqSeqRef.current || activeSourceBoardIdRef.current !== boardId) return;
       setSources(res.sources ?? []);
     } catch {
+      if (seq !== reqSeqRef.current || activeSourceBoardIdRef.current !== boardId) return;
       setSources([]);
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) setLoading(false);
     }
   }, [authState, boardId, isOffline]);
 
@@ -87,8 +92,11 @@ export function useBoardSources({
     async (sourceId: string) => {
       if (!boardId || isOffline) return;
       try {
-        const res = await api.deleteBoardSource(boardId, sourceId);
-        setSources(res.sources ?? []);
+        const targetBoardId = boardId;
+        const res = await api.deleteBoardSource(targetBoardId, sourceId);
+        if (activeSourceBoardIdRef.current === targetBoardId) {
+          setSources(res.sources ?? []);
+        }
         showToast(t("toast.sourceDeleted"));
       } catch {
         showToast(t("toast.deleteFailed"));

@@ -107,6 +107,8 @@ export function useAiGenerate({
   const [error, setError] = useState<string | null>(null);
 
   const activeJobIdRef = useRef<string | null>(null);
+  const busyRef = useRef(false);
+  const pollErrorCountRef = useRef(0);
   const pollTimerRef = useRef<number | null>(null);
   const unmountedRef = useRef(false);
   const unclaimedJobsRef = useRef<Map<string, AIJobSnapshot>>(new Map());
@@ -155,6 +157,8 @@ export function useAiGenerate({
   const resetBusy = useCallback(() => {
     stopPolling();
     activeJobIdRef.current = null;
+    busyRef.current = false;
+    pollErrorCountRef.current = 0;
     setBusy(false);
     setBusyStage(null);
     setBusyMode(null);
@@ -198,6 +202,7 @@ export function useAiGenerate({
           if (job.stage) setBusyStage(job.stage);
 
           if (job.status === "pending" || job.status === "running") {
+            pollErrorCountRef.current = 0;
             pollTimerRef.current = window.setTimeout(() => void poll(), 1200);
             return;
           }
@@ -242,7 +247,16 @@ export function useAiGenerate({
             showToast(err.message);
             return;
           }
-          pollTimerRef.current = window.setTimeout(() => void poll(), 1800);
+          pollErrorCountRef.current += 1;
+          if (pollErrorCountRef.current >= 8) {
+            resetBusy();
+            const msg = t("toast.aiFailed");
+            setError(msg);
+            showToast(msg, buildRetryToastOpts());
+            return;
+          }
+          const backoff = Math.min(15_000, 1800 * Math.pow(2, pollErrorCountRef.current - 1));
+          pollTimerRef.current = window.setTimeout(() => void poll(), backoff);
         }
       };
 
@@ -267,6 +281,7 @@ export function useAiGenerate({
       if (pj.status === "done" && pj.targetBoardId) {
         unclaimedJobsRef.current.set(pj.id, pj);
       } else if ((pj.status === "pending" || pj.status === "running") && !activeJobIdRef.current) {
+        busyRef.current = true;
         setBusy(true);
         setBusyStage(pj.stage ?? "generating");
         setBusyMode(pj.mode);
@@ -321,8 +336,10 @@ export function useAiGenerate({
       if (cancelled || unmountedRef.current) return;
       await tryApplyJob(fullJob);
     };
-    void hydrate().catch(() => {
-      unclaimedJobsRef.current.delete(match.id);
+    void hydrate().catch((err: unknown) => {
+      if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
+        unclaimedJobsRef.current.delete(match.id);
+      }
     });
     return () => {
       cancelled = true;
@@ -331,7 +348,8 @@ export function useAiGenerate({
 
   const startJob = useCallback(
     async (req: AIStartJobRequest, targetBoardId: string, targetPath: string[]) => {
-      if (!enabled || isOffline || busy) return;
+      if (!enabled || isOffline || busy || busyRef.current) return;
+      busyRef.current = true;
       if (patchReviewRef.current) acceptPatchReview();
       stopPolling();
       lastSubmissionRef.current = { req, targetPath };
@@ -383,7 +401,7 @@ export function useAiGenerate({
   const createBoardWithAi = useCallback(
     async (prompt: string) => {
       const clean = prompt.trim();
-      if (!clean || !enabled || isOffline || busy) return;
+      if (!clean || !enabled || isOffline || busy || busyRef.current) return;
       const created = await onCreateBoard();
       if (!created) return;
       await startJob({ mode: "board", prompt: clean, boardName: created.name }, created.id, []);
@@ -411,7 +429,7 @@ export function useAiGenerate({
   const expandCardIntoSubCanvas = useCallback(
     (nodeId: string, prompt = "") => {
       const board = boardRef.current;
-      if (!board || !enabled || isOffline || busy) return;
+      if (!board || !enabled || isOffline || busy || busyRef.current) return;
       const nextPath = [...path, nodeId];
       const chain = resolveLayerChain(board, nextPath);
       const targetLayer = chain[chain.length - 1]?.layer;
@@ -427,7 +445,7 @@ export function useAiGenerate({
     async (prompt: string) => {
       const clean = prompt.trim();
       const board = boardRef.current;
-      if (!clean || !board || !enabled || isOffline || busy) return;
+      if (!clean || !board || !enabled || isOffline || busy || busyRef.current) return;
       const req = await buildPatchLayerRequest(board, path, selectedIds, clean);
       await startJob(req, board.id, path);
     },
