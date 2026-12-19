@@ -30,7 +30,7 @@ func (s *BoardStorage) ensureInitLocked() error {
 	}
 	if _, err := os.Stat(s.indexPath); os.IsNotExist(err) {
 		starterID := "board-" + strconv.FormatInt(time.Now().UnixMilli(), 36)
-		starter := CreateStarterBoard(starterID)
+		starter := CreateStarterBoardForLocale(starterID, s.initLocale)
 		if err := s.writeBoardFilesLocked(starter); err != nil {
 			return err
 		}

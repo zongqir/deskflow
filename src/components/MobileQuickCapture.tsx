@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { ArrowUp, CornerDownRight, Loader2, Sparkles, X } from "lucide-react";
 import { getQuickCaptureDateTokens } from "../../shared/deadline.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 export interface CaptureParentTarget {
   id: string;
@@ -48,19 +49,20 @@ export const MobileQuickCapture: React.FC<MobileQuickCaptureProps> = ({
   onClearParent,
   onSubmit,
 }) => {
-  const dateTokens = useMemo(() => getQuickCaptureDateTokens(), []);
+  const { locale, t } = useI18n();
+  const dateTokens = useMemo(() => getQuickCaptureDateTokens(undefined, locale), [locale]);
   const showAiMode = aiEnabled && !captureParent && (aiActive || aiBusy);
   const canSubmit = showAiMode
     ? !aiBusy && (Boolean(quickText.trim()) || (aiIsExpand && aiAllowEmptySubmit))
     : Boolean(quickText.trim());
   const aiStatusLabel =
     aiBusyStage === "compiling"
-      ? "编译排布…"
+      ? t("ai.stageCompiling")
       : aiBusyStage === "retrying"
-        ? "校验修正…"
+        ? t("ai.stageRetrying")
         : aiIsExpand
-          ? "拆解子空间…"
-          : "AI 推演画布…";
+          ? t("ai.stageExpanding")
+          : t("ai.stageThinking");
 
   return (
     <div
@@ -95,7 +97,7 @@ export const MobileQuickCapture: React.FC<MobileQuickCaptureProps> = ({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => quickInputRef.current?.blur()}
           >
-            收起
+            {t("mobile.captureCollapse")}
           </button>
         </div>
       )}
@@ -105,14 +107,14 @@ export const MobileQuickCapture: React.FC<MobileQuickCaptureProps> = ({
           <div className="df-m-capture-ctx" data-testid="mobile-capture-ctx">
             <CornerDownRight size={12} strokeWidth={2.1} className="df-m-capture-ctx-ico" />
             <span className="df-m-capture-ctx-text">
-              添加到「{captureParent.title || "未命名"}」下
+              {t("mobile.captureUnder", { title: captureParent.title || t("common.untitled") })}
             </span>
             <button
               type="button"
               className="df-m-capture-ctx-x"
               data-testid="mobile-capture-ctx-clear"
-              title="切换回添加到本层"
-              aria-label="取消分支定位"
+              title={t("mobile.captureResetLayerTip")}
+              aria-label={t("mobile.captureResetLayerAria")}
               onMouseDown={(e) => e.preventDefault()}
               onClick={onClearParent}
             >
@@ -136,11 +138,11 @@ export const MobileQuickCapture: React.FC<MobileQuickCaptureProps> = ({
               placeholder={
                 showAiMode
                   ? aiIsExpand
-                    ? "补充拆解方向…"
-                    : "说说想干什么，AI 铺盘…"
+                    ? t("mobile.captureAiExpandPh")
+                    : t("mobile.captureAiDraftPh")
                   : captureParent
-                    ? "输入子节点内容…"
-                    : "记一条新事项…"
+                    ? t("mobile.captureChildPh")
+                    : t("mobile.captureNewPh")
               }
               value={quickText}
               onFocus={() => onFocusChange(true)}
@@ -155,7 +157,7 @@ export const MobileQuickCapture: React.FC<MobileQuickCaptureProps> = ({
               className={`df-m-quick-ai-btn${showAiMode ? " active" : ""}`}
               data-testid="mobile-capture-ai-toggle"
               aria-pressed={showAiMode}
-              aria-label={showAiMode ? "切回速记" : "AI 一句话铺盘"}
+              aria-label={showAiMode ? t("mobile.captureToNoteAria") : t("mobile.captureToAiAria")}
               disabled={aiBusy}
               onMouseDown={(e) => e.preventDefault()}
               onClick={onToggleAi}
@@ -175,7 +177,7 @@ export const MobileQuickCapture: React.FC<MobileQuickCaptureProps> = ({
               data-testid="mobile-capture-ai-cancel"
               onClick={onCancelAi}
             >
-              取消
+              {t("common.cancel")}
             </button>
           ) : (
             <button
@@ -184,8 +186,20 @@ export const MobileQuickCapture: React.FC<MobileQuickCaptureProps> = ({
               data-testid="mobile-capture-submit"
               disabled={!canSubmit}
               onMouseDown={(e) => e.preventDefault()}
-              aria-label={showAiMode ? "AI 生成" : captureParent ? "添加到分支" : "添加到当前盘面"}
-              title={showAiMode ? "AI 生成" : captureParent ? "添加到分支" : "添加到当前盘面"}
+              aria-label={
+                showAiMode
+                  ? t("mobile.captureSubmitAi")
+                  : captureParent
+                    ? t("mobile.captureSubmitBranch")
+                    : t("mobile.captureSubmitBoard")
+              }
+              title={
+                showAiMode
+                  ? t("mobile.captureSubmitAi")
+                  : captureParent
+                    ? t("mobile.captureSubmitBranch")
+                    : t("mobile.captureSubmitBoard")
+              }
             >
               <ArrowUp size={16} strokeWidth={2.4} />
             </button>

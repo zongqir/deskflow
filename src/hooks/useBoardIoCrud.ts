@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import type { Board, BoardSummary } from "../../shared/types.js";
+import { t } from "../../shared/i18n/index.js";
 import { api, ApiError } from "../api/client.js";
 import { isDemoMode } from "../api/demoState.js";
 import { saveOfflineBoard } from "../domain/index.js";
@@ -59,7 +60,7 @@ export function useBoardIoCrud({
         setBoards(res.boards);
         if (!isDemoMode()) broadcastTabSync({ type: "boards_changed" });
       } catch {
-        showToast("保存盘面排序失败");
+        showToast(t("toast.reorderFailed"));
       }
     },
     [isOfflineRef, setBoards, showToast]
@@ -68,7 +69,7 @@ export function useBoardIoCrud({
   const handleDuplicateBoard = useCallback(
     async (id: string, opts?: { asTemplate?: boolean }) => {
       if (isOfflineRef.current) {
-        showToast("离线模式暂不支持复制盘面");
+        showToast(t("toast.offlineNoDuplicate"));
         return;
       }
       try {
@@ -78,11 +79,11 @@ export function useBoardIoCrud({
         onApplyRestoredBoard(res.board, res.summary, {
           activate: true,
           toastText: opts?.asTemplate
-            ? `已按模板结构新建「${res.board.name}」`
-            : `已复制为「${res.board.name}」`,
+            ? t("toast.duplicatedTemplate", { name: res.board.name })
+            : t("toast.duplicatedBoard", { name: res.board.name }),
         });
       } catch {
-        showToast("复制盘面失败");
+        showToast(t("toast.duplicateFailed"));
       }
     },
     [boardRef, flushSave, isOfflineRef, onApplyRestoredBoard, showToast]
@@ -93,12 +94,12 @@ export function useBoardIoCrud({
       try {
         const name = await exportSingleBoardJson(id, boardRef.current, isOfflineRef.current);
         if (!name) {
-          showToast("无法读取该盘面内容");
+          showToast(t("toast.readBoardFailed"));
           return;
         }
-        showToast(`已导出「${name}」JSON`);
+        showToast(t("toast.exportedJson", { name }));
       } catch {
-        showToast("导出 JSON 失败");
+        showToast(t("toast.exportJsonFailed"));
       }
     },
     [boardRef, isOfflineRef, showToast]
@@ -107,7 +108,7 @@ export function useBoardIoCrud({
   const handleImportBoardJson = useCallback(
     async (file: File) => {
       if (isOfflineRef.current) {
-        showToast("离线模式暂不支持导入盘面");
+        showToast(t("toast.offlineNoImport"));
         return;
       }
       try {
@@ -117,7 +118,7 @@ export function useBoardIoCrud({
           file.type === "application/x-zip-compressed";
         if (isZip) {
           if (isDemoMode()) {
-            showToast("本地模式仅支持导入单个 .json 盘面");
+            showToast(t("toast.demoJsonOnly"));
             return;
           }
           await flushSave();
@@ -126,14 +127,14 @@ export function useBoardIoCrud({
           broadcastTabSync({ type: "boards_changed" });
           onApplyRestoredBoard(res.activeBoard, res.activeSummary, {
             activate: true,
-            toastText: `已从全库备份恢复 ${res.importedCount} 张盘面`,
+            toastText: t("toast.importedZip", { count: res.importedCount }),
           });
           return;
         }
         const text = await file.text();
         const parsed = JSON.parse(text) as Partial<Board>;
         if (!parsed || typeof parsed !== "object" || !parsed.root || !Array.isArray(parsed.root.nodes)) {
-          showToast("文件格式不合法：需要有效的 DeskFlow JSON 或 ZIP 备份");
+          showToast(t("toast.invalidImportFile"));
           return;
         }
         await flushSave();
@@ -141,10 +142,10 @@ export function useBoardIoCrud({
         if (!isDemoMode()) broadcastTabSync({ type: "boards_changed" });
         onApplyRestoredBoard(res.board, res.summary, {
           activate: true,
-          toastText: `已导入「${res.board.name}」`,
+          toastText: t("toast.importedBoard", { name: res.board.name }),
         });
       } catch {
-        showToast("导入失败：请确认选择的是有效的 DeskFlow JSON 或 ZIP 文件");
+        showToast(t("toast.importFailed"));
       }
     },
     [flushSave, isOfflineRef, onApplyRestoredBoard, setBoards, showToast]
@@ -152,7 +153,7 @@ export function useBoardIoCrud({
 
   const handleExportWorkspaceZip = useCallback(async () => {
     if (isOfflineRef.current) {
-      showToast("离线模式暂不支持打包导出全库");
+      showToast(t("toast.offlineNoExportAll"));
       return;
     }
     try {
@@ -160,9 +161,9 @@ export function useBoardIoCrud({
       const blob = await api.exportWorkspaceZip();
       const today = new Date().toISOString().slice(0, 10);
       triggerBlobDownload(blob, `deskflow-workspace-${today}.zip`);
-      showToast("已打包导出全部盘面 (ZIP)");
+      showToast(t("toast.exportedZip"));
     } catch {
-      showToast("全库打包导出失败");
+      showToast(t("toast.exportZipFailed"));
     }
   }, [flushSave, isOfflineRef, showToast]);
 
@@ -171,7 +172,7 @@ export function useBoardIoCrud({
       const cur = boardRef.current;
       if (!cur || nodeIds.length === 0) return;
       if (isOfflineRef.current || !navigator.onLine) {
-        showToast("离线模式暂不支持跨盘移动卡片");
+        showToast(t("toast.offlineNoMove"));
         return;
       }
       try {
@@ -205,15 +206,15 @@ export function useBoardIoCrud({
           broadcastTabSync({ type: "board_saved", boardId: res.targetBoard.id, rev: res.targetBoard.rev });
         }
         broadcastTabSync({ type: "boards_changed" });
-        showToast(`已将 ${res.movedCount} 张卡片移至「${res.targetSummary.name}」`, {
-          actionLabel: "去查看",
+        showToast(t("toast.movedCards", { count: res.movedCount, name: res.targetSummary.name }), {
+          actionLabel: t("toast.goView"),
           onAction: () => void onSelectBoard(targetBoardId),
         });
       } catch (err) {
         if (err instanceof ApiError && err.status === 409) {
-          showToast("源盘面已在其他设备更新，请刷新后再移动");
+          showToast(t("toast.moveConflict"));
         } else {
-          showToast("跨盘移动卡片失败，请稍后重试");
+          showToast(t("toast.moveFailed"));
         }
       }
     },

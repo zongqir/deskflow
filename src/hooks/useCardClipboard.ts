@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from "react";
 import type { Board, CanvasLayer, CardNode, EdgeItem, StageFrame, ViewportState } from "../../shared/types.js";
 import { boardToMarkdownMirror, extractTitleFromHtml } from "../../shared/markdown.js";
+import { getLocale, t } from "../../shared/i18n/index.js";
 import { escapeHtmlText } from "../../shared/sanitize.js";
 import { extractDeadlineFromText } from "../../shared/deadline.js";
 import { api } from "../api/client.js";
@@ -87,8 +88,8 @@ export function useCardClipboard({
       const selSet = new Set(selNodes.map((n) => n.id));
       const internalEdges = currentLayer.edges.filter((e) => selSet.has(e.from) && selSet.has(e.to));
       const plainParts: string[] = [];
-      for (const f of selFrames) plainParts.push(f.title.trim() || "[底框]");
-      for (const n of selNodes) plainParts.push(n.title || extractTitleFromHtml(n.html, "空白卡片"));
+      for (const f of selFrames) plainParts.push(f.title.trim() || t("common.frameTag"));
+      for (const n of selNodes) plainParts.push(n.title || extractTitleFromHtml(n.html, t("common.blankCard")));
       const plainSummary = plainParts.join("\n");
       const clip: ClipboardPayload = {
         nodes: structuredClone(selNodes),
@@ -108,15 +109,19 @@ export function useCardClipboard({
         onDeleteNodes(Array.from(selSet), { silent: true });
         showToast(
           topFrameCount > 0
-            ? `已剪切 ${topFrameCount} 个底框${selNodes.length > 0 ? `（含 ${selNodes.length} 张卡片）` : ""}`
-            : `已剪切 ${selNodes.length} 张卡片（可跨盘 Ctrl+V 粘贴）`,
+            ? selNodes.length > 0
+              ? t("toast.cutFramesWithCards", { frames: topFrameCount, cards: selNodes.length })
+              : t("toast.cutFrames", { frames: topFrameCount })
+            : t("toast.cutCards", { count: selNodes.length }),
           { undo: true }
         );
       } else {
         showToast(
           topFrameCount > 0
-            ? `已复制 ${topFrameCount} 个底框${selNodes.length > 0 ? `（含 ${selNodes.length} 张卡片）` : ""}`
-            : `已复制 ${selNodes.length} 张卡片（含内部连线与子画布）`
+            ? selNodes.length > 0
+              ? t("toast.copiedFramesWithCards", { frames: topFrameCount, cards: selNodes.length })
+              : t("toast.copiedFrames", { frames: topFrameCount })
+            : t("toast.copiedCards", { count: selNodes.length })
         );
       }
     },
@@ -216,8 +221,10 @@ export function useCardClipboard({
         useUiTransientStore.getState().setSelectedFrameIds(new Set(topPastedFrameIds));
         showToast(
           topPastedFrameIds.length > 0
-            ? `已粘贴 ${topPastedFrameIds.length} 个底框${cloned.nodes.length > 0 ? `（含 ${cloned.nodes.length} 张卡片）` : ""}`
-            : `已粘贴 ${cloned.nodes.length} 张卡片`,
+            ? cloned.nodes.length > 0
+              ? t("toast.pastedFramesWithCards", { frames: topPastedFrameIds.length, cards: cloned.nodes.length })
+              : t("toast.pastedFrames", { frames: topPastedFrameIds.length })
+            : t("toast.pastedCards", { count: cloned.nodes.length }),
           { undo: true }
         );
         return;
@@ -265,7 +272,7 @@ export function useCardClipboard({
       );
       setSelectedIds(new Set(createdIds));
       showToast(
-        createdIds.length > 1 ? `已粘贴拆分为 ${createdIds.length} 张卡片` : "已从剪贴板创建卡片",
+        createdIds.length > 1 ? t("toast.pastedSplit", { count: createdIds.length }) : t("toast.pastedOne"),
         { undo: true }
       );
     },
@@ -312,10 +319,11 @@ export function useCardClipboard({
   const handleCopyBoardMarkdown = useCallback(
     async (id: string) => {
       const current = boardRef.current;
+      const loc = getLocale();
       if (current && current.id === id) {
-        const md = boardToMarkdownMirror(current);
+        const md = boardToMarkdownMirror(current, loc);
         const ok = await copyTextWithFallback(md);
-        showToast(ok ? `已复制「${current.name}」完整 Markdown` : "复制失败，请检查剪贴板权限");
+        showToast(ok ? t("toast.copiedBoardMd", { name: current.name }) : t("toast.copyFailed"));
         return;
       }
 
@@ -338,14 +346,14 @@ export function useCardClipboard({
           const textBlobPromise = loadTarget().then((loaded) => {
             if (!loaded) throw new Error("BOARD_UNAVAILABLE");
             resolvedName = loaded.name;
-            return new Blob([boardToMarkdownMirror(loaded)], { type: "text/plain" });
+            return new Blob([boardToMarkdownMirror(loaded, loc)], { type: "text/plain" });
           });
           await navigator.clipboard.write([new ClipboardItem({ "text/plain": textBlobPromise })]);
-          showToast(`已复制「${resolvedName || "盘面"}」完整 Markdown`);
+          showToast(t("toast.copiedBoardMd", { name: resolvedName || t("common.board") }));
           return;
         } catch (err) {
           if (err instanceof Error && err.message === "BOARD_UNAVAILABLE") {
-            showToast("当前离线且该盘面尚无本地缓存，无法复制");
+            showToast(t("toast.offlineNoCopyMd"));
             return;
           }
         }
@@ -353,11 +361,11 @@ export function useCardClipboard({
 
       const target = await loadTarget();
       if (!target) {
-        showToast("当前离线且该盘面尚无本地缓存，无法复制");
+        showToast(t("toast.offlineNoCopyMd"));
         return;
       }
-      const ok = await copyTextWithFallback(boardToMarkdownMirror(target));
-      showToast(ok ? `已复制「${target.name}」完整 Markdown` : "复制失败，请检查剪贴板权限");
+      const ok = await copyTextWithFallback(boardToMarkdownMirror(target, loc));
+      showToast(ok ? t("toast.copiedBoardMd", { name: target.name }) : t("toast.copyFailed"));
     },
     [boardRef, copyTextWithFallback, isOfflineRef, showToast]
   );

@@ -38,7 +38,10 @@ export async function runMobileCanvasAndStressSuite({
     return { edgeCount: paths.length, minSpan: spans.length ? Math.round(Math.min(...spans)) : 0, zoomLabel, zoomPctText, overlapPairs };
   })()`);
   const openZoomPct = parseInt(mobileCanvasEdges.zoomPctText, 10) || 0;
-  assert.ok(mobileCanvasEdges.zoomLabel.includes("复位"), `Mobile reset pill must show clear 复位 label, got "${mobileCanvasEdges.zoomLabel}"`);
+  assert.ok(
+    mobileCanvasEdges.zoomLabel.includes("Fit") || mobileCanvasEdges.zoomLabel.includes("复位"),
+    `Mobile reset pill must show clear Fit / 复位 label, got "${mobileCanvasEdges.zoomLabel}"`
+  );
   assert.ok(openZoomPct >= 80, `Mobile canvas opened too small (${openZoomPct}%, expected >=80% readable scale)`);
   assert.equal(mobileCanvasEdges.overlapPairs, 0, `Mobile canvas cards overlapped (${mobileCanvasEdges.overlapPairs} pairs)`);
   assert.ok(mobileCanvasEdges.edgeCount >= 14, `Expected >=14 canvas edges, got ${mobileCanvasEdges.edgeCount}`);

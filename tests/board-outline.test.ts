@@ -66,7 +66,7 @@ describe("buildBoardOutline", () => {
     );
 
     const stages = model.rows.filter((r) => r.kind === "stage");
-    expect(stages.map((s) => s.title)).toEqual(["阶段一", "阶段二", "自由画布"]);
+    expect(stages.map((s) => s.title)).toEqual(["阶段一", "阶段二", "Free canvas"]);
 
     const rowB = model.rows.find((r) => r.nodeId === "b")!;
     expect(rowB.parentRowId).toBe("stage::f2");

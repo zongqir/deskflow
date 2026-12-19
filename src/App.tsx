@@ -36,8 +36,10 @@ import { useShareTarget } from "./hooks/useShareTarget.js";
 import { useEditDraftRecovery } from "./hooks/useEditDraftRecovery.js";
 import { usePortalActions } from "./hooks/usePortalActions.js";
 import { useUiTransientStore } from "./store/useUiTransientStore.js";
+import { useI18n } from "./hooks/useLocale.js";
 
 export const App: React.FC = () => {
+  const { t } = useI18n();
   const isMobile = useIsMobile();
   useNativeTouchGuard(isMobile);
   const visualKb = useVisualViewport(isMobile);
@@ -157,7 +159,7 @@ export const App: React.FC = () => {
     mutateBoard, setSelectedIds, onSelectBoard: session.handleSelectBoard,
     onJumpToHit: (hit) => void session.handleJumpToSearchHit(hit, handlePrepareJump, selectSingleNode),
     onApplyRestoredBoard: (restored, summary) =>
-      session.handleApplyRestoredBoard(restored, summary, { activate: false, toastText: `已还原「${restored.name}」` }),
+      session.handleApplyRestoredBoard(restored, summary, { activate: false, toastText: t("toast.restoredBoard", { name: restored.name }) }),
     showToast: prefs.showToast,
   });
 
@@ -220,7 +222,7 @@ export const App: React.FC = () => {
 
   const isEmptyLayer = currentLayer.nodes.length === 0 && (currentLayer.frames?.length ?? 0) === 0;
   const imageExport = useCanvasImageExport({
-    stageRef, boardName: board?.name ?? "DeskFlow", layerTitle: currentCrumb?.title ?? board?.name ?? "画布",
+    stageRef, boardName: board?.name ?? "DeskFlow", layerTitle: currentCrumb?.title ?? board?.name ?? t("common.canvas"),
     currentLayer, focusOnly, spotlightChain, showToast: prefs.showToast,
   });
   const canUseAi = Boolean(ai.enabled && !session.isOffline);
@@ -376,7 +378,7 @@ export const App: React.FC = () => {
         poppedId={prefs.poppedId} poppedKind={prefs.poppedKind} spotlightNodeId={spotlightNodeId}
         spotlightAnchorNode={spotlightAnchorNode} spotlightChain={spotlightChain} activeOrb={orbs.activeOrb}
         attachedOrbs={orbs.attachedOrbs}
-        aiExpandTargetTitle={expandableSelectedNode ? (expandableSelectedNode.title.trim() || "当前卡片") : null}
+        aiExpandTargetTitle={expandableSelectedNode ? (expandableSelectedNode.title.trim() || t("common.thisCard")) : null}
         aiBusy={ai.busy} aiBusyStage={ai.busyStage} aiError={ai.error}
         aiAllowEmptyExpand={parentNodeText.length >= 6}
         onAiSubmitCurrentLayer={canUseAi ? aiSubmitCurrentLayer : undefined}
@@ -408,7 +410,7 @@ export const App: React.FC = () => {
         onScrollHeaderChange={setMobileListScrolled}
         boards={session.boards} portalRelations={portal.relations} portalReturn={portal.activeReturn}
         backlinks={portal.backlinks} portalPickerOpen={Boolean(portal.pickerTarget)}
-        portalPickerTitle={portal.pickerTarget?.mode === "rebind" ? "更换关联目标" : "关联画布或跨盘卡片"}
+        portalPickerTitle={portal.pickerTarget?.mode === "rebind" ? t("portalPicker.titleRebind") : t("portalPicker.titleDefault")}
         onReturnPortalSource={portal.returnToSourceBoard} onJumpBacklink={portal.jumpToBacklink}
         onClosePortalPicker={portal.closePortalPicker} onSelectPortalFromPicker={portal.handleSelectPortalFromPicker}
         viewOps={viewOps} nodeOps={nodeOps} edgeOps={edgeOps} frameOps={frameOps}

@@ -3,22 +3,24 @@ import { Archive, ArrowUpRight, Check, Link2, Link2Off, RotateCcw, Trash2, Unlin
 import type { CardNode } from "../../shared/types.js";
 import type { ResolvedPortalView } from "../domain/index.js";
 import type { SingleBarLayout } from "./canvasGeometry.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 export const NodeOpticalGlyph: React.FC<{ node: CardNode; decorative?: boolean }> = ({
   node,
   decorative = false,
 }) => {
+  const { t } = useI18n();
   if (node.done) {
     return (
-      <span className="df-glyph df-glyph-done" aria-label={decorative ? undefined : "已了结"}>
+      <span className="df-glyph df-glyph-done" aria-label={decorative ? undefined : t("orb.done.label")}>
         <Check size={10.5} strokeWidth={2.8} aria-hidden="true" />
       </span>
     );
   }
-  if (node.flow === "active") return <span className="df-glyph df-glyph-active" aria-label={decorative ? undefined : "在推"} />;
-  if (node.flow === "fuzzy") return <span className="df-glyph df-glyph-fuzzy" aria-label={decorative ? undefined : "模糊"} />;
-  if (node.flow === "waiting") return <span className="df-glyph df-glyph-waiting" aria-label={decorative ? undefined : "阻塞"} />;
-  if (node.weight === 1) return <span className="df-glyph df-glyph-core" aria-label={decorative ? undefined : "核心"} />;
+  if (node.flow === "active") return <span className="df-glyph df-glyph-active" aria-label={decorative ? undefined : t("orb.active.short")} />;
+  if (node.flow === "fuzzy") return <span className="df-glyph df-glyph-fuzzy" aria-label={decorative ? undefined : t("orb.fuzzy.short")} />;
+  if (node.flow === "waiting") return <span className="df-glyph df-glyph-waiting" aria-label={decorative ? undefined : t("orb.waiting.short")} />;
+  if (node.weight === 1) return <span className="df-glyph df-glyph-core" aria-label={decorative ? undefined : t("orb.core.short")} />;
   return null;
 };
 
@@ -45,6 +47,7 @@ export const PortalActionBar: React.FC<PortalActionBarProps> = ({
   onRestorePortalTrash,
   onDelete,
 }) => {
+  const { t } = useI18n();
   const canJump = portalView && (portalView.status === "live" || portalView.status === "archived");
   const canRestore = portalView?.status === "trashed" && Boolean(portalView.trashId);
   return (
@@ -63,26 +66,26 @@ export const PortalActionBar: React.FC<PortalActionBarProps> = ({
       onDoubleClick={(e) => e.stopPropagation()}
     >
       {canJump && onOpenPortal && (
-        <button type="button" className="df-nab-btn" data-testid="portal-act-open" title="前往目标画布" onClick={() => onOpenPortal(node)}>
+        <button type="button" className="df-nab-btn" data-testid="portal-act-open" title={t("portal.openTip")} onClick={() => onOpenPortal(node)}>
           <ArrowUpRight size={14} strokeWidth={1.75} />
         </button>
       )}
       {canRestore && onRestorePortalTrash && portalView?.trashId && (
-        <button type="button" className="df-nab-btn" data-testid="portal-act-restore" title="从回收站恢复该画布" onClick={() => onRestorePortalTrash(portalView.trashId!, node.id)}>
+        <button type="button" className="df-nab-btn" data-testid="portal-act-restore" title={t("portal.restoreTip")} onClick={() => onRestorePortalTrash(portalView.trashId!, node.id)}>
           <RotateCcw size={14} strokeWidth={1.75} />
         </button>
       )}
       {onRebindPortal && (
-        <button type="button" className="df-nab-btn" data-testid="portal-act-rebind" title="更换关联目标" onClick={() => onRebindPortal(node.id)}>
+        <button type="button" className="df-nab-btn" data-testid="portal-act-rebind" title={t("portal.rebindTip")} onClick={() => onRebindPortal(node.id)}>
           <Link2 size={14} strokeWidth={1.75} />
         </button>
       )}
       {onConvertPortalToCard && (
-        <button type="button" className="df-nab-btn" data-testid="portal-act-convert" title="转为普通卡片（保留连线）" onClick={() => onConvertPortalToCard(node.id)}>
+        <button type="button" className="df-nab-btn" data-testid="portal-act-convert" title={t("portal.convertTip")} onClick={() => onConvertPortalToCard(node.id)}>
           <Unlink size={14} strokeWidth={1.75} />
         </button>
       )}
-      <button type="button" className="df-nab-btn" data-testid="node-act-delete" title="移除传送门" onClick={() => onDelete(node.id)}>
+      <button type="button" className="df-nab-btn" data-testid="node-act-delete" title={t("portal.removeTip")} onClick={() => onDelete(node.id)}>
         <Trash2 size={14} strokeWidth={1.75} />
       </button>
     </div>
@@ -96,6 +99,7 @@ interface PortalCardBodyProps {
 }
 
 export const PortalCardBody: React.FC<PortalCardBodyProps> = ({ node, view, onOpenPortal }) => {
+  const { t } = useI18n();
   const isBroken = view.status === "missing" || view.status === "trashed";
   const isArchived = view.status === "archived";
   const isAllDone =
@@ -113,17 +117,17 @@ export const PortalCardBody: React.FC<PortalCardBodyProps> = ({ node, view, onOp
 
   const countText =
     view.status === "trashed"
-      ? "在回收站"
+      ? t("portal.inTrash")
       : view.status === "missing"
-        ? "已移除"
+        ? t("portal.removed")
         : isArchived
-          ? "已归档"
+          ? t("common.archived")
           : view.kind === "board"
             ? view.totalCount === 0
-              ? "空画布"
+              ? t("portal.emptyBoard")
               : view.doneCount > 0
                 ? `${view.doneCount}/${view.totalCount}`
-                : `${view.totalCount} 项`
+                : t("common.itemCount", { count: view.totalCount })
             : view.boardName || "";
 
   return (
@@ -157,8 +161,8 @@ export const PortalCardBody: React.FC<PortalCardBodyProps> = ({ node, view, onOp
           type="button"
           className="df-portal-jump"
           data-testid="portal-card-jump"
-          aria-label={isBroken ? "查看断链状态" : `前往 ${view.title}`}
-          title={isBroken ? "目标不可达" : "点击穿梭前往"}
+          aria-label={isBroken ? t("portal.brokenAria") : t("portal.goToAria", { title: view.title })}
+          title={isBroken ? t("portal.brokenTip") : t("portal.jumpTip")}
           onPointerDown={(e) => {
             if (e.button === 0) e.stopPropagation();
           }}
@@ -213,16 +217,16 @@ export const PortalCardBody: React.FC<PortalCardBodyProps> = ({ node, view, onOp
             {view.kind === "card"
               ? isBroken
                 ? view.status === "trashed"
-                  ? "来源画布在回收站"
-                  : "目标卡片已移除"
+                  ? t("portal.cardBoardInTrash")
+                  : t("portal.cardRemoved")
                 : `${view.boardName ?? ""}${view.cardTrail?.length ? ` › ${view.cardTrail.join(" › ")}` : ""}`
               : isBroken
                 ? view.status === "trashed"
-                  ? "画布在回收站 · 可一键恢复"
-                  : "原画布已删除 · 可转普通卡"
+                  ? t("portal.boardInTrash")
+                  : t("portal.boardRemoved")
                 : isArchived
-                  ? "历史归档画布"
-                  : "跨画布传送门"}
+                  ? t("portal.archivedBoard")
+                  : t("portal.crossBoardPortal")}
           </span>
         )}
         {countText && (

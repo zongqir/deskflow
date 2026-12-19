@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Copy, KeyRound, Plus, Trash2, X } from "lucide-react";
 import { api, ApiError, type ApiTokenInfo } from "../api/client.js";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { usePresenceExiting } from "../hooks/useAnimatedMount.js";
 
 interface TokenModalProps {
@@ -27,6 +28,7 @@ function formatShortDate(iso?: string): string {
 }
 
 export const TokenModal: React.FC<TokenModalProps> = ({ open, onClose }) => {
+  const { t } = useI18n();
   const [tokens, setTokens] = useState<ApiTokenInfo[]>([]);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -47,11 +49,11 @@ export const TokenModal: React.FC<TokenModalProps> = ({ open, onClose }) => {
       const res = await api.listTokens();
       setTokens(res.tokens ?? []);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "加载密钥列表失败");
+      setError(err instanceof ApiError ? err.message : t("tokens.errLoad"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     if (!open) {
@@ -97,7 +99,7 @@ export const TokenModal: React.FC<TokenModalProps> = ({ open, onClose }) => {
       setLabel("");
       setTokens((prev) => [res.token, ...prev]);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "签发密钥失败");
+      setError(err instanceof ApiError ? err.message : t("tokens.errCreate"));
     } finally {
       setCreating(false);
     }
@@ -110,7 +112,7 @@ export const TokenModal: React.FC<TokenModalProps> = ({ open, onClose }) => {
       if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => setCopiedMode(null), 2000);
     } catch {
-      setError("剪贴板不可用，请手动选中复制");
+      setError(t("tokens.errClipboard"));
     }
   };
 
@@ -129,7 +131,7 @@ export const TokenModal: React.FC<TokenModalProps> = ({ open, onClose }) => {
       await api.revokeToken(id);
       setTokens((prev) => prev.filter((t) => t.id !== id));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "吊销密钥失败");
+      setError(err instanceof ApiError ? err.message : t("tokens.errRevoke"));
     }
   };
 
@@ -147,16 +149,16 @@ export const TokenModal: React.FC<TokenModalProps> = ({ open, onClose }) => {
         data-testid="token-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="API 密钥管理"
+        aria-label={t("tokens.aria")}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="df-help-head">
           <span className="df-token-title">
             <KeyRound size={14} strokeWidth={1.9} />
-            <span>API 密钥 · desk-cli</span>
+            <span>{t("tokens.title")}</span>
           </span>
-          <button type="button" className="df-icon-btn" onClick={onClose} aria-label="关闭">
+          <button type="button" className="df-icon-btn" onClick={onClose} aria-label={t("common.close")}>
             <X size={14} strokeWidth={1.9} />
           </button>
         </div>
@@ -168,7 +170,7 @@ export const TokenModal: React.FC<TokenModalProps> = ({ open, onClose }) => {
             data-testid="token-label-input"
             value={label}
             maxLength={32}
-            placeholder="设备或用途备注…"
+            placeholder={t("tokens.placeholder")}
             onChange={(e) => setLabel(e.target.value)}
             onKeyDown={(e) => e.stopPropagation()}
           />
@@ -179,7 +181,7 @@ export const TokenModal: React.FC<TokenModalProps> = ({ open, onClose }) => {
             disabled={creating}
           >
             <Plus size={13} strokeWidth={2} />
-            <span>{creating ? "签发中…" : "生成"}</span>
+            <span>{creating ? t("tokens.creating") : t("tokens.create")}</span>
           </button>
         </form>
 
@@ -188,7 +190,7 @@ export const TokenModal: React.FC<TokenModalProps> = ({ open, onClose }) => {
         {createdSecret && (
           <div className="df-token-secret-box" data-testid="token-created-box">
             <div className="df-token-secret-head">
-              <span>已签发 · 明文仅本次显示</span>
+              <span>{t("tokens.createdNotice")}</span>
               <div className="df-token-secret-acts">
                 <button
                   type="button"
@@ -197,7 +199,7 @@ export const TokenModal: React.FC<TokenModalProps> = ({ open, onClose }) => {
                   onClick={() => void handleCopy(authCmd, "cmd")}
                 >
                   {copiedMode === "cmd" ? <Check size={12} /> : <Copy size={12} />}
-                  <span>{copiedMode === "cmd" ? "已复制" : "复制配置命令"}</span>
+                  <span>{copiedMode === "cmd" ? t("common.copied") : t("tokens.copyCmd")}</span>
                 </button>
                 <button
                   type="button"
@@ -205,7 +207,7 @@ export const TokenModal: React.FC<TokenModalProps> = ({ open, onClose }) => {
                   onClick={() => void handleCopy(createdSecret, "raw")}
                 >
                   {copiedMode === "raw" ? <Check size={12} /> : <Copy size={12} />}
-                  <span>{copiedMode === "raw" ? "已复制" : "仅密钥"}</span>
+                  <span>{copiedMode === "raw" ? t("common.copied") : t("tokens.copyRaw")}</span>
                 </button>
               </div>
             </div>
@@ -215,21 +217,21 @@ export const TokenModal: React.FC<TokenModalProps> = ({ open, onClose }) => {
 
         <div className="df-token-list">
           {loading ? (
-            <div className="df-token-empty">加载中…</div>
+            <div className="df-token-empty">{t("common.loading")}</div>
           ) : tokens.length === 0 ? (
-            <div className="df-token-empty">暂无启用密钥</div>
+            <div className="df-token-empty">{t("tokens.empty")}</div>
           ) : (
             tokens.map((tok) => (
               <div key={tok.id} className="df-token-row" data-testid="token-row">
                 <div className="df-token-meta">
                   <div className="df-token-label">
                     <span>{tok.label}</span>
-                    {tok.source === "env" && <span className="df-token-src">环境变量</span>}
+                    {tok.source === "env" && <span className="df-token-src">{t("tokens.sourceEnv")}</span>}
                   </div>
                   <div className="df-token-sub">
                     <code>{tok.prefix}</code>
                     {tok.createdAt && <span> · {formatShortDate(tok.createdAt)}</span>}
-                    {tok.lastUsedAt && <span> · 最近使用 {formatShortDate(tok.lastUsedAt)}</span>}
+                    {tok.lastUsedAt && <span>{t("tokens.lastUsed", { date: formatShortDate(tok.lastUsedAt) })}</span>}
                   </div>
                 </div>
                 {tok.source === "ui" && (
@@ -241,14 +243,14 @@ export const TokenModal: React.FC<TokenModalProps> = ({ open, onClose }) => {
                         data-testid="token-confirm-revoke-btn"
                         onClick={() => void handleRevoke(tok.id)}
                       >
-                        确认吊销？
+                        {t("tokens.confirmRevoke")}
                       </button>
                     ) : (
                       <button
                         type="button"
                         className="df-board-act danger"
                         data-testid="token-revoke-btn"
-                        title="立即吊销此密钥"
+                        title={t("tokens.revokeTip")}
                         onClick={() => armRevoke(tok.id)}
                       >
                         <Trash2 size={13} strokeWidth={1.8} />

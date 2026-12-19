@@ -13,7 +13,8 @@ import type { FrameTint } from "../../shared/types.js";
 import type { Point } from "../domain/geometry.js";
 import { useWarmTooltip } from "../hooks/useWarmTooltip.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
-import { FRAME_TINT_OPTIONS } from "./canvasTypes.js";
+import { useI18n } from "../hooks/useLocale.js";
+import { getFrameTintOptions } from "./canvasTypes.js";
 
 interface MultiSelectBarProps {
   barRef?: React.RefObject<HTMLDivElement | null>;
@@ -50,19 +51,21 @@ export const MultiSelectBar: React.FC<MultiSelectBarProps> = ({
     },
     [barRef]
   );
+  const { locale, t } = useI18n();
+  const tintOptions = getFrameTintOptions(locale);
   const barTip = useWarmTooltip(localRef);
   const selectedFrameIds = useUiTransientStore((s) => s.selectedFrameIds);
   const hasFramesSelected = selectedFrameIds.size > 0;
   const totalSelectedCount = selectedIds.size + selectedFrameIds.size;
   const ids = Array.from(selectedIds);
-  const frameTip = barTip.bindTip("框成底框");
-  const layoutTip = barTip.bindTip("局部整理");
-  const alignTip = barTip.bindTip("排齐");
-  const wrapTip = barTip.bindTip("收进母卡");
-  const shapeTip = barTip.bindTip("统一形态");
-  const dueTip = barTip.bindTip("批量截止");
-  const moveTip = barTip.bindTip("移至其他盘");
-  const delTip = barTip.bindTip("删除选中", "Del");
+  const frameTip = barTip.bindTip(t("multi.frame"));
+  const layoutTip = barTip.bindTip(t("multi.layout"));
+  const alignTip = barTip.bindTip(t("multi.align"));
+  const wrapTip = barTip.bindTip(t("multi.wrap"));
+  const shapeTip = barTip.bindTip(t("multi.shape"));
+  const dueTip = barTip.bindTip(t("multi.due"));
+  const moveTip = barTip.bindTip(t("multi.move"));
+  const delTip = barTip.bindTip(t("multi.delete"), "Del");
 
   return (
     <div
@@ -85,15 +88,15 @@ export const MultiSelectBar: React.FC<MultiSelectBarProps> = ({
         <SquareDashed size={13} strokeWidth={1.85} />
       </button>
       <div className="df-tint-dots">
-        {FRAME_TINT_OPTIONS.filter((t) => t.id !== "none").map((t) => {
-          const dotTip = barTip.bindTip(`${t.label}底框`);
+        {tintOptions.filter((opt) => opt.id !== "none").map((opt) => {
+          const dotTip = barTip.bindTip(t("tint.frameLabel", { tint: opt.label }));
           return (
             <button
-              key={t.id}
+              key={opt.id}
               type="button"
-              className={`df-tint-dot t-${t.id}`}
+              className={`df-tint-dot t-${opt.id}`}
               {...dotTip}
-              onClick={() => onGroupIntoFrame(t.id)}
+              onClick={() => onGroupIntoFrame(opt.id)}
             />
           );
         })}

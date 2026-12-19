@@ -1,4 +1,5 @@
 import { createStarterBoard } from "../../shared/starterBoard.js";
+import { getLocale, t, type Locale } from "../../shared/i18n/index.js";
 import type {
   AuthMeResponse,
   AIStatusResponse,
@@ -22,16 +23,27 @@ import type { Board, BoardSummary, CanvasLayer, SaveBoardPayload } from "../../s
 import { buildWorkspaceExecutionPlan, type ExecutionItem } from "../domain/boardExecution.js";
 import { cloneBoard, computeLocalBoardSummary, updateLayerAtPath } from "../domain/index.js";
 import { searchBoardsList } from "../domain/offlineSearch.js";
-import { DEMO_USER, enterDemoMode, exitDemoMode, hasDemoQueryParam, isDemoMode } from "./demoState.js";
+import { DEMO_USER, enterDemoMode, exitDemoMode, getDemoUser, hasDemoQueryParam, isDemoMode } from "./demoState.js";
 import {
   ensureHydratedDemoState,
   loadDemoState,
   persistDemoState,
   resetDemoStorage,
+  syncUntouchedDemoStarterLocale,
   type DemoWorkspaceState,
 } from "./demoStorage.js";
 
-export { DEMO_USER, enterDemoMode, exitDemoMode, hasDemoQueryParam, isDemoMode };
+export { DEMO_USER, enterDemoMode, exitDemoMode, getDemoUser, hasDemoQueryParam, isDemoMode };
+
+export function refreshDemoStarterForLocale(
+  locale: Locale = getLocale()
+): { board: Board; summary: BoardSummary; boards: BoardSummary[] } | null {
+  const synced = syncUntouchedDemoStarterLocale(locale);
+  if (!synced) return null;
+  const starter = cloneBoard(synced.boards[synced.activeBoardId]);
+  const summary = computeLocalBoardSummary(starter);
+  return { board: starter, summary, boards: [summary] };
+}
 
 export function resetDemoSandbox(): { board: Board; summary: BoardSummary; boards: BoardSummary[] } {
   const fresh = resetDemoStorage();
@@ -104,7 +116,7 @@ export const demoApi = {
     return {
       authEnabled: true,
       authenticated: true,
-      user: DEMO_USER,
+      user: getDemoUser(),
       activeBoardId: state.activeBoardId,
       boards: orderedSummaries(state),
       boardId: active.id,
@@ -136,14 +148,14 @@ export const demoApi = {
   async getBoard(id: string): Promise<Board> {
     const state = loadDemoState();
     const found = state.boards[id];
-    if (!found) throw new Error("未找到本地盘面");
+    if (!found) throw new Error(t("demo.notFound"));
     return cloneBoard(found);
   },
 
   async getBoardMeta(id: string): Promise<BoardMetaResponse> {
     const state = loadDemoState();
     const found = state.boards[id];
-    if (!found) throw new Error("未找到本地盘面");
+    if (!found) throw new Error(t("demo.notFound"));
     return {
       id: found.id,
       name: found.name,
@@ -156,7 +168,7 @@ export const demoApi = {
   async createBoard(name?: string): Promise<BoardMutationResponse> {
     const state = loadDemoState();
     const now = new Date().toISOString();
-    const cleanName = name?.trim() || `草稿 ${Object.keys(state.boards).length + 1}`;
+    const cleanName = name?.trim() || t("demo.draftName", { n: Object.keys(state.boards).length + 1 });
     const created: Board = {
       id: newDemoBoardId(),
       name: cleanName,
@@ -183,7 +195,7 @@ export const demoApi = {
       ? cloneBoard(existing)
       : {
           id,
-          name: payload.name?.trim() || "本地盘面",
+          name: payload.name?.trim() || t("demo.localBoardName"),
           archived: false,
           createdAt: now,
           updatedAt: now,
@@ -265,7 +277,7 @@ export const demoApi = {
   ): Promise<QuickDoneResponse> {
     const state = loadDemoState();
     const existing = state.boards[boardId];
-    if (!existing) throw new Error("未找到本地盘面");
+    if (!existing) throw new Error(t("demo.notFound"));
     let nextDone = false;
     const updated = updateLayerAtPath(existing, path, (layer) => {
       const node = layer.nodes.find((n) => n.id === nodeId);
@@ -313,11 +325,13 @@ export const demoApi = {
   async duplicateBoard(id: string, opts?: { asTemplate?: boolean }): Promise<BoardMutationResponse> {
     const state = loadDemoState();
     const src = state.boards[id];
-    if (!src) throw new Error("未找到本地盘面");
+    if (!src) throw new Error(t("demo.notFound"));
     const now = new Date().toISOString();
     const copy = cloneBoard(src);
     copy.id = newDemoBoardId();
-    copy.name = opts?.asTemplate ? `${src.name}（模板复用）` : `${src.name} 副本`;
+    copy.name = opts?.asTemplate
+      ? t("demo.templateSuffix", { name: src.name })
+      : t("demo.copySuffix", { name: src.name });
     copy.archived = false;
     copy.createdAt = now;
     copy.updatedAt = now;
@@ -339,7 +353,7 @@ export const demoApi = {
     const now = new Date().toISOString();
     const imported: Board = {
       id: newDemoBoardId(),
-      name: board.name?.trim() || "导入盘面",
+      name: board.name?.trim() || t("demo.importedBoardName"),
       archived: Boolean(board.archived),
       createdAt: now,
       updatedAt: now,

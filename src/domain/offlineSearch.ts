@@ -1,6 +1,7 @@
 import type { Board, CanvasLayer, SearchHit } from "../../shared/types.js";
 import { describeDeadline } from "../../shared/deadline.js";
 import { extractTitleFromHtml, htmlToPlainText } from "../../shared/markdown.js";
+import { t } from "../../shared/i18n/index.js";
 import { loadOfflineBoard, loadOfflineSession } from "./offlineCache.js";
 
 export function tokenizeSearchQuery(query: string): string[] {
@@ -84,7 +85,7 @@ export function searchBoardsList(boards: Board[], query = "", now = new Date()):
   const walk = (board: Board, layer: CanvasLayer, idPath: string[], titleTrail: string[]) => {
     for (const n of layer.nodes) {
       const plain = htmlToPlainText(n.html);
-      const title = n.title || extractTitleFromHtml(n.html, "空白卡片");
+      const title = n.title || extractTitleFromHtml(n.html, t("common.blankCard"));
       const dueInfo = n.deadline ? describeDeadline(n.deadline, now) : null;
       const overdue = dueInfo?.urgency === "overdue";
       const urgent = Boolean(dueInfo && (dueInfo.urgency === "overdue" || dueInfo.urgency === "urgent"));

@@ -16,6 +16,7 @@ import { NodeOpticalGlyph, PortalCardBody } from "./PortalCardBody.js";
 import { useDayKey } from "../store/useBoardStore.js";
 import { useShowCardTime } from "../store/useBoardPrefsStore.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 export type { PortSide };
 
@@ -123,20 +124,21 @@ const NodeCardInner: React.FC<NodeCardProps> = ({
     return () => ro.disconnect();
   }, [shape, node.html, editing]);
 
+  const { locale, t } = useI18n();
   const dayKey = useDayKey();
   const showCardTime = useShowCardTime();
   const todayDate = useMemo(() => parseIsoDate(dayKey) ?? new Date(), [dayKey]);
   const radar = useMemo(() => computeNestedRadar(node.children), [node.children]);
   const dueInfo = useMemo(
-    () => resolveCardDeadlineView(node.deadline, node.done, todayDate),
-    [node.deadline, node.done, todayDate]
+    () => resolveCardDeadlineView(node.deadline, node.done, todayDate, locale),
+    [locale, node.deadline, node.done, todayDate]
   );
   const createdInfo = useMemo(
     () =>
       showCardTime && shouldShowCardCreatedAtFooter(node)
-        ? formatCardCreatedAt(node.createdAt, todayDate)
+        ? formatCardCreatedAt(node.createdAt, todayDate, locale)
         : null,
-    [node, showCardTime, todayDate]
+    [locale, node, showCardTime, todayDate]
   );
 
   // Delayed hover peek for first-layer children (floating hook mounts only when peekAnchor is active)
@@ -267,7 +269,7 @@ const NodeCardInner: React.FC<NodeCardProps> = ({
         <div className="df-node-macro" aria-hidden="true">
           <div className="df-node-macro-inner" data-macro-pill="">
             {!isPortal && <NodeOpticalGlyph node={node} decorative />}
-            <span className="df-node-macro-text">{(isPortal && portalView ? `↗ ${portalView.title}` : node.title) || "空白卡片"}</span>
+            <span className="df-node-macro-text">{(isPortal && portalView ? `↗ ${portalView.title}` : node.title) || t("common.blankCard")}</span>
           </div>
         </div>
       )}
@@ -278,10 +280,10 @@ const NodeCardInner: React.FC<NodeCardProps> = ({
           data-testid="node-bottleneck-badge"
           aria-label={
             topologyInfo.role === "clarify"
-              ? `停机卡口，阻塞下游 ${topologyInfo.blockedDownstream} 项`
+              ? t("node.bottleneckFuzzy", { count: topologyInfo.blockedDownstream })
               : topologyInfo.role === "waiting"
-                ? `阻塞卡口，堵住下游 ${topologyInfo.blockedDownstream} 项`
-                : `关键卡口，阻塞下游 ${topologyInfo.blockedDownstream} 项`
+                ? t("node.bottleneckWaiting", { count: topologyInfo.blockedDownstream })
+                : t("node.bottleneckCore", { count: topologyInfo.blockedDownstream })
           }
         >
           <ArrowRightToLine size={9.5} strokeWidth={2.2} aria-hidden="true" />
@@ -296,7 +298,7 @@ const NodeCardInner: React.FC<NodeCardProps> = ({
               <button
                 type="button"
                 className={`df-due ${dueInfo.urgency}`}
-                title={`截止：${node.deadline}（点击修改）`}
+                title={t("time.dueDateTitle", { date: node.deadline ?? "" })}
                 onPointerDown={(e) => {
                   if (e.button === 0) e.stopPropagation();
                 }}
@@ -312,7 +314,7 @@ const NodeCardInner: React.FC<NodeCardProps> = ({
               <span
                 className="df-created-at"
                 data-testid="node-created-at"
-                title={`创建于 ${createdInfo.fullText}`}
+                title={t("time.createdAt", { time: createdInfo.fullText })}
               >
                 {createdInfo.shortText}
               </span>
@@ -322,7 +324,7 @@ const NodeCardInner: React.FC<NodeCardProps> = ({
                 type="button"
                 className="df-read-more"
                 data-testid="node-read-more"
-                aria-label="展开全文"
+                aria-label={t("node.expandFullTextAria")}
                 onPointerDown={(e) => {
                   if (e.button === 0) e.stopPropagation();
                 }}
@@ -336,7 +338,7 @@ const NodeCardInner: React.FC<NodeCardProps> = ({
                 }}
               >
                 <ChevronDown size={11} strokeWidth={2.2} aria-hidden="true" />
-                <span>全文</span>
+                <span>{t("node.fullText")}</span>
               </button>
             )}
           </div>
@@ -387,11 +389,11 @@ const NodeCardInner: React.FC<NodeCardProps> = ({
           className={`df-node-resize-w${node.w !== undefined || node.h !== undefined ? " is-custom" : ""}${resizingW ? " is-active" : ""}`}
           role="separator"
           aria-orientation="vertical"
-          aria-label="调整卡片尺寸"
+          aria-label={t("node.resizeAria")}
           title={
             node.w !== undefined || node.h !== undefined
-              ? "拖拽调宽/调高 · 双击还原自适应"
-              : "拖拽右下角调整宽高"
+              ? t("node.resizeResetTip")
+              : t("node.resizeTip")
           }
           onPointerDown={(e) => onResizeWidthDown(e, node)}
           onDoubleClick={(e) => {

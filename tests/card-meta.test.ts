@@ -72,13 +72,18 @@ describe("formatCardCreatedAt & T1 footer visibility", () => {
 
   it("formats today, yesterday, same-year, and cross-year timestamps concisely", () => {
     const todayIso = new Date(2026, 11, 19, 9, 5, 0).toISOString();
-    expect(formatCardCreatedAt(todayIso, now)).toEqual({
+    expect(formatCardCreatedAt(todayIso, now, "en")).toEqual({
+      shortText: "Today 09:05",
+      fullText: "2026-12-19 09:05",
+    });
+    expect(formatCardCreatedAt(todayIso, now, "zh-CN")).toEqual({
       shortText: "今天 09:05",
       fullText: "2026-12-19 09:05",
     });
 
     const yesterdayIso = new Date(2026, 11, 18, 18, 30, 0).toISOString();
-    expect(formatCardCreatedAt(yesterdayIso, now)?.shortText).toBe("昨天");
+    expect(formatCardCreatedAt(yesterdayIso, now, "en")?.shortText).toBe("Yesterday");
+    expect(formatCardCreatedAt(yesterdayIso, now, "zh-CN")?.shortText).toBe("昨天");
 
     const sameYearIso = new Date(2026, 11, 5, 14, 0, 0).toISOString();
     expect(formatCardCreatedAt(sameYearIso, now)?.shortText).toBe("12/05");

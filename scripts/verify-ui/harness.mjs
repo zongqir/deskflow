@@ -113,9 +113,11 @@ export class CDPClient {
     this.ws = new WebSocket(wsUrl);
     this.id = 0;
     this.pending = new Map();
+    this.loadWaiters = new Set();
     this.consoleErrors = [];
     this.pageErrors = [];
     this.failedRequests = [];
+    this.inFlight = new Map();
     this.ready = new Promise((resolve, reject) => {
       this.ws.addEventListener("open", resolve, { once: true });
       this.ws.addEventListener("error", reject, { once: true });
@@ -123,10 +125,20 @@ export class CDPClient {
     this.ws.addEventListener("message", (ev) => {
       const msg = JSON.parse(String(ev.data));
       if (msg.id && this.pending.has(msg.id)) {
-        const { resolve, reject } = this.pending.get(msg.id);
+        const { resolve, reject, callerStack, method } = this.pending.get(msg.id);
         this.pending.delete(msg.id);
-        if (msg.error) reject(new Error(msg.error.message));
-        else resolve(msg.result);
+        if (msg.error) {
+          const err = new Error(`${msg.error.message} (CDP ${method})`);
+          if (callerStack) err.stack = `${err.message}\n${callerStack}`;
+          reject(err);
+        } else {
+          resolve(msg.result);
+        }
+        return;
+      }
+      if (msg.method === "Page.loadEventFired") {
+        for (const fn of this.loadWaiters) fn();
+        this.loadWaiters.clear();
         return;
       }
       if (msg.method === "Runtime.consoleAPICalled" && msg.params?.type === "error") {
@@ -139,6 +151,12 @@ export class CDPClient {
             msg.params?.exceptionDetails?.text ||
             "Uncaught exception"
         );
+      } else if (msg.method === "Network.requestWillBeSent") {
+        const rid = msg.params?.requestId;
+        if (rid) this.inFlight.set(rid, `${msg.params.request?.method || "GET"} ${msg.params.request?.url || ""}`);
+      } else if (msg.method === "Network.loadingFinished" || msg.method === "Network.loadingFailed") {
+        const rid = msg.params?.requestId;
+        if (rid) this.inFlight.delete(rid);
       } else if (msg.method === "Network.responseReceived") {
         const status = msg.params?.response?.status ?? 200;
         const url = msg.params?.response?.url ?? "";
@@ -148,13 +166,41 @@ export class CDPClient {
       }
     });
   }
-  async send(method, params = {}) {
-    await this.ready;
+  _sendRaw(method, params = {}) {
     const id = ++this.id;
+    const callerStack = new Error().stack?.split("\n").slice(2).join("\n");
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      this.pending.set(id, { resolve, reject, callerStack, method });
       this.ws.send(JSON.stringify({ id, method, params }));
     });
+  }
+  async send(method, params = {}) {
+    await this.ready;
+    if (method === "Page.navigate" || method === "Page.reload") {
+      let settled = false;
+      let finish = () => {
+        settled = true;
+      };
+      const loaded = new Promise((resolve) => {
+        finish = () => {
+          if (settled) return;
+          settled = true;
+          this.loadWaiters.delete(finish);
+          resolve();
+        };
+        this.loadWaiters.add(finish);
+      });
+      const res = await this._sendRaw(method, params);
+      if (res?.errorText || settled) {
+        finish();
+        return res;
+      }
+      const timer = globalThis.setTimeout(finish, 10000);
+      await loaded;
+      globalThis.clearTimeout(timer);
+      return res;
+    }
+    return this._sendRaw(method, params);
   }
   async eval(expression) {
     const res = await this.send("Runtime.evaluate", {
@@ -173,12 +219,39 @@ export class CDPClient {
   }
   async waitForSelector(selector, timeoutMs = 6000) {
     const start = Date.now();
+    const expr = `Boolean(document.querySelector(${JSON.stringify(selector)}))`;
     while (Date.now() - start < timeoutMs) {
-      const ok = await this.eval(`Boolean(document.querySelector(${JSON.stringify(selector)}))`);
-      if (ok) return;
+      try {
+        const res = await this.send("Runtime.evaluate", {
+          expression: expr,
+          awaitPromise: false,
+          returnByValue: true,
+        });
+        if (!res.exceptionDetails && res.result?.value) return;
+      } catch (err) {
+        const msg = String(err?.message || err);
+        if (
+          !msg.includes("Execution context was destroyed") &&
+          !msg.includes("Cannot find context") &&
+          !msg.includes("Promise was collected")
+        ) {
+          throw err;
+        }
+      }
       await sleep(80);
     }
-    throw new Error(`Timed out waiting for selector: ${selector}`);
+    let diag = "";
+    try {
+      const snap = await this.send("Runtime.evaluate", {
+        expression: `JSON.stringify({ href: location.href, text: (document.body?.innerText || "").replace(/\\s+/g, " ").slice(0, 160), rootHtmlLen: document.getElementById("root")?.innerHTML?.length ?? -1 })`,
+        awaitPromise: false,
+        returnByValue: true,
+      });
+      diag = ` | dom=${snap.result?.value || "?"} inFlight=${JSON.stringify(Array.from(this.inFlight.values()).slice(-6))} console=${JSON.stringify(this.consoleErrors.slice(-3))} page=${JSON.stringify(this.pageErrors.slice(-3))} net=${JSON.stringify(this.failedRequests.slice(-3))}`;
+    } catch {
+      // ignore diag failure
+    }
+    throw new Error(`Timed out waiting for selector: ${selector}${diag}`);
   }
   async screenshot(fullPath) {
     const { data } = await this.send("Page.captureScreenshot", { format: "png" });
@@ -215,20 +288,24 @@ export async function seedFixtureBoard(baseUrl, builder) {
 }
 
 export async function openBoardInDrawer(cdp, boardName) {
-  await cdp.eval(`(async () => {
+  await cdp.eval(`(() => {
     const btn = document.querySelector('[data-testid="mobile-drawer-btn"]') || document.querySelector('.df-top-left .df-icon-btn');
     btn?.click();
-    const deadline = Date.now() + 3000;
-    let target = null;
-    while (Date.now() < deadline) {
-      const rows = Array.from(document.querySelectorAll('.df-board-row'));
-      target = rows.find(r => r.textContent && r.textContent.includes(${JSON.stringify(boardName)})) || null;
-      if (target) break;
-      await new Promise(r => setTimeout(r, 40));
-    }
-    if (!target) throw new Error('Board not found in drawer: ' + ${JSON.stringify(boardName)});
-    target.click();
   })()`);
+  const deadline = Date.now() + 4000;
+  let clicked = false;
+  while (Date.now() < deadline) {
+    clicked = await cdp.eval(`(() => {
+      const rows = Array.from(document.querySelectorAll('.df-board-row'));
+      const target = rows.find(r => r.textContent && r.textContent.includes(${JSON.stringify(boardName)})) || null;
+      if (!target) return false;
+      target.click();
+      return true;
+    })()`);
+    if (clicked) break;
+    await sleep(40);
+  }
+  if (!clicked) throw new Error(`Board not found in drawer: ${boardName}`);
   await sleep(450);
 }
 
@@ -241,8 +318,13 @@ export async function startMockLlmServer() {
         body += c;
       });
       req.on("end", () => {
-        const isPatch = body.includes("增量融入当前");
-        const isExpand = !isPatch && (body.includes("拆解以下卡片") || body.includes("下一层执行子画布"));
+        const isPatch =
+          body.includes("增量融入当前") || body.includes("Merge the following new information");
+        const isExpand =
+          !isPatch &&
+          (body.includes("拆解以下卡片") ||
+            body.includes("下一层执行子画布") ||
+            body.includes("Break down the following card"));
         const content = isPatch
           ? JSON.stringify({
               summary: "补充交通卡与咖啡点",

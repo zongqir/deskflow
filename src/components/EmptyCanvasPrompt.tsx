@@ -5,6 +5,7 @@ import {
   AI_MAX_PROMPT_CHARS,
   type AIJobMode,
 } from "../../shared/contracts.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 interface EmptyCanvasPromptProps {
   mode: AIJobMode;
@@ -29,6 +30,7 @@ export const EmptyCanvasPrompt: React.FC<EmptyCanvasPromptProps> = ({
   onCancel,
   onClearError,
 }) => {
+  const { t } = useI18n();
   const [text, setText] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -79,12 +81,12 @@ export const EmptyCanvasPrompt: React.FC<EmptyCanvasPromptProps> = ({
         {busy ? (
           <span className="df-ai-empty-status" data-testid="ai-prompt-status">
             {busyStage === "compiling"
-              ? "编译排布…"
+              ? t("ai.stageCompiling")
               : busyStage === "retrying"
-                ? "校验修正…"
+                ? t("ai.stageRetrying")
                 : isExpand
-                  ? "拆解子画布…"
-                  : "推演画布…"}
+                  ? t("ai.stageExpanding")
+                  : t("ai.stageThinking")}
           </span>
         ) : (
           <textarea
@@ -94,8 +96,8 @@ export const EmptyCanvasPrompt: React.FC<EmptyCanvasPromptProps> = ({
             data-testid="ai-prompt-input"
             value={text}
             maxLength={isExpand ? AI_MAX_EXPAND_CHARS : AI_MAX_PROMPT_CHARS}
-            placeholder={isExpand ? "补充拆解信息…" : "说说想干什么…"}
-            aria-label={isExpand ? "拆解当前卡片" : "一句话生成画布"}
+            placeholder={isExpand ? t("ai.emptyExpandPh") : t("ai.emptyBoardPh")}
+            aria-label={isExpand ? t("ai.emptyExpandAria") : t("ai.emptyBoardAria")}
             onChange={(e) => {
               if (error) onClearError();
               setText(e.target.value);
@@ -122,7 +124,7 @@ export const EmptyCanvasPrompt: React.FC<EmptyCanvasPromptProps> = ({
             onClick={onCancel}
           >
             <X size={13} strokeWidth={2} />
-            <span>取消</span>
+            <span>{t("common.cancel")}</span>
           </button>
         ) : (
           <button
@@ -132,11 +134,11 @@ export const EmptyCanvasPrompt: React.FC<EmptyCanvasPromptProps> = ({
             disabled={!canSubmit}
           >
             {isExpand && !trimmed ? (
-              <span>拆解</span>
+              <span>{t("ai.btnExpand")}</span>
             ) : (
               <>
                 <ArrowUp size={13} strokeWidth={2.2} />
-                <span>{isExpand ? "拆解" : "生成"}</span>
+                <span>{isExpand ? t("ai.btnExpand") : t("ai.btnGenerate")}</span>
               </>
             )}
           </button>

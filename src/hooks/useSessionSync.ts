@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { Board, ViewportState } from "../../shared/types.js";
 import { DEEP_LINK_EVENT, type CardDeepLink } from "../../shared/deepLink.js";
 import type { AuthUserInfo } from "../api/client.js";
+import { getDemoUser, isDemoMode } from "../api/demoState.js";
+import { setBoardSilent, useBoardStore } from "../store/useBoardStore.js";
+import { LOCALE_CHANGED_EVENT, type Locale } from "./useLocale.js";
 import { useBoardSync, type AuthState, type SaveState, type ToastOptions } from "./useBoardSync.js";
 import { useAuthSession } from "./useAuthSession.js";
 import { useBoardCrud } from "./useBoardCrud.js";
@@ -127,6 +130,27 @@ export function useSessionSync({
     window.addEventListener(DEEP_LINK_EVENT, onDeepLink);
     return () => window.removeEventListener(DEEP_LINK_EVENT, onDeepLink);
   }, [handleJumpToSearchHit, onPrepareJump, onSelectNode]);
+
+  const { syncServerVersion, boardRef } = sync;
+  useEffect(() => {
+    const onLocaleChanged = (ev: Event) => {
+      if (!isDemoMode()) return;
+      const nextLocale = (ev as CustomEvent<Locale>).detail;
+      setAuthUser(getDemoUser());
+      void import("../api/demoSandbox.js").then(({ refreshDemoStarterForLocale }) => {
+        if (!isDemoMode()) return;
+        const refreshed = refreshDemoStarterForLocale(nextLocale);
+        if (!refreshed) return;
+        syncServerVersion(refreshed.board);
+        boardRef.current = refreshed.board;
+        setBoardSilent(refreshed.board);
+        useBoardStore.getState().setBoards(refreshed.boards);
+        onInitBoardViewport(refreshed.board, { forceIfUnmoved: true });
+      });
+    };
+    window.addEventListener(LOCALE_CHANGED_EVENT, onLocaleChanged);
+    return () => window.removeEventListener(LOCALE_CHANGED_EVENT, onLocaleChanged);
+  }, [boardRef, onInitBoardViewport, syncServerVersion]);
 
   return {
     authState: auth.authState,

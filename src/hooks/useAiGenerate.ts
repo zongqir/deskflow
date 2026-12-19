@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Board, ViewportState } from "../../shared/types.js";
 import type { AIJobMode, AIJobSnapshot, AIStartJobRequest, AIStatusResponse } from "../../shared/contracts.js";
+import { t } from "../../shared/i18n/index.js";
 import { api, ApiError, type BoardSourceRecord } from "../api/client.js";
 import { resolveLayerChain } from "../domain/index.js";
 import type { AiPatchReviewState } from "./aiJobApply.js";
@@ -116,7 +117,7 @@ export function useAiGenerate({
     const sub = lastSubmissionRef.current;
     if (!sub || !sub.req.prompt.trim() || !onReopenCompose) return undefined;
     return {
-      actionLabel: "编辑重试",
+      actionLabel: t("toast.aiRetryAction"),
       onAction: () => {
         onReopenCompose(buildRetryComposeTarget(sub, boardRef.current, pathRef.current));
       },
@@ -204,11 +205,11 @@ export function useAiGenerate({
           resetBusy();
 
           if (job.status === "canceled") {
-            showToast("已取消 AI 生成", buildRetryToastOpts());
+            showToast(t("toast.aiCancelled"), buildRetryToastOpts());
             return;
           }
           if (job.status === "error" || !job.result) {
-            const errMsg = job.error || "AI 生成失败，请稍后重试";
+            const errMsg = job.error || t("toast.aiFailed");
             setError(errMsg);
             showToast(errMsg, buildRetryToastOpts());
             return;
@@ -228,9 +229,9 @@ export function useAiGenerate({
           }
 
           unclaimedJobsRef.current.set(enrichedJob.id, enrichedJob);
-          const label = enrichedJob.result?.name?.trim() || enrichedJob.promptPreview || "AI 画布";
-          showToast(`「${label}」已生成完成`, {
-            actionLabel: "查看",
+          const label = enrichedJob.result?.name?.trim() || enrichedJob.promptPreview || t("topbar.aiCompose");
+          showToast(t("toast.aiDone", { label }), {
+            actionLabel: t("common.view"),
             onAction: () => void onSelectBoard(resolvedBoardId),
           });
         } catch (err) {
@@ -349,7 +350,7 @@ export function useAiGenerate({
         pollJobById(started.job.id, targetBoardId, targetPath, 450);
       } catch (err) {
         if (unmountedRef.current) return;
-        const msg = err instanceof ApiError ? err.message : "启动 AI 生图失败，请稍后重试";
+        const msg = err instanceof ApiError ? err.message : t("toast.aiStartFailed");
         resetBusy();
         setError(msg);
         showToast(msg, buildRetryToastOpts());

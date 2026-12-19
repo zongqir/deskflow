@@ -1,4 +1,5 @@
 import React from "react";
+import { t } from "../../shared/i18n/index.js";
 import { reportClientError } from "../api/clientErrorReporter.js";
 
 export type ErrorBoundaryScope = "app" | "canvas" | "overlays";
@@ -73,23 +74,27 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     if (scope === "overlays") {
       return (
         <div className="df-toast" role="alert" data-testid="error-boundary-overlays">
-          <span>{isChunkError ? "浮层模块已更新" : "浮层渲染异常"}</span>
+          <span>{isChunkError ? t("err.overlayUpdated") : t("err.overlayFailed")}</span>
           <button type="button" className="df-toast-undo" onClick={this.handleRetry}>
-            重试
+            {t("common.retry")}
           </button>
           <button type="button" className="df-toast-undo" onClick={this.handleReload}>
-            刷新
+            {t("common.refresh")}
           </button>
         </div>
       );
     }
 
-    const title = isChunkError ? "版本已更新" : scope === "canvas" ? "画布渲染异常" : "界面渲染异常";
-    const sub = isChunkError
-      ? "请刷新页面以加载最新资源"
+    const title = isChunkError
+      ? t("err.versionUpdated")
       : scope === "canvas"
-        ? "当前视图中断，可重试或切换其他盘面"
-        : "遇到意外中断，已保护本地草稿";
+        ? t("err.canvasFailed")
+        : t("err.appFailed");
+    const sub = isChunkError
+      ? t("err.reloadHint")
+      : scope === "canvas"
+        ? t("err.canvasHint")
+        : t("err.appHint");
 
     const card = (
       <div className="df-login-stage" role="alert" data-testid={`error-boundary-${scope}`}>
@@ -104,11 +109,11 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
           <div className="df-login-actions">
             {!isChunkError && (
               <button type="button" className="df-login-secondary" onClick={this.handleRetry}>
-                重试
+                {t("common.retry")}
               </button>
             )}
             <button type="button" className="df-login-submit" onClick={this.handleReload}>
-              刷新页面
+              {t("common.refreshPage")}
             </button>
           </div>
         </div>

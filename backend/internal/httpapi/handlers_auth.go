@@ -55,7 +55,11 @@ func (a *App) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		mins := int(math.Max(1, math.Ceil(float64(retrySec)/60.0)))
 		w.Header().Set("Retry-After", fmt.Sprintf("%d", retrySec))
 		writeJSON(w, r, http.StatusTooManyRequests, map[string]any{
-			"error":         fmt.Sprintf("尝试次数过多，请 %d 分钟后再试", mins),
+			"error": localizedMsg(
+				r,
+				fmt.Sprintf("Too many attempts—try again in %d min", mins),
+				fmt.Sprintf("尝试次数过多，请 %d 分钟后再试", mins),
+			),
 			"retryAfterSec": retrySec,
 		})
 		return
@@ -69,14 +73,18 @@ func (a *App) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 
 	username := strings.TrimSpace(body.Username)
 	if username == "" || body.Password == "" || len(username) > 64 || len(body.Password) > 256 {
-		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": "请输入账号和密码"})
+		writeJSON(w, r, http.StatusBadRequest, map[string]string{
+			"error": localizedMsg(r, "Enter your username and password", "请输入账号和密码"),
+		})
 		return
 	}
 
 	matched := auth.AuthenticateUser(cfg, username, body.Password)
 	if matched == nil {
 		a.rateLimiter.RecordFailure(ip, time.Now())
-		writeJSON(w, r, http.StatusUnauthorized, map[string]string{"error": "账号或密码不正确"})
+		writeJSON(w, r, http.StatusUnauthorized, map[string]string{
+			"error": localizedMsg(r, "Invalid username or password", "账号或密码不正确"),
+		})
 		return
 	}
 

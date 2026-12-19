@@ -6,16 +6,11 @@ import { App } from "./App.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { reportClientError } from "./api/clientErrorReporter.js";
 import { isStandaloneDemo } from "./api/demoState.js";
+import { initAppLocale } from "./hooks/useLocale.js";
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <ErrorBoundary scope="app">
-      <App />
-    </ErrorBoundary>
-  </React.StrictMode>
-);
+const localeReady = initAppLocale().catch(() => {});
 
-// Overlap main view chunk download with /api/bootstrap immediately on boot.
+// Overlap main view chunk download with locale bundle & /api/bootstrap immediately on boot.
 {
   const isMobileBoot =
     typeof window !== "undefined" &&
@@ -33,6 +28,16 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     void import("./canvas/InfiniteCanvas.js").catch(() => {});
   }
 }
+
+void localeReady.finally(() => {
+  ReactDOM.createRoot(document.getElementById("root")!).render(
+    <React.StrictMode>
+      <ErrorBoundary scope="app">
+        <App />
+      </ErrorBoundary>
+    </React.StrictMode>
+  );
+});
 
 if (import.meta.env.PROD) {
   const getLocalBuildTag = (): string | null => {

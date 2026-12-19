@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
 import { Check, Sparkles, X } from "lucide-react";
+import { useI18n } from "../hooks/useLocale.js";
 
 export interface AiPatchReviewBarProps {
   summary: string;
@@ -16,6 +17,7 @@ export const AiPatchReviewBar: React.FC<AiPatchReviewBarProps> = ({
   onAccept,
   onReject,
 }) => {
+  const { t } = useI18n();
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -31,8 +33,8 @@ export const AiPatchReviewBar: React.FC<AiPatchReviewBarProps> = ({
   }, [onReject]);
 
   const counts: string[] = [];
-  if (addedCount > 0) counts.push(`+${addedCount} 增`);
-  if (updatedCount > 0) counts.push(`~${updatedCount} 改`);
+  if (addedCount > 0) counts.push(t("ai.reviewAdded", { count: addedCount }));
+  if (updatedCount > 0) counts.push(t("ai.reviewUpdated", { count: updatedCount }));
 
   return (
     <div
@@ -44,8 +46,8 @@ export const AiPatchReviewBar: React.FC<AiPatchReviewBarProps> = ({
       <div className="df-spotlight-pill df-ai-review-pill">
         <Sparkles size={13} strokeWidth={2} className="df-ai-review-ico" />
         <span className="df-ai-review-text">
-          AI 拟融入 · <strong>{summary || "画布增量建议"}</strong>
-          {counts.length > 0 ? `（${counts.join(" · ")}）` : ""}
+          {t("ai.reviewPrefix")}<strong>{summary || t("ai.reviewFallback")}</strong>
+          {counts.length > 0 ? ` (${counts.join(" · ")})` : ""}
         </span>
         <button
           type="button"
@@ -54,7 +56,7 @@ export const AiPatchReviewBar: React.FC<AiPatchReviewBarProps> = ({
           onClick={onAccept}
         >
           <Check size={12} strokeWidth={2.4} />
-          <span>接受融入</span>
+          <span>{t("ai.reviewAccept")}</span>
         </button>
         <button
           type="button"
@@ -63,7 +65,7 @@ export const AiPatchReviewBar: React.FC<AiPatchReviewBarProps> = ({
           onClick={onReject}
         >
           <X size={12} strokeWidth={2.2} />
-          <span>放弃</span>
+          <span>{t("ai.reviewDiscard")}</span>
         </button>
       </div>
     </div>

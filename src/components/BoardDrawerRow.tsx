@@ -1,6 +1,8 @@
 import React from "react";
 import { Archive, ArchiveRestore, ArrowUpRight, Copy, CopyPlus, Download, Edit3, History, MoreHorizontal, Trash2 } from "lucide-react";
 import type { BoardSummary } from "../../shared/types.js";
+import { joinList } from "../../shared/i18n/index.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 export interface BoardDrawerRowProps {
   board: BoardSummary;
@@ -68,7 +70,9 @@ export const BoardDrawerRow: React.FC<BoardDrawerRowProps> = ({
   onDragEnd,
   onCloseDrawer,
   onCloseMenu,
-}) => (
+}) => {
+  const { locale, t } = useI18n();
+  return (
   <div
     data-board-id={b.id}
     draggable={canDrag}
@@ -104,18 +108,18 @@ export const BoardDrawerRow: React.FC<BoardDrawerRowProps> = ({
       {(b.cardCount === 0 || b.urgentCount > 0 || b.coreCount > 0 || (b.backlinkCount ?? 0) > 0) && (
         <div className="df-board-meta">
           {b.cardCount === 0 ? (
-            <span className="df-board-stat">空白</span>
+            <span className="df-board-stat">{t("drawer.rowEmpty")}</span>
           ) : (
             <>
               {b.urgentCount > 0 && (
-                <span className="df-board-stat df-board-urgent">{b.urgentCount} 临期</span>
+                <span className="df-board-stat df-board-urgent">{t("drawer.rowUrgent", { count: b.urgentCount })}</span>
               )}
-              {b.coreCount > 0 && <span className="df-board-stat">{b.coreCount} 核心</span>}
+              {b.coreCount > 0 && <span className="df-board-stat">{t("drawer.rowCore", { count: b.coreCount })}</span>}
             </>
           )}
           {(b.backlinkCount ?? 0) > 0 && (
             <span className="df-board-stat df-board-backlink">
-              被 {b.referencedBy?.length ?? 1} 盘引用
+              {t("drawer.rowReferencedBy", { count: b.referencedBy?.length ?? 1 })}
             </span>
           )}
         </div>
@@ -127,7 +131,7 @@ export const BoardDrawerRow: React.FC<BoardDrawerRowProps> = ({
         <button
           type="button"
           className="df-board-more-btn"
-          aria-label={`更多操作：${b.name}`}
+          aria-label={t("drawer.rowMoreAria", { name: b.name })}
           aria-expanded={isMenuOpen}
           onClick={(e) => {
             e.stopPropagation();
@@ -145,12 +149,17 @@ export const BoardDrawerRow: React.FC<BoardDrawerRowProps> = ({
               data-testid="board-confirm-delete-btn"
               title={
                 (b.backlinkCount ?? 0) > 0
-                  ? `正被 ${b.referencedBy?.map((g) => g.boardName).join("、")} 的 ${b.backlinkCount} 个传送门引用；移入回收站后传送门将暂失效，恢复即可复原`
-                  : "再次点击删除此盘面（14 天内可在回收站还原）"
+                  ? t("drawer.rowDeleteBacklinkTip", {
+                      boards: joinList((b.referencedBy ?? []).map((g) => g.boardName), locale),
+                      count: b.backlinkCount ?? 0,
+                    })
+                  : t("drawer.rowDeleteConfirmTip")
               }
               onClick={() => onConfirmDelete(b.id)}
             >
-              {(b.backlinkCount ?? 0) > 0 ? `被 ${b.backlinkCount} 处引用 · 仍删？` : "确认删除？"}
+              {(b.backlinkCount ?? 0) > 0
+                ? t("drawer.rowDeleteBacklinkConfirm", { count: b.backlinkCount ?? 0 })
+                : t("drawer.rowDeleteConfirm")}
             </button>
           ) : (
             <>
@@ -159,8 +168,8 @@ export const BoardDrawerRow: React.FC<BoardDrawerRowProps> = ({
                   type="button"
                   className="df-board-act"
                   data-testid="board-insert-portal-btn"
-                  title="在当前画布插入此盘的活传送门"
-                  aria-label="插入为当前画布传送门"
+                  title={t("drawer.rowInsertPortalTip")}
+                  aria-label={t("drawer.rowInsertPortalAria")}
                   onClick={() => {
                     onCloseMenu();
                     onCloseDrawer();
@@ -175,8 +184,8 @@ export const BoardDrawerRow: React.FC<BoardDrawerRowProps> = ({
                   type="button"
                   className="df-board-act"
                   data-testid="board-duplicate-btn"
-                  title="复制盘面副本"
-                  aria-label="复制盘面副本"
+                  title={t("drawer.rowDuplicate")}
+                  aria-label={t("drawer.rowDuplicate")}
                   onClick={() => {
                     onCloseMenu();
                     onCloseDrawer();
@@ -191,8 +200,8 @@ export const BoardDrawerRow: React.FC<BoardDrawerRowProps> = ({
                   type="button"
                   className="df-board-act"
                   data-testid="board-export-json-btn"
-                  title="导出 JSON 备份"
-                  aria-label="导出 JSON 备份"
+                  title={t("drawer.rowExportJson")}
+                  aria-label={t("drawer.rowExportJson")}
                   onClick={() => {
                     onCloseMenu();
                     onExportBoardJson(b.id);
@@ -204,8 +213,8 @@ export const BoardDrawerRow: React.FC<BoardDrawerRowProps> = ({
               <button
                 type="button"
                 className="df-board-act"
-                title="复制完整 Markdown（含正文、清单、连线与归档日志）"
-                aria-label="复制完整 Markdown"
+                title={t("drawer.rowCopyMdTip")}
+                aria-label={t("drawer.rowCopyMdAria")}
                 onClick={() => {
                   onCloseMenu();
                   onCopyBoardMarkdown(b.id);
@@ -218,8 +227,8 @@ export const BoardDrawerRow: React.FC<BoardDrawerRowProps> = ({
                   type="button"
                   className="df-board-act"
                   data-testid="board-history-btn"
-                  title="历史快照"
-                  aria-label="历史快照"
+                  title={t("drawer.rowHistory")}
+                  aria-label={t("drawer.rowHistory")}
                   onClick={() => {
                     onCloseMenu();
                     onCloseDrawer();
@@ -232,8 +241,8 @@ export const BoardDrawerRow: React.FC<BoardDrawerRowProps> = ({
               <button
                 type="button"
                 className="df-board-act"
-                title="重命名"
-                aria-label="重命名盘面"
+                title={t("drawer.rowRename")}
+                aria-label={t("drawer.rowRenameAria")}
                 onClick={() => onStartRename(b)}
               >
                 <Edit3 size={13} strokeWidth={1.8} />
@@ -241,8 +250,8 @@ export const BoardDrawerRow: React.FC<BoardDrawerRowProps> = ({
               <button
                 type="button"
                 className="df-board-act"
-                title={b.archived ? "恢复到活跃盘面" : "静默归档"}
-                aria-label={b.archived ? "恢复到活跃盘面" : "静默归档"}
+                title={b.archived ? t("drawer.rowUnarchive") : t("drawer.rowArchive")}
+                aria-label={b.archived ? t("drawer.rowUnarchive") : t("drawer.rowArchive")}
                 onClick={() => {
                   onCloseMenu();
                   onToggleArchive(b.id, !b.archived);
@@ -258,8 +267,8 @@ export const BoardDrawerRow: React.FC<BoardDrawerRowProps> = ({
                 <button
                   type="button"
                   className="df-board-act danger"
-                  title="删除盘面（需二次点击确认）"
-                  aria-label="删除盘面"
+                  title={t("drawer.rowDeleteTip")}
+                  aria-label={t("drawer.rowDeleteAria")}
                   onClick={() => onArmDelete(b.id)}
                 >
                   <Trash2 size={13} strokeWidth={1.8} />
@@ -271,4 +280,5 @@ export const BoardDrawerRow: React.FC<BoardDrawerRowProps> = ({
       </>
     )}
   </div>
-);
+  );
+};

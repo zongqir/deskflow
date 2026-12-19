@@ -10,6 +10,7 @@ import type {
   ViewportState,
 } from "../../shared/types.js";
 import { escapeHtmlText } from "../../shared/sanitize.js";
+import { t } from "../../shared/i18n/index.js";
 import { api } from "../api/client.js";
 import { createId } from "../utils/id.js";
 import {
@@ -82,7 +83,7 @@ export function usePortalActions({
       const curBoard = boardRef.current;
       if (!curBoard) return;
       if (!ref.nodeId && ref.boardId === curBoard.id) {
-        showToast("不能在画布内创建指向自身整盘的传送门");
+        showToast(t("toast.portalNoSelfBoard"));
         return;
       }
       const view = resolvePortalView(ref, boards, relations);
@@ -104,7 +105,7 @@ export function usePortalActions({
         collectPlacementObstacles(currentLayer)
       );
       const id = createId("p");
-      const title = cleanRef.fallbackTitle || "跨盘传送门";
+      const title = cleanRef.fallbackTitle || t("portal.crossBoardPortal");
       const newNode: CardNode = {
         id,
         title,
@@ -123,7 +124,7 @@ export function usePortalActions({
         })
       );
       setSelectedIds(new Set([id]));
-      showToast(`已创建传送门「${title}」`, { undo: true });
+      showToast(t("toast.portalCreated", { title }), { undo: true });
       void refreshRelations();
     },
     [boardRef, boards, currentLayer, mutateBoard, path, refreshRelations, relations, setSelectedIds, showToast, viewportRef]
@@ -134,7 +135,7 @@ export function usePortalActions({
       const curBoard = boardRef.current;
       if (!curBoard) return;
       if (!ref.nodeId && ref.boardId === curBoard.id) {
-        showToast("不能关联当前画布自身");
+        showToast(t("toast.portalNoSelfLink"));
         return;
       }
       const view = resolvePortalView(ref, boards, relations);
@@ -156,7 +157,7 @@ export function usePortalActions({
           target.html = `<p>${escapeHtmlText(title)}</p>`;
         })
       );
-      showToast(`已关联「${title}」`, { undo: true });
+      showToast(t("toast.portalRebound", { title }), { undo: true });
       void refreshRelations();
     },
     [boardRef, boards, mutateBoard, path, refreshRelations, relations, showToast]
@@ -181,14 +182,14 @@ export function usePortalActions({
           const target = layer.nodes.find((n) => n.id === nodeId);
           if (!target?.portal) return;
           const view = resolvePortalView(target.portal, boards, relations);
-          const title = view.title || target.title || "普通卡片";
+          const title = view.title || target.title || t("common.plainCard");
           delete target.portal;
           target.title = title;
           target.html = `<p>${escapeHtmlText(title)}</p>`;
           if (!target.createdAt) target.createdAt = new Date().toISOString();
         })
       );
-      showToast("已转为普通卡片（保留全部连线）", { undo: true });
+      showToast(t("toast.portalConverted"), { undo: true });
       void refreshRelations();
     },
     [boards, mutateBoard, path, refreshRelations, relations, showToast]
@@ -197,16 +198,16 @@ export function usePortalActions({
   const restorePortalTrash = useCallback(
     async (trashId: string, _nodeId: string) => {
       if (isOffline) {
-        showToast("离线状态暂无法从回收站恢复画布");
+        showToast(t("toast.offlineNoTrashRestore"));
         return;
       }
       try {
         const res = await api.restoreTrash(trashId);
         onApplyRestoredBoard(res.board, res.summary);
-        showToast(`已恢复画布「${res.board.name}」，传送门已复原`);
+        showToast(t("toast.portalRestored", { name: res.board.name }));
         void refreshRelations();
       } catch (err) {
-        showToast(err instanceof Error ? err.message : "恢复画布失败");
+        showToast(err instanceof Error ? err.message : t("toast.restoreBoardFailed"));
       }
     },
     [isOffline, onApplyRestoredBoard, refreshRelations, showToast]
@@ -222,7 +223,7 @@ export function usePortalActions({
         return;
       }
       if (view.status === "missing") {
-        showToast("目标已移除，可更换关联目标或转为普通卡片");
+        showToast(t("toast.portalBrokenHint"));
         openRebindPortalPicker(node.id);
         return;
       }

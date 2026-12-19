@@ -1,6 +1,7 @@
 import React, { useRef } from "react";
 import { LocateFixed } from "lucide-react";
 import { formatModKbd, useWarmTooltip } from "../hooks/useWarmTooltip.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 interface ViewportHudProps {
   scale: number;
@@ -19,6 +20,7 @@ export const ViewportHud: React.FC<ViewportHudProps> = ({
   onFitView,
   onResetZoom100,
 }) => {
+  const { t } = useI18n();
   const hudRef = useRef<HTMLDivElement | null>(null);
   const hudTip = useWarmTooltip(hudRef, false);
   const zoomPct = Math.round(scale * 100);
@@ -41,7 +43,7 @@ export const ViewportHud: React.FC<ViewportHudProps> = ({
             type="button"
             className={`df-vh-btn df-vh-icon df-vh-reset${isLost ? " is-lost" : " is-drifted"}`}
             data-testid="canvas-reset-view-btn"
-            {...hudTip.bindTip("复位居中", formatModKbd("0"))}
+            {...hudTip.bindTip(t("hud.fitCenter"), formatModKbd("0"))}
             onClick={onFitView}
           >
             <LocateFixed size={13.5} strokeWidth={1.95} />
@@ -53,7 +55,7 @@ export const ViewportHud: React.FC<ViewportHudProps> = ({
         type="button"
         className="df-vh-btn df-vh-pct"
         data-testid="canvas-zoom-pct-btn"
-        {...hudTip.bindTip(zoomPct === 100 ? "全览居中" : "恢复 100%", formatModKbd("0"))}
+        {...hudTip.bindTip(zoomPct === 100 ? t("hud.fitCenter") : t("hud.reset100"), formatModKbd("0"))}
         onClick={onResetZoom100}
       >
         <span ref={zoomPctRef} data-testid="topbar-zoom-pct">

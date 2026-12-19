@@ -65,7 +65,10 @@ export async function runDrawerAuthSuite({ cdp, baseUrl, screenshotsDir, shots, 
   const mobileWorkspaceItems = await cdp.eval(`document.querySelectorAll('[data-testid="mobile-workspace-item"]').length`);
   assert.ok(mobileWorkspaceItems >= 1, `Expected >=1 item in mobile workspace triage, got ${mobileWorkspaceItems}`);
   const mobileWorkspaceTitle = await cdp.eval(`(document.querySelector('[data-testid="mobile-list-title"]')?.textContent || '').trim()`);
-  assert.equal(mobileWorkspaceTitle, "全部盘", `Workspace lens title must read 全部盘, got: ${mobileWorkspaceTitle}`);
+  assert.ok(
+    /^(Boards|全部盘)$/.test(mobileWorkspaceTitle),
+    `Workspace lens title must read Boards or 全部盘, got: ${mobileWorkspaceTitle}`
+  );
   shots.mobileWorkspaceTriage = await cdp.screenshot(path.join(screenshotsDir, "mobile-11-workspace-triage.png"));
   await cdp.eval(`document.querySelector('[data-testid="lens-tab-outline"]')?.click()`);
   await sleep(120);
@@ -379,7 +382,13 @@ export async function runDrawerAuthSuite({ cdp, baseUrl, screenshotsDir, shots, 
     await cdp.waitForSelector('[data-testid="snapshot-diff-panel"]', 4000);
     await sleep(220);
     const diffText = await cdp.eval(`(document.querySelector('[data-testid="snapshot-diff-panel"]')?.textContent || '').trim()`);
-    assert.ok(diffText.includes("恢复将变更") || diffText.includes("内容回退"), `Snapshot diff preview must describe delta, got: ${diffText}`);
+    assert.ok(
+      diffText.includes("Restoring will change") ||
+        diffText.includes("Revert") ||
+        diffText.includes("恢复将变更") ||
+        diffText.includes("内容回退"),
+      `Snapshot diff preview must describe delta, got: ${diffText}`
+    );
     shots.desktopHistoryModal = await cdp.screenshot(path.join(screenshotsDir, "desktop-13c-history-modal.png"));
     await cdp.eval(`document.querySelector('[data-testid="snapshot-restore-btn"]')?.click()`);
     await sleep(340);
@@ -393,7 +402,10 @@ export async function runDrawerAuthSuite({ cdp, baseUrl, screenshotsDir, shots, 
     await cdp.eval(`document.querySelector('.df-board-row.active [data-testid="board-duplicate-btn"]')?.click()`);
     await sleep(340);
     const dupCrumb = await cdp.eval(`(document.querySelector('.df-crumbs')?.textContent || '').trim()`);
-    assert.ok(dupCrumb.includes("副本"), `Duplicate board must activate cloned board, got: ${dupCrumb}`);
+    assert.ok(
+      dupCrumb.includes("Copy") || dupCrumb.includes("副本"),
+      `Duplicate board must activate cloned board, got: ${dupCrumb}`
+    );
     const importOrderCheck = await cdp.eval(`(async () => {
       const imp = await fetch('/api/boards/import', {
         method: 'POST',
@@ -436,7 +448,10 @@ export async function runDrawerAuthSuite({ cdp, baseUrl, screenshotsDir, shots, 
     await cdp.eval(`document.querySelector('[data-testid="cmd-duplicate-template"]')?.click()`);
     await sleep(360);
     const tplCrumb = await cdp.eval(`(document.querySelector('.df-crumbs')?.textContent || '').trim()`);
-    assert.ok(tplCrumb.includes("模板复用"), `Cmd+K template duplicate must activate template board, got: ${tplCrumb}`);
+    assert.ok(
+      tplCrumb.includes("Template") || tplCrumb.includes("模板复用"),
+      `Cmd+K template duplicate must activate template board, got: ${tplCrumb}`
+    );
 
     // Verify desktop cross-board card transfer modal via NodeActionBar overflow menu
     const beforeTransfer = await cdp.eval(`(() => {

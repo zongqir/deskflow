@@ -15,15 +15,26 @@ import type { BranchSide } from "../domain/branchLayout.js";
 import type { CardResizeMeta } from "../domain/cardBox.js";
 import type { computeCurvedEdge, Point, SmoothPanToFn } from "../domain/geometry.js";
 import type { CanvasLens, LayerTopologyAnalysis } from "../domain/topology.js";
+import { getLocale, t, type Locale } from "../../shared/i18n/index.js";
 
 export type CurvedEdgeGeometry = NonNullable<ReturnType<typeof computeCurvedEdge>>;
 
+export function getFrameTintOptions(locale: Locale = getLocale()): Array<{ id: FrameTint; label: string }> {
+  return [
+    { id: "none", label: t("tint.none", undefined, locale) },
+    { id: "sky", label: t("tint.sky", undefined, locale) },
+    { id: "mint", label: t("tint.mint", undefined, locale) },
+    { id: "amber", label: t("tint.amber", undefined, locale) },
+    { id: "lavender", label: t("tint.lavender", undefined, locale) },
+  ];
+}
+
 export const FRAME_TINT_OPTIONS: Array<{ id: FrameTint; label: string }> = [
-  { id: "none", label: "无色" },
-  { id: "sky", label: "雾蓝" },
-  { id: "mint", label: "薄荷" },
-  { id: "amber", label: "暖杏" },
-  { id: "lavender", label: "淡紫" },
+  { id: "none", label: "None" },
+  { id: "sky", label: "Sky" },
+  { id: "mint", label: "Mint" },
+  { id: "amber", label: "Amber" },
+  { id: "lavender", label: "Lavender" },
 ];
 
 export interface LiveLinkState {

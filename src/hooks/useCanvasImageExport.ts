@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import type { CanvasLayer } from "../../shared/types.js";
+import { t } from "../../shared/i18n/index.js";
 import type { ToastOptions } from "./useSessionSync.js";
 
 export interface UseCanvasImageExportParams {
@@ -63,13 +64,13 @@ export function useCanvasImageExport({
     const hasContent =
       currentLayer.nodes.length > 0 || (currentLayer.frames?.length ?? 0) > 0;
     if (!hasContent) {
-      showToast("当前画布为空，暂无可导出内容");
+      showToast(t("toast.canvasEmptyExport"));
       return;
     }
 
     const stageEl = stageRef.current;
     if (!stageEl) {
-      showToast("请先切换到画布视图再复制图片");
+      showToast(t("toast.switchToCanvasExport"));
       return;
     }
 
@@ -98,11 +99,11 @@ export function useCanvasImageExport({
           await navigator.clipboard.write([
             new ClipboardItem({ "image/png": renderPromise }),
           ]);
-          showToast("已复制当前层画布图片（Ctrl+V 可直接粘贴）");
+          showToast(t("toast.copiedCanvasImage"));
           return;
         } catch (clipErr) {
           if (clipErr instanceof Error && clipErr.message === "EMPTY_LAYER") {
-            showToast("当前画布为空，暂无可导出内容");
+            showToast(t("toast.canvasEmptyExport"));
             return;
           }
           // Fall through to PNG file download when clipboard permission / browser restricts image writes
@@ -113,16 +114,16 @@ export function useCanvasImageExport({
       triggerBlobDownload(blob, filename);
       showToast(
         !isSecure
-          ? "当前非 HTTPS / localhost 网址，浏览器禁用剪贴板，已自动下载 PNG"
+          ? t("toast.downloadedPngInsecure")
           : canWriteImageClipboard
-            ? "剪贴板权限或焦点受限，已自动下载 PNG 图片"
-            : "当前浏览器不支持图片剪贴板，已自动下载 PNG"
+            ? t("toast.downloadedPngDenied")
+            : t("toast.downloadedPngUnsupported")
       );
     } catch (err) {
       if (err instanceof Error && err.message === "EMPTY_LAYER") {
-        showToast("当前画布为空，暂无可导出内容");
+        showToast(t("toast.canvasEmptyExport"));
       } else {
-        showToast("画布图片导出失败，请稍后重试");
+        showToast(t("toast.exportImageFailed"));
       }
     } finally {
       busyRef.current = false;

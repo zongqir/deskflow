@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { Board } from "../../shared/types.js";
+import { t } from "../../shared/i18n/index.js";
 import { api, ApiError, type AuthUserInfo } from "../api/client.js";
 import { isDemoMode } from "../api/demoState.js";
 import {
@@ -221,8 +222,8 @@ export function useBoardSync({
               }
               showToast(
                 outcome.remoteAppliedCount > 0
-                  ? `已自动合并另一端的 ${outcome.remoteAppliedCount} 处更新`
-                  : "已自动同步最新版本"
+                  ? t("toast.autoMerged", { count: outcome.remoteAppliedCount })
+                  : t("toast.autoSynced")
               );
               return;
             }
@@ -233,13 +234,13 @@ export function useBoardSync({
               setConflictRemoteBoard(outcome.remoteBoard, outcome.baseBoard);
             }
             setSaveState("error");
-            showToast("检测到另一端已更新盘面，请先选择同步方式");
+            showToast(t("toast.remoteUpdated"));
             return;
           } catch (mergeErr) {
             if (isDeterministicClientError(mergeErr)) {
               failedSaveBoardRef.current = snapshot;
               setSaveState("error");
-              showToast(`保存失败：${mergeErr.message}`);
+              showToast(t("toast.saveFailed", { msg: mergeErr.message }));
               return;
             }
             markBoardDirtyOffline(snapshot, known?.rev ?? snapshot.rev, known?.updatedAt ?? snapshot.updatedAt, baseSnap);
@@ -251,7 +252,7 @@ export function useBoardSync({
         if (isDeterministicClientError(err)) {
           failedSaveBoardRef.current = snapshot;
           setSaveState("error");
-          showToast(`保存失败：${err.message}`);
+          showToast(t("toast.saveFailed", { msg: err.message }));
           return;
         }
         const baseSnap = serverBaseBoardRef.current.get(snapshot.id) ?? getBoardDirtyEntry(snapshot.id)?.baseBoard;

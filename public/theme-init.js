@@ -13,6 +13,31 @@
     for (let i = 0; i < metas.length; i++) {
       metas[i].setAttribute("content", color);
     }
+
+    const normLang = (v) => {
+      if (!v) return "";
+      const s = String(v).trim().toLowerCase().replace(/_/g, "-");
+      if (s === "zh" || s.startsWith("zh-")) return "zh-CN";
+      if (s === "en" || s.startsWith("en-")) return "en";
+      return "";
+    };
+    const urlLang = normLang(new URLSearchParams(window.location.search).get("lang"));
+    const savedLang = normLang(localStorage.getItem("deskflow-locale"));
+    let navLang = "";
+    const langs =
+      Array.isArray(navigator.languages) && navigator.languages.length > 0
+        ? navigator.languages
+        : navigator.language
+          ? [navigator.language]
+          : [];
+    for (let i = 0; i < langs.length; i++) {
+      const m = normLang(langs[i]);
+      if (m) {
+        navLang = m;
+        break;
+      }
+    }
+    document.documentElement.lang = urlLang || savedLang || navLang || "en";
   } catch {
     // Ignore storage/media restrictions in hardened environments
   }

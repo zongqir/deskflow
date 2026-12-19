@@ -7,7 +7,9 @@ import type {
   ExecutionBucket,
   ExecutionItem,
 } from "../domain/boardExecution.js";
+import { joinList } from "../../shared/i18n/index.js";
 import { BoardOutlineView } from "./BoardOutlineView.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { useSegmentedThumb } from "../hooks/useSegmentedThumb.js";
 
 interface ExecutionPanelProps {
@@ -59,48 +61,50 @@ export const ExecutionPanel: React.FC<ExecutionPanelProps> = ({
   onToggleOutlineDone,
   onClose,
 }) => {
+  const { locale, t } = useI18n();
   const [blockedExpanded, setBlockedExpanded] = useState(false);
-  const scopeSeg = useSegmentedThumb(scope);
+  const scopeSeg = useSegmentedThumb(`${scope}:${locale}`);
 
   const outlineModel = useMemo(() => {
+    void locale;
     if (scope !== "outline" || !board) return null;
     return buildBoardOutline(board);
-  }, [board, scope]);
+  }, [board, locale, scope]);
 
   const primaryBuckets = useMemo<BucketMeta[]>(
     () =>
       [
-        { key: "clarify" as const, label: "待澄清", items: plan.clarify },
-        { key: "urgent" as const, label: "临期死线", items: plan.urgent },
-        { key: "actionable" as const, label: "此刻可推", items: plan.actionable },
+        { key: "clarify" as const, label: t("exec.clarify"), items: plan.clarify },
+        { key: "urgent" as const, label: t("exec.urgent"), items: plan.urgent },
+        { key: "actionable" as const, label: t("exec.actionable"), items: plan.actionable },
       ].filter((b) => b.items.length > 0),
-    [plan.actionable, plan.clarify, plan.urgent]
+    [plan.actionable, plan.clarify, plan.urgent, t]
   );
 
   const summaryText = useMemo(() => {
     if (scope === "outline") {
-      if (!outlineModel) return "整盘结构";
+      if (!outlineModel) return t("exec.outlinePrefix");
       const { summary } = outlineModel;
-      if (summary.totalActive === 0 && summary.totalDone === 0) return "整盘结构 · 空白";
+      if (summary.totalActive === 0 && summary.totalDone === 0) return t("exec.outlineEmpty");
       const parts: string[] = [];
-      if (summary.totalActive > 0) parts.push(`${summary.totalActive} 进行中`);
-      if (summary.stageCount > 0) parts.push(`${summary.stageCount} 阶段`);
-      if (summary.nestedActiveCount > 0) parts.push(`${summary.nestedActiveCount} 子画布`);
-      if (summary.totalActive === 0 && summary.totalDone > 0) parts.push(`${summary.totalDone} 已了结`);
-      return `整盘结构 · ${parts.join(" · ")}`;
+      if (summary.totalActive > 0) parts.push(t("exec.outlineActive", { count: summary.totalActive }));
+      if (summary.stageCount > 0) parts.push(t("exec.outlineStages", { count: summary.stageCount }));
+      if (summary.nestedActiveCount > 0) parts.push(t("exec.outlineNested", { count: summary.nestedActiveCount }));
+      if (summary.totalActive === 0 && summary.totalDone > 0) parts.push(t("exec.outlineDone", { count: summary.totalDone }));
+      return `${t("exec.outlinePrefix")} · ${parts.join(" · ")}`;
     }
-    if (loading && plan.totalActive === 0) return "正在聚合全部盘面…";
+    if (loading && plan.totalActive === 0) return t("exec.loadingAll");
     const prefix =
       scope === "workspace"
-        ? `全部 ${plan.boardCount ?? 0} 盘`
-        : "本盘推进";
-    if (plan.totalActive === 0) return `${prefix} · 全部清零`;
+        ? t("exec.allBoardsPrefix", { count: plan.boardCount ?? 0 })
+        : t("exec.thisBoardPrefix");
+    if (plan.totalActive === 0) return t("exec.allClear", { prefix });
     const parts: string[] = [];
-    if (plan.actionable.length > 0) parts.push(`${plan.actionable.length} 可推`);
-    if (plan.clarify.length > 0) parts.push(`${plan.clarify.length} 待澄清`);
-    if (plan.urgent.length > 0) parts.push(`${plan.urgent.length} 临期`);
+    if (plan.actionable.length > 0) parts.push(t("exec.statReady", { count: plan.actionable.length }));
+    if (plan.clarify.length > 0) parts.push(t("exec.statClarify", { count: plan.clarify.length }));
+    if (plan.urgent.length > 0) parts.push(t("exec.statUrgent", { count: plan.urgent.length }));
     if (parts.length === 0 && plan.blocked.length > 0) {
-      parts.push(`${plan.blocked.length} 被阻塞`);
+      parts.push(t("exec.statBlocked", { count: plan.blocked.length }));
     }
     return `${prefix} · ${parts.join(" · ")}`;
   }, [
@@ -113,6 +117,7 @@ export const ExecutionPanel: React.FC<ExecutionPanelProps> = ({
     plan.totalActive,
     plan.urgent.length,
     scope,
+    t,
   ]);
 
   const renderRow = (item: ExecutionItem) => {
@@ -121,7 +126,9 @@ export const ExecutionPanel: React.FC<ExecutionPanelProps> = ({
     const showBlockerHint =
       item.blockerTitles.length > 0 && (item.bucket === "blocked" || item.bucket === "urgent");
     const blockerSummary = showBlockerHint
-      ? `等「${item.blockerTitles.slice(0, 2).join("、")}${item.blockerTitles.length > 2 ? "…" : ""}」`
+      ? t("exec.waitingOn", {
+          titles: `${joinList(item.blockerTitles.slice(0, 2), locale)}${item.blockerTitles.length > 2 ? "…" : ""}`,
+        })
       : null;
 
     const showScopeTrail = scope === "workspace" || item.nested;
@@ -146,8 +153,8 @@ export const ExecutionPanel: React.FC<ExecutionPanelProps> = ({
           type="button"
           className="df-exec-check"
           data-testid="exec-done-btn"
-          title={`了结「${item.title}」`}
-          aria-label={`了结「${item.title}」`}
+          title={t("exec.markDoneAria", { title: item.title })}
+          aria-label={t("exec.markDoneAria", { title: item.title })}
           onClick={(e) => {
             e.stopPropagation();
             onToggleDone(item);
@@ -184,7 +191,7 @@ export const ExecutionPanel: React.FC<ExecutionPanelProps> = ({
               {item.isBottleneck && (
                 <span
                   className={`df-exec-gate${item.flow === "fuzzy" ? " is-fuzzy" : item.flow === "waiting" ? " is-waiting" : ""}`}
-                  title={`卡住下游 ${item.blockedDownstream} 项`}
+                  title={t("exec.blockingDownstream", { count: item.blockedDownstream })}
                 >
                   <ArrowRight size={9.5} strokeWidth={2.3} />
                   <span>{item.blockedDownstream}</span>
@@ -220,7 +227,7 @@ export const ExecutionPanel: React.FC<ExecutionPanelProps> = ({
               )}
               {blockerSummary && <span className="df-exec-wait">{blockerSummary}</span>}
               {!blockerSummary && item.activeSubCount > 0 && (
-                <span className="df-exec-wait">含 {item.activeSubCount} 项子任务</span>
+                <span className="df-exec-wait">{t("exec.hasSubtasks", { count: item.activeSubCount })}</span>
               )}
             </div>
           )}
@@ -234,14 +241,14 @@ export const ExecutionPanel: React.FC<ExecutionPanelProps> = ({
       className="df-exec-panel"
       data-testid="execution-panel"
       data-scope={scope}
-      aria-label="推进切片"
+      aria-label={t("exec.panelAria")}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
     >
       <header className="df-exec-head">
         <div className="df-exec-head-top">
-          <div ref={scopeSeg.containerRef} className="df-exec-scope-seg" role="tablist" aria-label="总览视角">
+          <div ref={scopeSeg.containerRef} className="df-exec-scope-seg" role="tablist" aria-label={t("exec.scopeAria")}>
             <span ref={scopeSeg.thumbRef} className="df-seg-thumb" aria-hidden="true" />
             <button
               type="button"
@@ -252,7 +259,7 @@ export const ExecutionPanel: React.FC<ExecutionPanelProps> = ({
               data-testid="exec-scope-outline"
               onClick={() => onChangeScope("outline")}
             >
-              结构
+              {t("exec.tabOutline")}
             </button>
             <button
               type="button"
@@ -263,7 +270,7 @@ export const ExecutionPanel: React.FC<ExecutionPanelProps> = ({
               data-testid="exec-scope-board"
               onClick={() => onChangeScope("board")}
             >
-              推进
+              {t("exec.tabNext")}
             </button>
             <button
               type="button"
@@ -274,15 +281,15 @@ export const ExecutionPanel: React.FC<ExecutionPanelProps> = ({
               data-testid="exec-scope-workspace"
               onClick={() => onChangeScope("workspace")}
             >
-              全部盘
+              {t("exec.tabAll")}
             </button>
           </div>
           <button
             type="button"
             className="df-icon-btn df-exec-close"
             data-testid="execution-panel-close"
-            title="收起总览栏"
-            aria-label="收起总览栏"
+            title={t("exec.hidePanel")}
+            aria-label={t("exec.hidePanel")}
             onClick={onClose}
           >
             <X size={14} strokeWidth={1.9} />
@@ -310,10 +317,10 @@ export const ExecutionPanel: React.FC<ExecutionPanelProps> = ({
         {plan.totalActive === 0 ? (
           <div className="df-exec-empty" data-testid="exec-empty">
             {loading
-              ? "正在聚合各盘面前沿…"
+              ? t("exec.loadingFrontier")
               : scope === "workspace"
-                ? "全部盘面暂无待推进事项"
-                : "当前盘面暂无待推进事项"}
+                ? t("exec.emptyAllBoards")
+                : t("exec.emptyThisBoard")}
           </div>
         ) : (
           <>
@@ -346,7 +353,7 @@ export const ExecutionPanel: React.FC<ExecutionPanelProps> = ({
                   ) : (
                     <ChevronRight size={12.5} strokeWidth={2} />
                   )}
-                  <span className="df-exec-section-label">被阻塞</span>
+                  <span className="df-exec-section-label">{t("exec.blocked")}</span>
                   <span className="df-exec-section-count">{plan.blocked.length}</span>
                 </button>
                 {blockedExpanded && (
@@ -359,7 +366,7 @@ export const ExecutionPanel: React.FC<ExecutionPanelProps> = ({
 
         {scope === "workspace" && (plan.omittedLowSignalCount ?? 0) > 0 && (
           <div className="df-exec-valve-note" data-testid="exec-valve-note">
-            已过滤 {plan.omittedLowSignalCount} 项普通草稿，切回「推进」可全览
+            {t("exec.omittedLowSignal", { count: plan.omittedLowSignalCount ?? 0 })}
           </div>
         )}
         </div>

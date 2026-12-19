@@ -8,6 +8,7 @@ import type { AiComposeTarget, DeadlinePopState } from "../hooks/useCanvasUiStat
 import type { RightPanelMode } from "../domain/boardOutline.js";
 import type { BoardExecutionPlan, ExecutionItem } from "../domain/boardExecution.js";
 import { useAnimatedValue } from "../hooks/useAnimatedMount.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { Presence, ValuePresence } from "./Presence.js";
 
 const DeadlinePopover = lazy(() => import("./DeadlinePopover.js").then((m) => ({ default: m.DeadlinePopover })));
@@ -155,6 +156,7 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
   ai,
   execution,
 }) => {
+  const { t } = useI18n();
   const [tokensOpen, setTokensOpen] = useState(false);
   const [historyTarget, setHistoryTarget] = useState<{ id: string; name: string } | null>(null);
   useEffect(() => {
@@ -218,11 +220,11 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
           onDoubleClick={(e) => e.stopPropagation()}
         >
           <span>
-            因果聚光灯 · <strong>{chrome.spotlightAnchorNode.title || "空白卡片"}</strong>（关联{" "}
-            {Math.max(0, chrome.spotlightChainSize - 1)} 项）
+            {t("spotlight.banner")}<strong>{chrome.spotlightAnchorNode.title || t("common.blankCard")}</strong>
+            {t("spotlight.linkedCount", { count: Math.max(0, chrome.spotlightChainSize - 1) })}
           </span>
           <button type="button" className="df-spotlight-pill-exit" onClick={chrome.onExitSpotlight}>
-            退出 Esc
+            {t("spotlight.exit")}
           </button>
         </div>
       )}
@@ -268,7 +270,7 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
             onRestoreTrash={(restored, summary) =>
               drawer.onApplyRestoredBoard(restored, summary, {
                 activate: true,
-                toastText: `已还原「${restored.name}」`,
+                toastText: t("toast.restoredBoard", { name: restored.name }),
               })
             }
             onResetDemo={drawer.onResetDemo}
@@ -317,8 +319,8 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
                         nodeId,
                       });
                       void navigator.clipboard?.writeText(url).then(
-                        () => palette.onNotify?.("已复制当前卡片深链"),
-                        () => palette.onNotify?.("复制失败，请检查剪贴板权限")
+                        () => palette.onNotify?.(t("toast.copiedDeepLink")),
+                        () => palette.onNotify?.(t("toast.copyFailed"))
                       );
                     }
                   : undefined,
@@ -366,7 +368,7 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
               onRestored={(restored, summary, rev) =>
                 drawer.onApplyRestoredBoard(restored, summary, {
                   activate: restored.id === drawer.activeBoardId,
-                  toastText: `已恢复到 v${rev} 历史快照（原版本已自动留底）`,
+                  toastText: t("toast.restoredSnapshot", { rev }),
                 })
               }
             />
@@ -454,12 +456,12 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
                 chrome.onUndo();
               }}
             >
-              撤销
+              {t("common.undo")}
             </button>
           )}
           {toastPresence.value.reload && (
             <button type="button" className="df-toast-undo" onClick={chrome.onFlushAndReload}>
-              立即刷新
+              {t("common.refreshNow")}
             </button>
           )}
           {toastPresence.value.actionLabel && toastPresence.value.onAction && (

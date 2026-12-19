@@ -8,6 +8,7 @@ import TaskItem from "@tiptap/extension-task-item";
 import { Bold, CheckSquare, Code, Highlighter } from "lucide-react";
 import type { BranchSide } from "../domain/branchLayout.js";
 import { formatModKbd, useWarmTooltip } from "../hooks/useWarmTooltip.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { isSafeUrl } from "../../shared/sanitize.js";
 import { sanitizeHtmlInBrowser } from "./sanitizeDom.js";
 import { clearEditDraft, persistEditDraft } from "./editDraftStorage.js";
@@ -239,12 +240,13 @@ export const CardRichEditor: React.FC<CardRichEditorProps> = ({
     };
   }, [finishEdit, tabBranchRef]);
 
+  const { t } = useI18n();
   const bubbleRef = useRef<HTMLDivElement | null>(null);
   const bubbleTip = useWarmTooltip(bubbleRef);
-  const boldTip = bubbleTip.bindTip("加粗", formatModKbd("B"));
-  const hiTip = bubbleTip.bindTip("高亮");
-  const codeTip = bubbleTip.bindTip("行内代码");
-  const taskTip = bubbleTip.bindTip("微清单");
+  const boldTip = bubbleTip.bindTip(t("editor.bold"), formatModKbd("B"));
+  const hiTip = bubbleTip.bindTip(t("editor.highlight"));
+  const codeTip = bubbleTip.bindTip(t("editor.inlineCode"));
+  const taskTip = bubbleTip.bindTip(t("editor.taskList"));
 
   return (
     <div

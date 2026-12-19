@@ -99,7 +99,7 @@ describe("threeWayMergeBoard", () => {
     const preferLocal = threeWayMergeBoard(base, local, remote, { prefer: "local" });
     expect(preferLocal.conflicts).toHaveLength(1);
     expect(preferLocal.conflicts[0].id).toBe("n1");
-    expect(preferLocal.conflicts[0].fields).toEqual(["正文"]);
+    expect(preferLocal.conflicts[0].fields).toEqual(["content"]);
     expect(preferLocal.remoteAppliedCount).toBe(1);
     expect(preferLocal.merged.root.nodes.find((n) => n.id === "n1")?.title).toBe("本端标题");
     expect(preferLocal.merged.root.nodes.some((n) => n.id === "n-remote")).toBe(true);

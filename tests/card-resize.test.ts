@@ -190,7 +190,7 @@ describe("card width estimation & anti-conflict resize invariants", () => {
     const remoteW = mkBoard([mkNode("n1", { x: 0, y: 0, w: 510 })]);
     const conflicted = threeWayMergeBoard(base, localW, remoteW, { prefer: "local" });
     expect(conflicted.conflicts).toHaveLength(1);
-    expect(conflicted.conflicts[0].fields).toContain("宽度");
+    expect(conflicted.conflicts[0].fields).toContain("width");
     expect(conflicted.merged.root.nodes[0].w).toBe(420);
   });
 
@@ -264,7 +264,7 @@ describe("card width estimation & anti-conflict resize invariants", () => {
     const remoteH = mkBoard([mkNode("m1", { x: 0, y: 0, h: 260 })]);
     const conflicted = threeWayMergeBoard(base, localH, remoteH, { prefer: "local" });
     expect(conflicted.conflicts).toHaveLength(1);
-    expect(conflicted.conflicts[0].fields).toContain("高度");
+    expect(conflicted.conflicts[0].fields).toContain("height");
     expect(conflicted.merged.root.nodes[0].h).toBe(24);
   });
 });

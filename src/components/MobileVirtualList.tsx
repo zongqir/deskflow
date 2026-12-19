@@ -3,6 +3,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { DoneOutlineEntry, MobileLens, OutlineGroup, OutlineRow } from "../domain/mobileOutline.js";
 import { filterCollapsedRows } from "../domain/mobileOutline.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 /** Virtualize only above 140 visible rows so standard & 120-node stress boards stay fully mounted in DOM. */
 export const MOBILE_VIRTUAL_THRESHOLD = 140;
@@ -115,6 +116,7 @@ export const MobileVirtualList: React.FC<MobileVirtualListProps> = ({
   renderRow,
   scrollToNodeIdRef,
 }) => {
+  const { t } = useI18n();
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => scrollRef.current,
@@ -197,7 +199,7 @@ export const MobileVirtualList: React.FC<MobileVirtualListProps> = ({
                   }}
                 >
                   {showDone ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                  <span>已了结</span>
+                  <span>{t("mobile.doneSection")}</span>
                   <span className="df-ml-sec-count">{item.count}</span>
                 </button>
               </div>

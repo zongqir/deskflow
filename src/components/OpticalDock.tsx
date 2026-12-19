@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { OrbKind } from "../../shared/types.js";
-import { ORB_LABELS, ORB_SPECS } from "../../shared/orbSpecs.js";
+import { getOrbSpecs, ORB_LABELS } from "../../shared/orbSpecs.js";
 import { clamp } from "../domain/geometry.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { useWarmTooltip } from "../hooks/useWarmTooltip.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import { OrbIcon } from "./OrbIcon.js";
@@ -32,6 +33,8 @@ export const OpticalDock: React.FC<OpticalDockProps> = ({
   onOrbDragDrop,
   onOrbDragCancel,
 }) => {
+  const { locale, t } = useI18n();
+  const orbSpecs = getOrbSpecs(locale);
   const [draggingKind, setDraggingKind] = useState<OrbKind | null>(null);
   const orbOverTarget = useUiTransientStore(
     (s) => Boolean(s.orbTargetId || s.crumbOrbTarget || s.focalOrbTarget)
@@ -188,7 +191,7 @@ export const OpticalDock: React.FC<OpticalDockProps> = ({
     btn.addEventListener("pointercancel", onUp);
   };
 
-  const ghostSpec = draggingKind ? ORB_SPECS.find((o) => o.kind === draggingKind) : null;
+  const ghostSpec = draggingKind ? orbSpecs.find((o) => o.kind === draggingKind) : null;
 
   return (
     <>
@@ -198,11 +201,11 @@ export const OpticalDock: React.FC<OpticalDockProps> = ({
         onDoubleClick={(e) => e.stopPropagation()}
       >
         <div ref={trayRef} className="df-orb-tray" onMouseLeave={handleTrayLeave}>
-          {ORB_SPECS.map((spec) => {
+          {orbSpecs.map((spec) => {
             const isStamped = activeOrb === spec.kind;
             const isAttached = selectedCount > 0 && attachedOrbs.has(spec.kind);
             const isCompactAction = spec.kind === "reset";
-            const tipLabel = isStamped ? `盖章 · ${spec.shortLabel}` : spec.titleLabel;
+            const tipLabel = isStamped ? t("orb.stampPrefix", { label: spec.shortLabel }) : spec.titleLabel;
             const tipKbd = isStamped ? "Esc" : spec.shortcutKey;
             const tipHandlers = dockTip.bindTip(tipLabel, tipKbd);
             return (

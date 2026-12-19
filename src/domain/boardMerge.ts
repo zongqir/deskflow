@@ -1,4 +1,5 @@
 import type { Board, CanvasLayer, CardNode } from "../../shared/types.js";
+import { joinList, t } from "../../shared/i18n/index.js";
 import { migrateBoardToV2 } from "./layerGeometry.js";
 import { cloneBoard } from "./layerTree.js";
 import {
@@ -71,7 +72,7 @@ function resolveCrossLayerMoves(
         entity: "node",
         kind: "moved",
         title: cardLabel(lLoc.node),
-        detail: "两端将该卡片移动到了不同的子画布",
+        detail: t("merge.movedDiffSub"),
         localPreview: summarizeNodePreview(lLoc.node),
         remotePreview: summarizeNodePreview(rLoc.node),
       });
@@ -88,9 +89,9 @@ function resolveCrossLayerMoves(
           entity: "node",
           kind: "delete_edit",
           title: cardLabel(lLoc.node),
-          detail: "本端移动了卡片，远端已删除该卡片",
+          detail: t("merge.localMovedRemoteDel"),
           localPreview: summarizeNodePreview(lLoc.node),
-          remotePreview: "（已删除）",
+          remotePreview: t("common.deleted"),
         });
         if (pref === "remote") markSkip(lLoc.pathKey, id);
       } else if (nodesDeepEqual(bLoc.node, rLoc.node)) {
@@ -103,7 +104,7 @@ function resolveCrossLayerMoves(
           entity: "node",
           kind: "moved",
           title: cardLabel(lLoc.node),
-          detail: "本端移动了卡片，同时远端修改了该卡片",
+          detail: t("merge.localMovedRemoteEdit"),
           localPreview: summarizeNodePreview(lLoc.node),
           remotePreview: summarizeNodePreview(rLoc.node),
         });
@@ -121,8 +122,8 @@ function resolveCrossLayerMoves(
           entity: "node",
           kind: "delete_edit",
           title: cardLabel(rLoc.node),
-          detail: "远端移动了卡片，本端已删除该卡片",
-          localPreview: "（已删除）",
+          detail: t("merge.remoteMovedLocalDel"),
+          localPreview: t("common.deleted"),
           remotePreview: summarizeNodePreview(rLoc.node),
         });
         if (pref === "local") markSkip(rLoc.pathKey, id);
@@ -136,7 +137,7 @@ function resolveCrossLayerMoves(
           entity: "node",
           kind: "moved",
           title: cardLabel(rLoc.node),
-          detail: "远端移动了卡片，同时本端修改了该卡片",
+          detail: t("merge.remoteMovedLocalEdit"),
           localPreview: summarizeNodePreview(lLoc.node),
           remotePreview: summarizeNodePreview(rLoc.node),
         });
@@ -223,17 +224,17 @@ export function threeWayMergeBoard(
     const portal = mergeScalar(b.portal, l.portal, r.portal, pref, portalsEqual);
 
     const checks: Array<[string, { conflict: boolean; fromRemote: boolean; fromLocal: boolean }]> = [
-      ["正文", content],
-      ["位置", pos],
-      ["宽度", width],
-      ["高度", height],
-      ["阶段分组", frameId],
-      ["权重", weight],
-      ["推进态", flow],
-      ["完成态", done],
-      ["形态", shape],
-      ["截止日", deadline],
-      ["跨盘关联", portal],
+      [t("merge.field.content"), content],
+      [t("merge.field.pos"), pos],
+      [t("merge.field.width"), width],
+      [t("merge.field.height"), height],
+      [t("merge.field.frame"), frameId],
+      [t("merge.field.weight"), weight],
+      [t("merge.field.flow"), flow],
+      [t("merge.field.done"), done],
+      [t("merge.field.shape"), shape],
+      [t("merge.field.deadline"), deadline],
+      [t("merge.field.portal"), portal],
     ];
     for (const [label, res] of checks) {
       if (res.conflict) fieldConflicts.push(label);
@@ -249,7 +250,7 @@ export function threeWayMergeBoard(
         kind: "field",
         title: cardLabel(pref === "local" ? l : r),
         fields: fieldConflicts,
-        detail: `两端同时修改了「${fieldConflicts.join("、")}」`,
+        detail: t("merge.bothEditedFields", { fields: joinList(fieldConflicts) }),
         localPreview: summarizeNodePreview(l),
         remotePreview: summarizeNodePreview(r),
       });
@@ -318,7 +319,7 @@ export function threeWayMergeBoard(
               entity: "node",
               kind: "field",
               title: cardLabel(ln),
-              detail: "两端创建了同 ID 卡片",
+              detail: t("merge.bothCreatedCard"),
               localPreview: summarizeNodePreview(ln),
               remotePreview: summarizeNodePreview(rn),
             });
@@ -340,9 +341,9 @@ export function threeWayMergeBoard(
             entity: "node",
             kind: "delete_edit",
             title: cardLabel(ln),
-            detail: "本端修改了卡片，远端已删除该卡片",
+            detail: t("merge.localEditRemoteDel"),
             localPreview: summarizeNodePreview(ln),
-            remotePreview: "（已删除）",
+            remotePreview: t("common.deleted"),
           });
           if (pref === "local") mergedNodes.push(ln);
         }
@@ -359,8 +360,8 @@ export function threeWayMergeBoard(
             entity: "node",
             kind: "delete_edit",
             title: cardLabel(rn),
-            detail: "远端修改了卡片，本端已删除该卡片",
-            localPreview: "（已删除）",
+            detail: t("merge.remoteEditLocalDel"),
+            localPreview: t("common.deleted"),
             remotePreview: summarizeNodePreview(rn),
           });
           if (pref === "remote") mergedNodes.push(rn);
@@ -393,8 +394,8 @@ export function threeWayMergeBoard(
       entity: "board",
       kind: "field",
       title: mergedName.value,
-      fields: ["盘面名称"],
-      detail: `两端同时修改了盘名（本端「${local.name}」vs 远端「${remote.name}」）`,
+      fields: [t("merge.fieldBoardName")],
+      detail: t("merge.bothRenamed", { local: local.name, remote: remote.name }),
       localPreview: local.name,
       remotePreview: remote.name,
     });
@@ -412,10 +413,10 @@ export function threeWayMergeBoard(
       entity: "board",
       kind: "field",
       title: mergedName.value,
-      fields: ["归档状态"],
-      detail: "两端同时修改了归档状态",
-      localPreview: local.archived ? "已归档" : "活跃",
-      remotePreview: remote.archived ? "已归档" : "活跃",
+      fields: [t("merge.fieldArchived")],
+      detail: t("merge.bothArchived"),
+      localPreview: local.archived ? t("common.archived") : t("common.active"),
+      remotePreview: remote.archived ? t("common.archived") : t("common.active"),
     });
   } else {
     if (mergedArchived.fromRemote) ctx.remoteAppliedCount += 1;

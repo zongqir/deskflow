@@ -24,6 +24,15 @@ type BoardStorage struct {
 	cache            map[string]cachedBoard
 	mu               sync.RWMutex
 	inited           bool
+	initLocale       string
+}
+
+func (s *BoardStorage) SetPreferredLocale(locale string) {
+	s.mu.Lock()
+	if !s.inited {
+		s.initLocale = locale
+	}
+	s.mu.Unlock()
 }
 
 func New(dataDir string) *BoardStorage {
@@ -118,6 +127,10 @@ func (s *BoardStorage) GetBoard(id string) (*model.Board, error) {
 }
 
 func (s *BoardStorage) CreateBoard(name string) (model.Board, error) {
+	return s.CreateBoardForLocale(name, "")
+}
+
+func (s *BoardStorage) CreateBoardForLocale(name, locale string) (model.Board, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	idx, err := s.readIndexLocked()
@@ -131,7 +144,11 @@ func (s *BoardStorage) CreateBoard(name string) (model.Board, error) {
 	id := fmt.Sprintf("board-%s-%s", strconv.FormatInt(now.UnixMilli(), 36), hex.EncodeToString(rnd))
 	cleanName := strings.TrimSpace(name)
 	if cleanName == "" {
-		cleanName = fmt.Sprintf("%d月%d日", int(now.Month()), now.Day())
+		if isZhLocale(locale) {
+			cleanName = fmt.Sprintf("%d月%d日", int(now.Month()), now.Day())
+		} else {
+			cleanName = now.Format("Jan 2")
+		}
 	}
 	board := model.Board{
 		ID:            id,

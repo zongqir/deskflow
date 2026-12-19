@@ -353,7 +353,10 @@ async function main() {
     assert.ok(Array.isArray(aiSnaps.snapshots), "desk-cli snapshots must return snapshot array");
     const aiTpl = JSON.parse(runDeskCli(["duplicate", aiCreated.id, "--as-template", "--json"], cliEnv));
     assert.equal(aiTpl.asTemplate, true);
-    assert.ok(aiTpl.name.includes("模板复用"), `Expected template board name, got ${aiTpl.name}`);
+    assert.ok(
+      aiTpl.name.includes("Template") || aiTpl.name.includes("模板复用"),
+      `Expected template board name, got ${aiTpl.name}`
+    );
 
     // Verify multi-word AND search + workspace ZIP export + desk-cli backup + HTTP gzip
     const multiSearchRes = await fetch(

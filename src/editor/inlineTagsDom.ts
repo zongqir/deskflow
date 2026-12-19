@@ -1,4 +1,5 @@
 import { findInlineTagSpans } from "../../shared/cardMeta.js";
+import { getLocale, t } from "../../shared/i18n/index.js";
 
 const DECORATE_CACHE_LIMIT = 600;
 const decorateCache = new Map<string, string>();
@@ -14,10 +15,12 @@ export function decorateInlineTagsInHtml(safeHtml: string): string {
     return safeHtml;
   }
 
-  const cached = decorateCache.get(safeHtml);
+  const locale = getLocale();
+  const cacheKey = `${locale}|${safeHtml}`;
+  const cached = decorateCache.get(cacheKey);
   if (cached !== undefined) {
-    decorateCache.delete(safeHtml);
-    decorateCache.set(safeHtml, cached);
+    decorateCache.delete(cacheKey);
+    decorateCache.set(cacheKey, cached);
     return cached;
   }
 
@@ -56,7 +59,7 @@ export function decorateInlineTagsInHtml(safeHtml: string): string {
       el.setAttribute("role", "button");
       el.setAttribute("tabindex", "0");
       el.setAttribute("data-inline-tag", span.tag);
-      el.setAttribute("title", `搜索 ${span.tag}`);
+      el.setAttribute("title", t("editor.searchTag", { tag: span.tag }, locale));
       el.textContent = span.tag;
       frag.appendChild(el);
       cursor = span.end;
@@ -73,6 +76,6 @@ export function decorateInlineTagsInHtml(safeHtml: string): string {
     const oldest = decorateCache.keys().next().value;
     if (oldest !== undefined) decorateCache.delete(oldest);
   }
-  decorateCache.set(safeHtml, out);
+  decorateCache.set(cacheKey, out);
   return out;
 }

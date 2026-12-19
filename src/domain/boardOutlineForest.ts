@@ -1,4 +1,5 @@
 import type { CanvasLayer, CardNode, EdgeItem, StageFrame, Weight } from "../../shared/types.js";
+import { t } from "../../shared/i18n/index.js";
 import { bySpatialOrder } from "./mobileOutline.js";
 
 export const MAX_OUTLINE_DEPTH = 32;
@@ -30,8 +31,8 @@ export function makeOutlineCardKey(path: readonly string[], nodeId: string): str
 }
 
 export function outlineCardLabel(node: CardNode): string {
-  const t = node.title.trim();
-  return t.length > 0 ? t : "未命名卡片";
+  const txt = node.title.trim();
+  return txt.length > 0 ? txt : t("common.untitledCard");
 }
 
 export function sortFramesSpatial(frames: readonly StageFrame[]): StageFrame[] {

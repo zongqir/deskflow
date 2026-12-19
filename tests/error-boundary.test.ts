@@ -36,21 +36,21 @@ describe("ErrorBoundary", () => {
     instCanvas.state = { hasError: true, isChunkError: false };
     const canvasHtml = renderToStaticMarkup(instCanvas.render() as React.ReactElement);
     expect(canvasHtml).toContain('data-testid="error-boundary-canvas"');
-    expect(canvasHtml).toContain("重试");
-    expect(canvasHtml).toContain("刷新页面");
+    expect(canvasHtml).toContain("Retry");
+    expect(canvasHtml).toContain("Refresh page");
 
     const instOverlays = new ErrorBoundary({ scope: "overlays", children: null });
     instOverlays.state = { hasError: true, isChunkError: true };
     const overlayHtml = renderToStaticMarkup(instOverlays.render() as React.ReactElement);
     expect(overlayHtml).toContain('data-testid="error-boundary-overlays"');
     expect(overlayHtml).toContain("df-toast");
-    expect(overlayHtml).toContain("版本已更新".slice(2)); // "已更新"
+    expect(overlayHtml).toContain("Module updated");
 
     const instApp = new ErrorBoundary({ scope: "app", children: null });
     instApp.state = { hasError: true, isChunkError: true };
     const appHtml = renderToStaticMarkup(instApp.render() as React.ReactElement);
     expect(appHtml).toContain('data-testid="error-boundary-app"');
-    expect(appHtml).toContain("版本已更新");
-    expect(appHtml).not.toContain("重试");
+    expect(appHtml).toContain("New version available");
+    expect(appHtml).not.toContain("Retry");
   });
 });

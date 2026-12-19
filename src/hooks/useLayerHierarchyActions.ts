@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import type { Board, CanvasLayer, SweptItem, ViewportState } from "../../shared/types.js";
 import { extractTitleFromHtml } from "../../shared/markdown.js";
+import { t } from "../../shared/i18n/index.js";
 import { createId } from "../utils/id.js";
 import {
   absorbNodesIntoCard,
@@ -47,20 +48,20 @@ export function useLayerHierarchyActions({
 }: UseLayerHierarchyActionsParams) {
   const handlePromoteNodesToAncestor = useCallback(
     (targetDepth: number, ids: string[]) => {
-      const targetName = crumbs[targetDepth]?.title || "上层画布";
+      const targetName = crumbs[targetDepth]?.title || t("common.upperCanvas");
       mutateBoard((prev) => moveNodesToAncestorLayer(prev, path, targetDepth, ids));
       setSelectedIds(new Set());
-      showToast(`已将 ${ids.length} 张卡片提回「${targetName}」`);
+      showToast(t("toast.liftedCards", { count: ids.length, target: targetName }));
     },
     [crumbs, mutateBoard, path, setSelectedIds, showToast]
   );
 
   const handleAbsorbNodesIntoCard = useCallback(
     (targetCardId: string, ids: string[]) => {
-      const targetTitle = currentLayer.nodes.find((n) => n.id === targetCardId)?.title || "目标卡片";
+      const targetTitle = currentLayer.nodes.find((n) => n.id === targetCardId)?.title || t("common.targetCard");
       mutateBoard((prev) => absorbNodesIntoCard(prev, path, targetCardId, ids));
       setSelectedIds(new Set());
-      showToast(`已将 ${ids.length} 张卡片收进「${targetTitle}」子画布`);
+      showToast(t("toast.tuckedCards", { count: ids.length, target: targetTitle }));
     },
     [currentLayer.nodes, mutateBoard, path, setSelectedIds, showToast]
   );
@@ -78,8 +79,8 @@ export function useLayerHierarchyActions({
       if (dir) {
         showToast(
           dir === "horizontal"
-            ? `已横向排齐 ${ids.length} 张卡片`
-            : `已纵向排齐 ${ids.length} 张卡片`,
+            ? t("toast.alignedHoriz", { count: ids.length })
+            : t("toast.alignedVert", { count: ids.length }),
           { undo: true }
         );
       }
@@ -96,7 +97,7 @@ export function useLayerHierarchyActions({
       setEditOverrideText(null);
       setEditingId(newParentId);
       setNewEditingId(newParentId);
-      showToast(`已将 ${ids.length} 张卡片收进新母卡，请命名`, { undo: true });
+      showToast(t("toast.wrappedParent", { count: ids.length }), { undo: true });
     },
     [mutateBoard, path, setEditOverrideText, setEditingId, setNewEditingId, setSelectedIds, showToast]
   );
@@ -108,7 +109,7 @@ export function useLayerHierarchyActions({
     const scopeTrail = crumbs.slice(1).map((c) => c.title);
     const nowIso = new Date().toISOString();
     const logEntries: SweptItem[] = doneNodes.map((n) => ({
-      title: n.title || extractTitleFromHtml(n.html, "已完成事项"),
+      title: n.title || extractTitleFromHtml(n.html, t("common.completedItem")),
       path: scopeTrail,
       sweptAt: nowIso,
       deadline: n.deadline,
@@ -128,7 +129,7 @@ export function useLayerHierarchyActions({
       setSpotlightNodeId(null);
       preSpotlightVpRef.current = null;
     }
-    showToast(`已扫除 ${doneNodes.length} 张已完成卡片（已记入 .md 复盘日志）`, { undo: true });
+    showToast(t("toast.sweptDone", { count: doneNodes.length }), { undo: true });
   }, [
     crumbs,
     currentLayer.nodes,

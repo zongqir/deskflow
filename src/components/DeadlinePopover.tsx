@@ -2,12 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   buildMonthCalendarGrid,
-  CALENDAR_WEEKDAY_HEADERS,
+  formatCalendarMonthHeading,
+  getCalendarWeekdayHeaders,
   getInitialCalendarMonth,
   getQuickDeadlineOptions,
   shiftCalendarMonth,
 } from "../../shared/deadline.js";
 import { useFloatingAnchor, type AnchorBox } from "../hooks/useFloatingAnchor.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { usePresenceExiting } from "../hooks/useAnimatedMount.js";
 import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss.js";
 
@@ -28,16 +30,17 @@ export const DeadlinePickerBody: React.FC<DeadlinePickerBodyProps> = ({
   onSelect,
   onBack,
 }) => {
+  const { locale, t } = useI18n();
   const quickOptions = useMemo(() => {
     const seen = new Set<string>();
-    return getQuickDeadlineOptions()
+    return getQuickDeadlineOptions(undefined, locale)
       .filter((opt) => {
         if (seen.has(opt.iso)) return false;
         seen.add(opt.iso);
         return true;
       })
       .slice(0, 4);
-  }, []);
+  }, [locale]);
 
   const [viewMonth, setViewMonth] = useState(() => getInitialCalendarMonth(currentDeadline));
 
@@ -65,11 +68,11 @@ export const DeadlinePickerBody: React.FC<DeadlinePickerBodyProps> = ({
             onClick={onBack}
           >
             <ChevronLeft size={14} strokeWidth={1.9} />
-            <span>截止日期</span>
+            <span>{t("time.deadline")}</span>
           </button>
         ) : (
           <span className="df-due-title">
-            截止日期
+            {t("time.deadline")}
             {currentDeadline && (
               <span className="df-due-title-val">{formatShortMd(currentDeadline)}</span>
             )}
@@ -82,12 +85,12 @@ export const DeadlinePickerBody: React.FC<DeadlinePickerBodyProps> = ({
             data-testid="deadline-clear-btn"
             onClick={() => onSelect(undefined)}
           >
-            清除
+            {t("common.clear")}
           </button>
         )}
       </div>
 
-      <div className="df-due-chips" role="group" aria-label="快捷截止日期">
+      <div className="df-due-chips" role="group" aria-label={t("time.quickDeadlines")}>
         {quickOptions.map((opt) => {
           const active = currentDeadline === opt.iso;
           return (
@@ -112,17 +115,17 @@ export const DeadlinePickerBody: React.FC<DeadlinePickerBodyProps> = ({
           className={`df-cal-month${isCurrentMonth ? " is-current" : ""}`}
           data-testid="deadline-month-label"
           disabled={isCurrentMonth}
-          title={isCurrentMonth ? undefined : "回到本月"}
+          title={isCurrentMonth ? undefined : t("time.backToThisMonth")}
           onClick={() => setViewMonth({ year: nowDate.getFullYear(), month: nowDate.getMonth() })}
         >
-          {viewMonth.year}年{viewMonth.month + 1}月
+          {formatCalendarMonthHeading(viewMonth.year, viewMonth.month, locale)}
         </button>
         <div className="df-cal-nav">
           <button
             type="button"
             className="df-cal-nav-btn"
             data-testid="deadline-prev-month"
-            aria-label="上个月"
+            aria-label={t("time.prevMonth")}
             onClick={() => setViewMonth((m) => shiftCalendarMonth(m.year, m.month, -1))}
           >
             <ChevronLeft size={14} strokeWidth={1.9} />
@@ -131,7 +134,7 @@ export const DeadlinePickerBody: React.FC<DeadlinePickerBodyProps> = ({
             type="button"
             className="df-cal-nav-btn"
             data-testid="deadline-next-month"
-            aria-label="下个月"
+            aria-label={t("time.nextMonth")}
             onClick={() => setViewMonth((m) => shiftCalendarMonth(m.year, m.month, 1))}
           >
             <ChevronRight size={14} strokeWidth={1.9} />
@@ -140,14 +143,14 @@ export const DeadlinePickerBody: React.FC<DeadlinePickerBodyProps> = ({
       </div>
 
       <div className="df-cal-weekdays" aria-hidden="true">
-        {CALENDAR_WEEKDAY_HEADERS.map((wd, idx) => (
+        {getCalendarWeekdayHeaders(locale).map((wd, idx) => (
           <span key={wd} className={idx >= 5 ? "is-weekend" : undefined}>
             {wd}
           </span>
         ))}
       </div>
 
-      <div className="df-cal-grid" role="grid" aria-label="选择具体日期">
+      <div className="df-cal-grid" role="grid" aria-label={t("time.pickDateGrid")}>
         {cells.map((cell) => {
           const isSelected = currentDeadline === cell.iso;
           const cls = [
@@ -195,6 +198,7 @@ export const DeadlinePopover: React.FC<DeadlinePopoverProps> = ({
   onSelect,
   onClose,
 }) => {
+  const { t } = useI18n();
   const exiting = usePresenceExiting();
   const scrimRef = useRef<HTMLDivElement | null>(null);
   const { floatingRef, style } = useFloatingAnchor<HTMLDivElement>({
@@ -247,7 +251,7 @@ export const DeadlinePopover: React.FC<DeadlinePopoverProps> = ({
           data-sheet="mobile"
           role="dialog"
           aria-modal="true"
-          aria-label="选择截止日期"
+          aria-label={t("time.pickDeadlineAria")}
           {...sheetSwipeProps}
           onPointerDown={(e) => {
             e.stopPropagation();

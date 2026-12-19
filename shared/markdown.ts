@@ -1,4 +1,5 @@
 import type { Board, CanvasLayer, CardNode } from "./types.js";
+import { t, type Locale } from "./i18n/index.js";
 
 /** Strip HTML tags cleanly into readable plain text lines (works in both Node & Browser) */
 export function htmlToPlainText(html: string): string {
@@ -67,8 +68,12 @@ export function htmlToMarkdown(html: string): string {
     .trim();
 }
 
-function formatStageFramePath(frame: { title: string; parentFrameId?: string }, frames: NonNullable<CanvasLayer["frames"]>): string {
-  const label = frame.title.trim() || "未命名阶段";
+function formatStageFramePath(
+  frame: { title: string; parentFrameId?: string },
+  frames: NonNullable<CanvasLayer["frames"]>,
+  locale: Locale
+): string {
+  const label = frame.title.trim() || t("common.unnamedStage", undefined, locale);
   if (frame.parentFrameId) {
     const parent = frames.find((pf) => pf.id === frame.parentFrameId);
     const parentLabel = parent?.title.trim();
@@ -77,39 +82,40 @@ function formatStageFramePath(frame: { title: string; parentFrameId?: string }, 
   return label;
 }
 
-function findContainingFrameTitle(node: CardNode, layer: CanvasLayer): string | null {
+function findContainingFrameTitle(node: CardNode, layer: CanvasLayer, locale: Locale): string | null {
   const frames = layer.frames;
   if (!frames || frames.length === 0) return null;
   if (node.frameId) {
     const explicit = frames.find((f) => f.id === node.frameId);
-    if (explicit) return formatStageFramePath(explicit, frames);
+    if (explicit) return formatStageFramePath(explicit, frames, locale);
   }
   for (const f of frames) {
     if (node.x >= f.x && node.x <= f.x + f.w && node.y >= f.y && node.y <= f.y + f.h) {
-      return formatStageFramePath(f, frames);
+      return formatStageFramePath(f, frames, locale);
     }
   }
   return null;
 }
 
-function formatNodeFlags(node: CardNode, frameTitle?: string | null): string {
+function formatNodeFlags(node: CardNode, locale: Locale, frameTitle?: string | null): string {
   const tags: string[] = [];
-  if (frameTitle) tags.push(`阶段:${frameTitle}`);
+  if (frameTitle) tags.push(`${t("md.stagePrefix", undefined, locale)}:${frameTitle}`);
   if (node.portal?.boardId) {
     const ref = node.portal.nodeId ? `${node.portal.boardId}#${node.portal.nodeId}` : node.portal.boardId;
-    tags.push(`传送门:${ref}`);
+    tags.push(`${t("md.portalPrefix", undefined, locale)}:${ref}`);
   }
-  if (node.weight === 1) tags.push("核心");
-  if (node.weight === -1) tags.push("弱化");
-  if (node.flow === "active") tags.push("在推");
-  if (node.flow === "fuzzy") tags.push("模糊");
-  if (node.flow === "waiting") tags.push("阻塞");
-  if (node.deadline) tags.push(`截止 ${node.deadline}`);
+  if (node.weight === 1) tags.push(t("orb.core.short", undefined, locale));
+  if (node.weight === -1) tags.push(t("orb.recede.short", undefined, locale));
+  if (node.flow === "active") tags.push(t("orb.active.short", undefined, locale));
+  if (node.flow === "fuzzy") tags.push(t("orb.fuzzy.short", undefined, locale));
+  if (node.flow === "waiting") tags.push(t("orb.waiting.short", undefined, locale));
+  if (node.deadline) tags.push(`${t("md.duePrefix", undefined, locale)} ${node.deadline}`);
   return tags.length > 0 ? ` (${tags.join(" · ")})` : "";
 }
 
-function renderLayerMarkdown(layer: CanvasLayer, depth: number, lines: string[]): void {
+function renderLayerMarkdown(layer: CanvasLayer, depth: number, lines: string[], locale: Locale): void {
   const indent = "  ".repeat(depth);
+  const untitled = t("common.untitled", undefined, locale);
   const sorted = [...layer.nodes].sort((a, b) => {
     if (a.done !== b.done) return a.done ? 1 : -1;
     if (a.weight !== b.weight) return b.weight - a.weight;
@@ -118,20 +124,20 @@ function renderLayerMarkdown(layer: CanvasLayer, depth: number, lines: string[])
 
   for (const node of sorted) {
     const check = node.done ? "x" : " ";
-    const mdBody = htmlToMarkdown(node.html) || node.title || "未命名";
+    const mdBody = htmlToMarkdown(node.html) || node.title || untitled;
     const bodyLines = mdBody.split("\n");
-    const frameTitle = findContainingFrameTitle(node, layer);
-    lines.push(`${indent}- [${check}] ${bodyLines[0]}${formatNodeFlags(node, frameTitle)}`);
+    const frameTitle = findContainingFrameTitle(node, layer, locale);
+    lines.push(`${indent}- [${check}] ${bodyLines[0]}${formatNodeFlags(node, locale, frameTitle)}`);
     for (let i = 1; i < bodyLines.length; i++) {
       lines.push(`${indent}  ${bodyLines[i]}`);
     }
     if (node.children && node.children.nodes.length > 0) {
-      renderLayerMarkdown(node.children, depth + 1, lines);
+      renderLayerMarkdown(node.children, depth + 1, lines, locale);
     }
   }
 
   if (layer.edges.length > 0) {
-    const nodeMap = new Map(layer.nodes.map((n) => [n.id, n.title || extractTitleFromHtml(n.html)]));
+    const nodeMap = new Map(layer.nodes.map((n) => [n.id, n.title || extractTitleFromHtml(n.html, untitled)]));
     const rels: string[] = [];
     for (const e of layer.edges) {
       const from = nodeMap.get(e.from);
@@ -144,31 +150,36 @@ function renderLayerMarkdown(layer: CanvasLayer, depth: number, lines: string[])
       }
     }
     if (rels.length > 0) {
-      lines.push(`${indent}<!-- 关联关系: ${rels.join(" ; ")} -->`);
+      lines.push(`${indent}<!-- ${t("md.relationsLabel", undefined, locale)}: ${rels.join(" ; ")} -->`);
     }
   }
 }
 
-/** Generate full readable Markdown mirror of a board (saved alongside JSON) */
-export function boardToMarkdownMirror(board: Board): string {
+/**
+ * Generate full readable Markdown mirror of a board.
+ * Defaults to canonical `"zh-CN"` contract format to stay byte-identical with
+ * `backend/internal/markdown/mirror.go` and `contracts/fixtures/markdown-golden.json`;
+ * pass an explicit `locale` (e.g. from UI copy action) for localized Markdown export.
+ */
+export function boardToMarkdownMirror(board: Board, locale: Locale = "zh-CN"): string {
   const lines: string[] = [
     `# ${board.name}`,
     "",
-    `> 更新时间: ${board.updatedAt}${board.archived ? " · 已归档" : ""}`,
+    `> ${t("md.updatedAt", undefined, locale)}: ${board.updatedAt}${board.archived ? t("md.archivedSuffix", undefined, locale) : ""}`,
     "",
   ];
   if (board.root.nodes.length === 0) {
-    lines.push("_空白盘面_");
+    lines.push(t("md.emptyBoard", undefined, locale));
   } else {
-    renderLayerMarkdown(board.root, 0, lines);
+    renderLayerMarkdown(board.root, 0, lines, locale);
   }
   if (board.sweptLog && board.sweptLog.length > 0) {
-    lines.push("", "## 已完成归档日志", "");
+    lines.push("", `## ${t("md.sweptLogHeading", undefined, locale)}`, "");
     for (const item of board.sweptLog) {
       const dateStr = item.sweptAt.slice(0, 10);
       const scope = item.path.length > 0 ? `[${item.path.join(" / ")}] ` : "";
       const star = item.weight === 1 ? "★ " : "";
-      const due = item.deadline ? ` (原截止 ${item.deadline})` : "";
+      const due = item.deadline ? t("md.wasDue", { date: item.deadline }, locale) : "";
       lines.push(`- [x] ${dateStr} · ${star}${scope}${item.title}${due}`);
     }
   }

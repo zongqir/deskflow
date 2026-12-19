@@ -84,7 +84,7 @@ func (a *App) serveWithObservability(w http.ResponseWriter, r *http.Request, nex
 			)
 			if !rec.wrote {
 				writeJSON(rec, r, http.StatusInternalServerError, map[string]string{
-					"error":     "服务器内部错误，请稍后重试",
+					"error":     localizedMsg(r, "Internal server error—please try again later", "服务器内部错误，请稍后重试"),
 					"requestId": reqID,
 				})
 			}

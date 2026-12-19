@@ -205,7 +205,7 @@ describe("progressive sub-canvas export, full-tree diff, map & query", () => {
     const deepView = exportLayerView(after, { path: ["n2", "n2a"], prevSnapshot: snap });
     expect(deepView.scope).toBe("n2/n2a");
     expect(deepView.breadcrumb?.length).toBe(3);
-    expect(deepView.breadcrumb?.[1]).toContain("上游: n1 ->");
+    expect(deepView.breadcrumb?.[1]).toContain("Upstream: n1 ->");
     expect(deepView.nodes.find((n) => n.id === "n2a1")?.orb).toBe("fuzzy");
 
     // Enforce strict maxNodes budget prioritizing fuzzy/core/changed nodes

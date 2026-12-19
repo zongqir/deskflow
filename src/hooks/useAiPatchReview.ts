@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Board } from "../../shared/types.js";
+import { t } from "../../shared/i18n/index.js";
 import { api, type BoardSourceRecord } from "../api/client.js";
 import { saveOfflineBoard } from "../domain/index.js";
 import { setBoardSilent } from "../store/useBoardStore.js";
@@ -57,9 +58,16 @@ export function useAiPatchReview({
     }
     void api.ackAiJob(rev.job.id).catch(() => undefined);
     void import("./aiJobApply.js").then(({ archiveJobSource }) =>
-      archiveJobSource(rev.boardId, rev.job, "增量融入画布", rev.summary, onSourcesUpdated)
+      archiveJobSource(rev.boardId, rev.job, t("ai.sourceMergeTitle"), rev.summary, onSourcesUpdated)
     );
-    showToast(`${rev.summary}（+${rev.addedCount} / 改 ${rev.updatedCount}）`, { undo: true });
+    showToast(
+      t("toast.aiPatchSummary", {
+        summary: rev.summary,
+        added: rev.addedCount,
+        updated: rev.updatedCount,
+      }),
+      { undo: true }
+    );
   }, [boardRef, mutateBoard, onSelectIds, onSourcesUpdated, pathRef, showToast]);
 
   const rejectPatchReview = useCallback(() => {
@@ -74,7 +82,7 @@ export function useAiPatchReview({
       onSelectIds(new Set());
     }
     void api.ackAiJob(rev.job.id).catch(() => undefined);
-    showToast("已放弃本次 AI 融入");
+    showToast(t("toast.aiPatchDiscarded"));
   }, [boardRef, onSelectIds, showToast]);
 
   useEffect(() => {

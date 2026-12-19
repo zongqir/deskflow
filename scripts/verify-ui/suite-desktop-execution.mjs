@@ -140,7 +140,7 @@ export async function runDesktopExecutionSuite({ cdp, screenshotsDir, shots }) {
   assert.ok(crossBottleneck && crossBottleneck.bucket === "actionable", `Cross-board bottleneck s-0-root must surface in workspace actionable: ${JSON.stringify(wsCheck.items)}`);
   assert.equal(wsCheck.items.some((i) => i.id === "t-p4"), false, "Scheme C must keep unmarked multi-child container t-p4 out of workspace triage bottlenecks");
   assert.equal(wsCheck.items.some((i) => i.id === "t-p2" || i.id === "t-p5"), false, "Valve 3-V1 must filter out low-signal unstarred drafts from workspace triage");
-  assert.ok(wsCheck.valveNote.includes("已过滤"), `Workspace triage must show subtle Valve 3-V1 filter note: "${wsCheck.valveNote}"`);
+  assert.ok(wsCheck.valveNote.includes("hidden") || wsCheck.valveNote.includes("已过滤"), `Workspace triage must show Valve 3-V1 note: "${wsCheck.valveNote}"`);
   shots.desktopExecWorkspace = await cdp.screenshot(path.join(screenshotsDir, "desktop-06h-exec-workspace.png"));
 
   // Click cross-board item s-0-root -> switches to stressBoard, selects s-0-root cleanly left of panel
@@ -213,10 +213,7 @@ export async function runDesktopExecutionSuite({ cdp, screenshotsDir, shots }) {
     false,
     "Completed leaf m-done must be folded into bottom 已了结 section"
   );
-  assert.ok(
-    outlineInitial.doneToggleText.includes("已了结"),
-    `Outline must show collapsible 已了结 section for m-done: "${outlineInitial.doneToggleText}"`
-  );
+  assert.ok(outlineInitial.doneToggleText.includes("Done") || outlineInitial.doneToggleText.includes("已了结"), `Outline must show collapsible Done section: "${outlineInitial.doneToggleText}"`);
   shots.desktopOutlinePanel = await cdp.screenshot(path.join(screenshotsDir, "desktop-06i-outline-panel.png"));
 
   // Preset folding: 仅阶段 -> 骨架 -> 全展

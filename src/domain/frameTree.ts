@@ -1,6 +1,7 @@
 import type { CanvasLayer, CardNode, FrameTint, StageFrame } from "../../shared/types.js";
 import { resolveCardDeadlineView } from "../../shared/deadline.js";
 import { htmlToPlainText } from "../../shared/markdown.js";
+import { t } from "../../shared/i18n/index.js";
 import { computeNestedRadar } from "./layerTree.js";
 import type { CardBoxSize } from "./cardBox.js";
 
@@ -29,8 +30,8 @@ export function pickAutoStageFrameTint(existingFrames: readonly StageFrame[] | u
 export function buildDefaultStageFrameTitle(existingFrames: readonly StageFrame[] | undefined): string {
   const existing = new Set((existingFrames ?? []).map((f) => f.title.trim()));
   let idx = (existingFrames?.length ?? 0) + 1;
-  while (existing.has(`区域 ${idx}`)) idx += 1;
-  return `区域 ${idx}`;
+  while (existing.has(t("common.zoneNumber", { n: idx }))) idx += 1;
+  return t("common.zoneNumber", { n: idx });
 }
 
 /** Folded dossier dimensions (top-left anchored so chevron stays under cursor). */
@@ -382,8 +383,8 @@ export function resolveStageFrameDisplayTitle(
   if (explicit) return { text: explicit, isFallback: false };
   const sample = stats.previewTitles.length > 0 ? stats.previewTitles.slice(0, 2) : stats.fallbackTitles.slice(0, 2);
   if (sample.length > 0) return { text: sample.join(" · "), isFallback: true };
-  if (stats.childFrameCount > 0) return { text: `${stats.childFrameCount} 个子区域`, isFallback: true };
-  return { text: "空分组", isFallback: true };
+  if (stats.childFrameCount > 0) return { text: t("common.subZonesCount", { count: stats.childFrameCount }), isFallback: true };
+  return { text: t("common.emptyGroup"), isFallback: true };
 }
 
 /** Concise fallback label from direct member cards for outlines/lists when a StageFrame is untitled. */
@@ -401,7 +402,7 @@ export function summarizeUntitledStageFrame(
     if (t) titles.push(t);
     if (titles.length >= 2) break;
   }
-  return titles.length > 0 ? titles.join(" · ") : "未命名分组";
+  return titles.length > 0 ? titles.join(" · ") : t("common.unnamedGroup");
 }
 
 /** Compute deterministic top-left anchored size for a manually folded StageFrame (Scheme A1). */

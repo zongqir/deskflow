@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { Board, CanvasLayer, ViewportState } from "../../shared/types.js";
+import { t } from "../../shared/i18n/index.js";
 import {
   computeEnsureNodeVisibleViewport,
   extendSelectionWithStack,
@@ -133,7 +134,7 @@ export function useKbNavigationActions({
       const { w, h, opts } = navOpts();
       const res = pickInitialLinkTarget(currentLayer, sourceId, opts);
       if (!res) {
-        showToast("当前层至少需要 2 张卡片才能连线");
+        showToast(t("toast.linkNeedsTwo"));
         return;
       }
       useUiTransientStore.getState().setKbLink(sourceId, res.targetId);

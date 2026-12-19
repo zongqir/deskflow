@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { Board } from "../../shared/types.js";
 import { extractTitleFromHtml, htmlToPlainText } from "../../shared/markdown.js";
+import { t } from "../../shared/i18n/index.js";
 import { resolveLayerChain, updateLayerAtPath } from "../domain/index.js";
 import {
   clearEditDraft,
@@ -73,9 +74,9 @@ export function useEditDraftRecovery({
       return;
     }
 
-    const label = targetNode.title.trim() || "空白卡片";
-    showToast(`检测到「${label}」上次未提交的编辑草稿`, {
-      actionLabel: "恢复编辑",
+    const label = targetNode.title.trim() || t("common.blankCard");
+    showToast(t("toast.draftFound", { label }), {
+      actionLabel: t("toast.draftRecoverAction"),
       onAction: () => {
         clearEditDraft(draft.nodeId);
         setPath(draft.path);
@@ -85,12 +86,12 @@ export function useEditDraftRecovery({
               const target = layer.nodes.find((n) => n.id === draft.nodeId);
               if (!target) return;
               target.html = draft.html;
-              target.title = extractTitleFromHtml(draft.html, "空白卡片");
+              target.title = extractTitleFromHtml(draft.html, t("common.blankCard"));
             }),
           { recordHistory: true, save: true }
         );
         onSelectNode(draft.nodeId);
-        showToast("已恢复未提交草稿", { undo: true });
+        showToast(t("toast.draftRecovered"), { undo: true });
       },
     });
   }, [board, editingId, mutateBoard, onSelectNode, ready, setPath, showToast]);

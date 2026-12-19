@@ -1,6 +1,7 @@
 import { useCallback, useRef } from "react";
 import type { Board, CardNode, PortSide, ViewportState } from "../../shared/types.js";
 import { extractTitleFromHtml, htmlToPlainText } from "../../shared/markdown.js";
+import { t } from "../../shared/i18n/index.js";
 import { escapeHtmlText, replaceCardHeadlineHtml } from "../../shared/sanitize.js";
 import { extractDeadlineFromText } from "../../shared/deadline.js";
 import { sanitizeHtmlSync } from "../editor/sanitizeBridge.js";
@@ -202,7 +203,7 @@ export function useCardActions({
             child.createdAt = new Date().toISOString();
             if (detectedDue) child.deadline = detectedDue;
             resolveGrowthCollisions(layer, child.id, (n) => resolveCardBox(n, boxes));
-            attachedParentTitle = parent.title || "该分支";
+            attachedParentTitle = parent.title || t("common.thisBranch");
             return;
           }
           placeQuickAddCardInLayer(
@@ -219,13 +220,9 @@ export function useCardActions({
         })
       );
       if (attachedParentTitle) {
-        showToast(
-          detectedDue
-            ? `已添加到「${attachedParentTitle}」下（截止 ${detectedDue}）`
-            : `已添加到「${attachedParentTitle}」下`
-        );
+        showToast(detectedDue ? t("toast.addedUnderDue", { parent: attachedParentTitle, due: detectedDue }) : t("toast.addedUnder", { parent: attachedParentTitle }));
       } else {
-        showToast(detectedDue ? `已记入（截止 ${detectedDue}）` : "已记入当前盘面");
+        showToast(detectedDue ? t("toast.capturedDue", { due: detectedDue }) : t("toast.captured"));
       }
     },
     [measureCurrentLayerBoxes, mutateBoard, path, showToast]
@@ -406,7 +403,7 @@ export function useCardActions({
                 const tf = frameById.get(nextFrameId);
                 if (tf?.collapsed && prevFrameId !== nextFrameId) {
                   depositNodeIntoCollapsedFrame(layer, n, tf, boxes);
-                  deposited.push({ nodeId: n.id, frameTitle: tf.title || "阶段" });
+                  deposited.push({ nodeId: n.id, frameTitle: tf.title || t("common.stage") });
                 }
               } else {
                 delete n.frameId;
@@ -422,7 +419,7 @@ export function useCardActions({
           const next = new Set(Array.from(prev).filter((id) => !hiddenIds.has(id)));
           return next.size === prev.size ? prev : next;
         });
-        showToast(`已收纳进「${deposited[0].frameTitle}」`, { undo: true });
+        showToast(t("toast.depositedIntoFrame", { frame: deposited[0].frameTitle }), { undo: true });
       }
     },
     [measureCurrentLayerBoxes, mutateBoard, path, setSelectedIds, showToast]
@@ -471,12 +468,12 @@ export function useCardActions({
       }
       if (!opts?.silent) {
         if (descendantCount > 0) {
-          const label = ids.length === 1 && firstTitle ? `「${firstTitle}」` : `${ids.length} 张卡片`;
-          showToast(`已删除 ${label} 及内部 ${descendantCount} 张子卡`, { undo: true });
+          const label = ids.length === 1 && firstTitle ? `"${firstTitle}"` : t("common.cardCount", { count: ids.length });
+          showToast(t("toast.deletedWithChildren", { label, descendants: descendantCount }), { undo: true });
         } else if (ids.length > 1) {
-          showToast(`已删除 ${ids.length} 张卡片`, { undo: true });
+          showToast(t("toast.deletedCards", { count: ids.length }), { undo: true });
         } else {
-          showToast(firstTitle ? `已删除「${firstTitle}」` : "已删除卡片", { undo: true });
+          showToast(firstTitle ? t("toast.deletedNamed", { title: firstTitle }) : t("toast.deletedCard"), { undo: true });
         }
       }
     },

@@ -31,6 +31,7 @@ import { runAiPlanSuite } from "./verify-ui/suite-ai-plan.mjs";
 import { runDrawerAuthSuite } from "./verify-ui/suite-drawer-auth.mjs";
 import { runKbFlowSuite } from "./verify-ui/suite-kb-flow.mjs";
 import { runHierarchyPortalsSuite } from "./verify-ui/suite-hierarchy-portals.mjs";
+import { runI18nSuite } from "./verify-ui/suite-i18n.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -49,6 +50,7 @@ const SUITE_NAMES = [
   "drawer-auth",
   "kb-flow",
   "hierarchy-portals",
+  "i18n",
 ];
 
 async function main() {
@@ -120,6 +122,8 @@ async function main() {
     const mixedBoard = await seedFixtureBoard(baseUrl, buildMixedFixtureBoard);
     const treeBoard = await seedFixtureBoard(baseUrl, buildTreeFixtureBoard);
 
+    const chromeEnv = { ...process.env };
+    delete chromeEnv.DBUS_SESSION_BUS_ADDRESS;
     chrome = spawn(
       chromeBin,
       [
@@ -132,7 +136,7 @@ async function main() {
         "--window-size=390,844",
         "about:blank",
       ],
-      { env: process.env, stdio: "ignore" }
+      { env: chromeEnv, stdio: "ignore" }
     );
 
     const targetsRes = await waitForHttp(`http://127.0.0.1:${cdpPort}/json/list`);
@@ -164,6 +168,7 @@ async function main() {
     let drawerAuthRes = null;
     let kbFlowRes = null;
     let hierarchyPortalsRes = null;
+    let i18nRes = null;
 
     if (has("mobile")) {
       mobileRes = await runMobileSuite(ctx);
@@ -224,6 +229,9 @@ async function main() {
     }
     if (has("hierarchy-portals")) {
       hierarchyPortalsRes = await runHierarchyPortalsSuite(ctx);
+    }
+    if (has("i18n")) {
+      i18nRes = await runI18nSuite(ctx);
     }
 
     // Global runtime error gate
@@ -287,6 +295,9 @@ async function main() {
     if (hierarchyPortalsRes) {
       suites.hierarchyPortals = hierarchyPortalsRes;
     }
+    if (i18nRes) {
+      suites.i18n = i18nRes;
+    }
 
     const report = {
       ok: true,
@@ -310,6 +321,7 @@ async function main() {
     cdp?.close();
     chrome?.kill("SIGKILL");
     server.kill("SIGTERM");
+    mockLlmServer.closeAllConnections?.();
     mockLlmServer.close();
     await sleep(300);
     try {

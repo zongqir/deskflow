@@ -60,5 +60,7 @@ export function collectBoardAllIds(root: CanvasLayer): string[] {
 export function isUntitledBoardName(name: string): boolean {
   const trimmed = name.trim();
   if (!trimmed) return true;
-  return /^(未命名盘面|新盘面|空白盘面|工作盘面)(\s*\d+)?$/.test(trimmed);
+  return /^(未命名盘面|新盘面|空白盘面|工作盘面|草稿|Untitled(?: board)?|New board|Blank board|Draft|Local board)(\s*\d+)?$/i.test(
+    trimmed
+  );
 }

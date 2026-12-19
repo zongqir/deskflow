@@ -1,4 +1,5 @@
-import { createStarterBoard } from "../../shared/starterBoard.js";
+import { createStarterBoard, STARTER_BOARD_NAMES } from "../../shared/starterBoard.js";
+import { getLocale, type Locale } from "../../shared/i18n/index.js";
 import type { Board } from "../../shared/types.js";
 
 const DEMO_STORAGE_KEY = "deskflow_demo_v1:state";
@@ -97,13 +98,33 @@ function clearStateInIdb(): void {
   });
 }
 
-export function makeFreshDemoState(): DemoWorkspaceState {
-  const starter = createStarterBoard(DEMO_STARTER_ID);
+export function makeFreshDemoState(locale: Locale = getLocale()): DemoWorkspaceState {
+  const starter = createStarterBoard(DEMO_STARTER_ID, new Date(), locale);
   return {
     activeBoardId: starter.id,
     order: [starter.id],
     boards: { [starter.id]: starter },
   };
+}
+
+export function isUntouchedDemoStarter(state: DemoWorkspaceState): boolean {
+  if (state.order.length !== 1 || state.order[0] !== DEMO_STARTER_ID) return false;
+  const b = state.boards[DEMO_STARTER_ID];
+  if (!b) return false;
+  return (b.rev ?? 1) <= 1 && STARTER_BOARD_NAMES.has(b.name);
+}
+
+/**
+ * If the sandbox still holds only the untouched starter board in another language,
+ * regenerate it in `locale` without ever touching user-modified workspaces.
+ */
+export function syncUntouchedDemoStarterLocale(locale: Locale = getLocale()): DemoWorkspaceState | null {
+  const cur = loadDemoState();
+  if (!isUntouchedDemoStarter(cur)) return null;
+  const fresh = makeFreshDemoState(locale);
+  if (cur.boards[DEMO_STARTER_ID]?.name === fresh.boards[DEMO_STARTER_ID]?.name) return null;
+  persistDemoState(fresh);
+  return fresh;
 }
 
 export function persistDemoState(state: DemoWorkspaceState): void {
@@ -149,10 +170,12 @@ export async function ensureHydratedDemoState(): Promise<DemoWorkspaceState> {
     const fromIdb = await readStateFromIdb();
     if (fromIdb) {
       memState = fromIdb;
-      return fromIdb;
+      const synced = syncUntouchedDemoStarterLocale(getLocale());
+      return synced ?? fromIdb;
     }
   }
-  return loadDemoState();
+  const loaded = loadDemoState();
+  return syncUntouchedDemoStarterLocale(getLocale()) ?? loaded;
 }
 
 export function resetDemoStorage(): DemoWorkspaceState {

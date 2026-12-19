@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
 import type { Board, CanvasLayer, SelectionPaletteOps, ViewportState } from "../../shared/types.js";
+import { t } from "../../shared/i18n/index.js";
 import {
   clampCardHeight,
   clampCardWidth,
@@ -261,8 +262,8 @@ export function useBoardActions(params: UseBoardActionsParams) {
       if (!opts?.silent) {
         params.showToast(
           nodeIds.length === 0
-            ? `已移除 ${selFrameIds.length} 个底框（卡片保留）`
-            : `已移除 ${nodeIds.length} 张卡片与 ${selFrameIds.length} 个底框`,
+            ? t("toast.removedFramesOnly", { frames: selFrameIds.length })
+            : t("toast.removedNodesAndFrames", { nodes: nodeIds.length, frames: selFrameIds.length }),
           { undo: true }
         );
       }

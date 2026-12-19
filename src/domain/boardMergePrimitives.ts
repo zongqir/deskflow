@@ -6,6 +6,7 @@ import type {
   SweptItem,
 } from "../../shared/types.js";
 import { extractTitleFromHtml, htmlToPlainText } from "../../shared/markdown.js";
+import { t } from "../../shared/i18n/index.js";
 
 export type ConflictSideChoice = "local" | "remote";
 
@@ -34,16 +35,16 @@ export function resolveConflictPref(ctx: MergeContext, key: string): ConflictSid
 }
 
 export function summarizeNodePreview(node?: CardNode): string {
-  if (!node) return "（已删除）";
+  if (!node) return t("common.deleted");
   const plain = htmlToPlainText(node.html).replace(/\s+/g, " ").trim();
-  const base = plain || node.title || "空白卡片";
+  const base = plain || node.title || t("common.blankCard");
   const tags: string[] = [];
-  if (node.weight === 1) tags.push("核心");
-  else if (node.weight === -1) tags.push("弱化");
-  if (node.done) tags.push("了结");
-  else if (node.flow === "active") tags.push("在推");
-  else if (node.flow === "fuzzy") tags.push("模糊");
-  else if (node.flow === "waiting") tags.push("阻塞");
+  if (node.weight === 1) tags.push(t("orb.core.short"));
+  else if (node.weight === -1) tags.push(t("orb.recede.short"));
+  if (node.done) tags.push(t("orb.done.short"));
+  else if (node.flow === "active") tags.push(t("orb.active.short"));
+  else if (node.flow === "fuzzy") tags.push(t("orb.fuzzy.short"));
+  else if (node.flow === "waiting") tags.push(t("orb.waiting.short"));
   if (node.deadline) tags.push(node.deadline);
   const chars = [...base];
   const clipped = chars.length > 56 ? chars.slice(0, 56).join("") + "…" : base;
@@ -56,7 +57,7 @@ export interface NodeLocation {
 }
 
 export function cardLabel(node: CardNode): string {
-  const raw = (node.title || extractTitleFromHtml(node.html, "未命名卡片")).trim();
+  const raw = (node.title || extractTitleFromHtml(node.html, t("common.untitledCard"))).trim();
   const chars = [...raw];
   return chars.length > 36 ? chars.slice(0, 36).join("") + "…" : raw;
 }
@@ -232,10 +233,10 @@ export function mergeLayerFrames(
             id,
             entity: "frame",
             kind: "field",
-            title: lf.title || rf.title || "阶段底框",
-            detail: "两端创建了同 ID 阶段底框",
-            localPreview: lf.title || "阶段底框",
-            remotePreview: rf.title || "阶段底框",
+            title: lf.title || rf.title || t("merge.stageFrame"),
+            detail: t("merge.bothCreatedFrame"),
+            localPreview: lf.title || t("merge.stageFrame"),
+            remotePreview: rf.title || t("merge.stageFrame"),
           });
         }
         out.push(pref === "local" ? lf : rf);
@@ -253,10 +254,10 @@ export function mergeLayerFrames(
             id,
             entity: "frame",
             kind: "field",
-            title: title.value || "阶段底框",
-            detail: "两端同时修改了阶段底框",
-            localPreview: lf.title || "阶段底框",
-            remotePreview: rf.title || "阶段底框",
+            title: title.value || t("merge.stageFrame"),
+            detail: t("merge.bothEditedFrame"),
+            localPreview: lf.title || t("merge.stageFrame"),
+            remotePreview: rf.title || t("merge.stageFrame"),
           });
         } else {
           if (title.fromRemote || pos.fromRemote || size.fromRemote || tint.fromRemote || pinned.fromRemote || parentFrameId.fromRemote || collapsed.fromRemote) ctx.remoteAppliedCount += 1;
@@ -288,10 +289,10 @@ export function mergeLayerFrames(
           id,
           entity: "frame",
           kind: "delete_edit",
-          title: lf.title || "阶段底框",
-          detail: "本端修改了阶段底框，远端已删除",
-          localPreview: lf.title || "阶段底框",
-          remotePreview: "（已删除）",
+          title: lf.title || t("merge.stageFrame"),
+          detail: t("merge.localFrameRemoteDel"),
+          localPreview: lf.title || t("merge.stageFrame"),
+          remotePreview: t("common.deleted"),
         });
         if (resolveConflictPref(ctx, cKey) === "local") out.push(lf);
       }
@@ -308,10 +309,10 @@ export function mergeLayerFrames(
           id,
           entity: "frame",
           kind: "delete_edit",
-          title: rf.title || "阶段底框",
-          detail: "远端修改了阶段底框，本端已删除",
-          localPreview: "（已删除）",
-          remotePreview: rf.title || "阶段底框",
+          title: rf.title || t("merge.stageFrame"),
+          detail: t("merge.remoteFrameLocalDel"),
+          localPreview: t("common.deleted"),
+          remotePreview: rf.title || t("merge.stageFrame"),
         });
         if (resolveConflictPref(ctx, cKey) === "remote") out.push(rf);
       }
@@ -358,9 +359,9 @@ export function mergeLayerEdges(
           entity: "edge",
           kind: "field",
           title: le.label || re.label || `${le.from} → ${le.to}`,
-          detail: "两端同时修改了同一条连线",
-          localPreview: le.label || (le.dashed ? "虚线" : "实线"),
-          remotePreview: re.label || (re.dashed ? "虚线" : "实线"),
+          detail: t("merge.bothEditedEdge"),
+          localPreview: le.label || (le.dashed ? t("edge.dashed") : t("edge.solid")),
+          remotePreview: re.label || (re.dashed ? t("edge.dashed") : t("edge.solid")),
         });
         raw.push(pref === "local" ? le : re);
       }
@@ -377,9 +378,9 @@ export function mergeLayerEdges(
           entity: "edge",
           kind: "delete_edit",
           title: le.label || `${le.from} → ${le.to}`,
-          detail: "本端修改了连线，远端已删除",
-          localPreview: le.label || "保留连线",
-          remotePreview: "（已删除）",
+          detail: t("merge.localEdgeRemoteDel"),
+          localPreview: le.label || t("merge.keepEdge"),
+          remotePreview: t("common.deleted"),
         });
         if (pref === "local") raw.push(le);
       }
@@ -396,9 +397,9 @@ export function mergeLayerEdges(
           entity: "edge",
           kind: "delete_edit",
           title: re.label || `${re.from} → ${re.to}`,
-          detail: "远端修改了连线，本端已删除",
-          localPreview: "（已删除）",
-          remotePreview: re.label || "保留连线",
+          detail: t("merge.remoteEdgeLocalDel"),
+          localPreview: t("common.deleted"),
+          remotePreview: re.label || t("merge.keepEdge"),
         });
         if (pref === "remote") raw.push(re);
       }

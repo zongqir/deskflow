@@ -31,6 +31,7 @@ import { OpticalDock } from "./OpticalDock.js";
 import { FocalMasthead } from "./FocalMasthead.js";
 import { ErrorBoundary } from "./ErrorBoundary.js";
 import { ValuePresence } from "./Presence.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 
 const InfiniteCanvas = lazy(() =>
@@ -150,6 +151,7 @@ export interface WorkspaceStageProps {
 }
 
 export const WorkspaceStage: React.FC<WorkspaceStageProps> = (p) => {
+  const { t } = useI18n();
   const prevBoardIdRef = useRef<string | null>(null);
   const [boardFade, setBoardFade] = useState(false);
   const cardReader = useUiTransientStore((s) => s.cardReader);
@@ -247,7 +249,7 @@ export const WorkspaceStage: React.FC<WorkspaceStageProps> = (p) => {
     {p.showCanvasChrome && !p.spotlightAnchorNode && p.currentCrumb?.node && (
       <FocalMasthead
         currentCrumb={p.currentCrumb}
-        parentCrumbTitle={p.crumbs[p.crumbs.length - 2]?.title || "总盘面"}
+        parentCrumbTitle={p.crumbs[p.crumbs.length - 2]?.title || t("common.rootBoard")}
         backDepth={p.path.length - 1}
         activeOrb={p.activeOrb}
         onJumpDepth={p.onJumpDepth}

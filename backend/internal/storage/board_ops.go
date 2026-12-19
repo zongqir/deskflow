@@ -151,6 +151,10 @@ func resetLayerForTemplate(layer *model.CanvasLayer) {
 }
 
 func (s *BoardStorage) DuplicateBoard(id string, asTemplate bool) (model.Board, error) {
+	return s.DuplicateBoardForLocale(id, asTemplate, "zh-CN")
+}
+
+func (s *BoardStorage) DuplicateBoardForLocale(id string, asTemplate bool, locale string) (model.Board, error) {
 	cleanID, err := safeID(id)
 	if err != nil {
 		return model.Board{}, err
@@ -172,12 +176,23 @@ func (s *BoardStorage) DuplicateBoard(id string, asTemplate bool) (model.Board, 
 	nowISO := now.Format(time.RFC3339Nano)
 	newID := generateFreshBoardID(now)
 	baseName := strings.TrimSpace(src.Name)
+	zh := isZhLocale(locale)
 	if baseName == "" {
-		baseName = "未命名盘面"
+		if zh {
+			baseName = "未命名盘面"
+		} else {
+			baseName = "Untitled board"
+		}
 	}
-	suffix := " 副本"
+	suffix := " Copy"
 	if asTemplate {
-		suffix = " 模板复用"
+		suffix = " (Template)"
+	}
+	if zh {
+		suffix = " 副本"
+		if asTemplate {
+			suffix = " 模板复用"
+		}
 	}
 	name := baseName + suffix
 	if runes := []rune(name); len(runes) > 120 {
@@ -222,6 +237,10 @@ func (s *BoardStorage) DuplicateBoard(id string, asTemplate bool) (model.Board, 
 }
 
 func (s *BoardStorage) ImportBoard(payload model.Board) (model.Board, error) {
+	return s.ImportBoardForLocale(payload, "en")
+}
+
+func (s *BoardStorage) ImportBoardForLocale(payload model.Board, locale string) (model.Board, error) {
 	if err := model.ValidateCanvasLayer(&payload.Root, 0); err != nil {
 		return model.Board{}, &ValidationError{Msg: "Invalid imported board root"}
 	}
@@ -230,7 +249,11 @@ func (s *BoardStorage) ImportBoard(payload model.Board) (model.Board, error) {
 	}
 	name := strings.TrimSpace(payload.Name)
 	if name == "" {
-		name = "导入盘面"
+		if isZhLocale(locale) {
+			name = "导入盘面"
+		} else {
+			name = "Imported board"
+		}
 	}
 	if runes := []rune(name); len(runes) > 120 {
 		name = string(runes[:120])

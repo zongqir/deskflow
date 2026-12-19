@@ -340,7 +340,9 @@ export function useCanvasLiveViewport({
       isLiveDirtyRef.current = true;
       setStageMoving(true);
       const base = baseViewportRef.current;
+      const prevLod = zoomLodRef.current;
       applyDom(next, base, true);
+      const shouldLodRebase = zoomLodRef.current !== prevLod;
 
       const threshold = opts?.rebaseLogThreshold ?? 0.38;
       const shouldZoomRebase =
@@ -352,7 +354,7 @@ export function useCanvasLiveViewport({
         threshold > 0 &&
         cullingActive &&
         shouldRebaseViewportForCulling(next, base, VIEWPORT_PAN_REBASE_PX);
-      if (shouldZoomRebase || shouldPanRebase) {
+      if (shouldZoomRebase || shouldLodRebase || shouldPanRebase) {
         lastSelfCommitRef.current = next;
         isLiveDirtyRef.current = false;
         onCommitViewport(next);

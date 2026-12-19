@@ -1,6 +1,7 @@
 import type { Board, CanvasLayer, CardNode, NestedRadar } from "../../shared/types.js";
 import { nodeFlagsToOrb, type AIPlanOrb } from "../../shared/aiPlan.js";
 import { isDeadlineUrgent } from "../../shared/deadline.js";
+import { t } from "../../shared/i18n/index.js";
 import { computeNestedRadar, resolveLayerChain } from "./layerTree.js";
 import {
   cardNodeToMd,
@@ -304,13 +305,13 @@ export function exportLayerView(board: Board, opts: ExportLayerOptions = {}): La
   let breadcrumb: string[] | undefined;
   if (resolvedPath.length > 0) {
     breadcrumb = chain.map((entry, idx) => {
-      if (idx === 0 || !entry.node) return `总盘面: ${entry.title}`;
+      if (idx === 0 || !entry.node) return t("ai.exportRoot", { title: entry.title });
       const parentLayer = chain[idx - 1].layer;
       const ups = parentLayer.edges.filter((e) => e.to === entry.node!.id).map((e) => e.from);
       const downs = parentLayer.edges.filter((e) => e.from === entry.node!.id).map((e) => e.to);
       const relParts: string[] = [];
-      if (ups.length > 0) relParts.push(`上游: ${ups.join(",")} ->`);
-      if (downs.length > 0) relParts.push(`下游: -> ${downs.join(",")}`);
+      if (ups.length > 0) relParts.push(t("ai.exportUpstream", { ids: ups.join(",") }));
+      if (downs.length > 0) relParts.push(t("ai.exportDownstream", { ids: downs.join(",") }));
       const rel = relParts.length > 0 ? ` [${relParts.join(" | ")}]` : "";
       return `${entry.node.id} (${nodeFlagsToOrb(entry.node)}): ${entry.title}${rel}`;
     });

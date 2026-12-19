@@ -1,5 +1,6 @@
 import { useCallback, useRef } from "react";
 import type { Board, CanvasLayer, ViewportState } from "../../shared/types.js";
+import { t } from "../../shared/i18n/index.js";
 import {
   collectCausalChain,
   computeCenterAtScaleViewport,
@@ -243,14 +244,14 @@ export function useViewActions({
         selectedFrameIds
       );
       if (resolvedTargets.kind === "insufficient") {
-        showToast("选中区域不足 2 张卡片，无需局部重排");
+        showToast(t("toast.layoutNeedTwoSel"));
         return;
       }
       const targetSet = resolvedTargets.kind === "partial" ? resolvedTargets.targetSet : undefined;
       const isPartial = Boolean(targetSet && targetSet.size < currentLayer.nodes.length);
 
       if (!isPartial && currentLayer.nodes.length < 2) {
-        showToast("当前层不足 2 张卡片，无需重排");
+        showToast(t("toast.layoutNeedTwoLayer"));
         return;
       }
 
@@ -268,14 +269,14 @@ export function useViewActions({
           changed = await autoLayoutLayer(workingLayer, boxes, targetSet);
         } catch (err) {
           if (err instanceof ElkUnavailableError) {
-            showToast("当前离线且复杂图排布引擎尚未缓存，联网后即可使用");
+            showToast(t("toast.layoutOfflineElk"));
           } else {
-            showToast("自动重排失败，请稍后重试");
+            showToast(t("toast.layoutFailed"));
           }
           return;
         }
       } catch {
-        showToast("自动重排模块加载失败，请稍后重试");
+        showToast(t("toast.layoutLoadFailed"));
         return;
       } finally {
         layoutBusyRef.current = false;
@@ -283,7 +284,7 @@ export function useViewActions({
 
       if (!changed) {
         if (!isPartial && currentLayer.frames?.some((f) => f.pinned)) {
-          showToast("当前层底框已锁定位置，无需重排");
+          showToast(t("toast.layoutAllPinned"));
         }
         return;
       }
@@ -323,7 +324,7 @@ export function useViewActions({
       );
 
       if (isPartial && targetSet) {
-        showToast(`已局部整理 ${targetSet.size} 张卡片`, { undo: true });
+        showToast(t("toast.layoutPartialDone", { count: targetSet.size }), { undo: true });
         return;
       }
 
@@ -346,7 +347,7 @@ export function useViewActions({
           glideToViewport(fitted, 210);
         }
       }
-      showToast("已自动重排当前层布局", { undo: true });
+      showToast(t("toast.layoutDone"), { undo: true });
     },
     [
       boardRef,

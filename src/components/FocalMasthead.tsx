@@ -3,6 +3,7 @@ import { Check, Star } from "lucide-react";
 import type { CardNode, OrbKind } from "../../shared/types.js";
 import { resolveCardDeadlineView } from "../../shared/deadline.js";
 import { computeNestedRadar, type LayerBreadcrumb } from "../domain/layerTree.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 
 interface FocalMastheadProps {
@@ -26,6 +27,7 @@ export const FocalMasthead: React.FC<FocalMastheadProps> = ({
   onRenameFocalTitle,
   onOpenFocalDeadline,
 }) => {
+  const { locale, t } = useI18n();
   const focalOrbTarget = useUiTransientStore((s) => s.focalOrbTarget);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -40,8 +42,8 @@ export const FocalMasthead: React.FC<FocalMastheadProps> = ({
     [currentCrumb.layer, node]
   );
   const dueInfo = useMemo(
-    () => resolveCardDeadlineView(node?.deadline, node?.done),
-    [node?.deadline, node?.done]
+    () => resolveCardDeadlineView(node?.deadline, node?.done, undefined, locale),
+    [locale, node?.deadline, node?.done]
   );
 
   if (!node) return null;
@@ -108,7 +110,7 @@ export const FocalMasthead: React.FC<FocalMastheadProps> = ({
           />
         ) : (
           <h1 className={`df-focal-title${node.done ? " is-done" : ""}`}>
-            {node.title || "空白母题"}
+            {node.title || t("masthead.blankTopic")}
           </h1>
         )}
       </div>
@@ -120,9 +122,9 @@ export const FocalMasthead: React.FC<FocalMastheadProps> = ({
       >
         {radar && (
           <span>
-            {radar.active} 项进行中
-            {radar.core > 0 ? ` · ${radar.core} 核心` : ""}
-            {radar.fuzzy > 0 ? ` · ${radar.fuzzy} 模糊` : ""}
+            {t("masthead.activeCount", { count: radar.active })}
+            {radar.core > 0 ? t("masthead.coreSuffix", { count: radar.core }) : ""}
+            {radar.fuzzy > 0 ? t("masthead.fuzzySuffix", { count: radar.fuzzy }) : ""}
           </span>
         )}
         {dueInfo && (
@@ -131,7 +133,7 @@ export const FocalMasthead: React.FC<FocalMastheadProps> = ({
             className={`df-due ${dueInfo.urgency}`}
             onClick={(e) => onOpenFocalDeadline(node, e.currentTarget.getBoundingClientRect())}
           >
-            {dueInfo.urgency === "overdue" ? dueInfo.text : `截止 ${dueInfo.text}`}
+            {dueInfo.urgency === "overdue" ? dueInfo.text : t("time.duePrefix", { text: dueInfo.text })}
           </button>
         )}
       </div>

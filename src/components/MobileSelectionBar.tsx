@@ -1,9 +1,10 @@
 import React from "react";
 import { ArrowRightLeft, Calendar, Edit3, GitBranchPlus, Layers, Trash2, X } from "lucide-react";
 import type { CardNode, OrbKind } from "../../shared/types.js";
-import { MOBILE_ORB_SPECS } from "../../shared/orbSpecs.js";
+import { getMobileOrbSpecs } from "../../shared/orbSpecs.js";
 import { computeNestedRadar } from "../domain/layerTree.js";
 import { resolveCardDeadlineView } from "../../shared/deadline.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { hapticTap } from "../hooks/useMobileRowSwipe.js";
 import { OrbIcon } from "./OrbIcon.js";
 
@@ -32,15 +33,17 @@ export const MobileSelectionBar: React.FC<MobileSelectionBarProps> = ({
   onDeleteNode,
   onClose,
 }) => {
+  const { locale, t } = useI18n();
   const radar = computeNestedRadar(node.children);
-  const dueInfo = resolveCardDeadlineView(node.deadline, node.done);
+  const dueInfo = resolveCardDeadlineView(node.deadline, node.done, undefined, locale);
+  const orbSpecs = getMobileOrbSpecs(locale);
 
   return (
     <div
       className="df-msel-tray"
       data-testid="mobile-selection-bar"
       role="region"
-      aria-label="当前选中卡片操作"
+      aria-label={t("node.actionsAria")}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
@@ -52,7 +55,7 @@ export const MobileSelectionBar: React.FC<MobileSelectionBarProps> = ({
           onClick={() => onStartEdit(node.id)}
         >
           <Edit3 size={13.5} strokeWidth={2} />
-          <span>编辑</span>
+          <span>{t("common.edit")}</span>
         </button>
 
         <button
@@ -65,7 +68,7 @@ export const MobileSelectionBar: React.FC<MobileSelectionBarProps> = ({
           }}
         >
           <GitBranchPlus size={13.5} strokeWidth={1.95} />
-          <span>分支</span>
+          <span>{t("mobile.sheetBranch")}</span>
         </button>
 
         <button
@@ -78,7 +81,7 @@ export const MobileSelectionBar: React.FC<MobileSelectionBarProps> = ({
           }}
         >
           <Layers size={13.5} strokeWidth={1.95} />
-          <span>{radar.total > 0 ? `子空间 ${radar.total}` : "子空间"}</span>
+          <span>{radar.total > 0 ? t("mobile.sheetSubCount", { count: radar.total }) : t("mobile.sheetSub")}</span>
         </button>
 
         <button
@@ -91,7 +94,7 @@ export const MobileSelectionBar: React.FC<MobileSelectionBarProps> = ({
           }}
         >
           <Calendar size={13.5} strokeWidth={1.95} />
-          <span>{dueInfo ? dueInfo.text : "截止"}</span>
+          <span>{dueInfo ? dueInfo.text : t("mobile.sheetDue")}</span>
         </button>
 
         <div className="df-msel-end">
@@ -100,8 +103,8 @@ export const MobileSelectionBar: React.FC<MobileSelectionBarProps> = ({
               type="button"
               className="df-msel-ico"
               data-testid="msel-transfer"
-              title="移至其他盘"
-              aria-label="移至其他盘"
+              title={t("multi.move")}
+              aria-label={t("multi.move")}
               onClick={() => onTransferNode(node.id)}
             >
               <ArrowRightLeft size={14} strokeWidth={1.9} />
@@ -111,7 +114,7 @@ export const MobileSelectionBar: React.FC<MobileSelectionBarProps> = ({
             type="button"
             className="df-msel-ico danger"
             data-testid="msel-delete"
-            aria-label="删除卡片"
+            aria-label={t("mobile.sheetDeleteCard")}
             onClick={() => {
               hapticTap(12);
               onDeleteNode(node.id);
@@ -123,7 +126,7 @@ export const MobileSelectionBar: React.FC<MobileSelectionBarProps> = ({
             type="button"
             className="df-msel-ico"
             data-testid="msel-close"
-            aria-label="取消选中"
+            aria-label={t("mobile.sheetDeselect")}
             onClick={onClose}
           >
             <X size={15} strokeWidth={2} />
@@ -132,7 +135,7 @@ export const MobileSelectionBar: React.FC<MobileSelectionBarProps> = ({
       </div>
 
       <div className="df-msel-orbs">
-        {MOBILE_ORB_SPECS.map((spec) => {
+        {orbSpecs.map((spec) => {
           const isAttached = attachedOrbs.has(spec.kind);
           return (
             <React.Fragment key={spec.kind}>

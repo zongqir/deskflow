@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { LayerBreadcrumb } from "../domain/layerTree.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 interface MobileMastheadProps {
   crumbs: LayerBreadcrumb[];
@@ -16,6 +17,7 @@ export const MobileMasthead: React.FC<MobileMastheadProps> = ({
   onJumpDepth,
   onRename,
 }) => {
+  const { t } = useI18n();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
   const composingRef = useRef(false);
@@ -52,7 +54,7 @@ export const MobileMasthead: React.FC<MobileMastheadProps> = ({
   return (
     <div className="df-ml-masthead">
       {crumbs.length > 1 && (
-        <nav className="df-ml-crumbs" aria-label="层级路径">
+        <nav className="df-ml-crumbs" aria-label={t("mobile.crumbsAria")}>
           {crumbs.slice(0, -1).map((c, idx) => (
             <React.Fragment key={c.id ?? "root"}>
               {idx > 0 && <span className="df-ml-crumb-sep">›</span>}
@@ -76,7 +78,7 @@ export const MobileMasthead: React.FC<MobileMastheadProps> = ({
           type="text"
           className="df-ml-title-input"
           data-testid="mobile-list-title-input"
-          aria-label="重命名盘面标题"
+          aria-label={t("mobile.renameTitleAria")}
           value={draft}
           onClick={(e) => e.stopPropagation()}
           onChange={(e) => setDraft(e.target.value)}

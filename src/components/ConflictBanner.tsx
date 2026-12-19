@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import type { Board } from "../../shared/types.js";
 import { captureSemanticSnapshot, computeSemanticDiff } from "../domain/aiDiff.js";
 import { threeWayMergeBoard, type ConflictSideChoice } from "../domain/boardMerge.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 export interface ConflictBannerProps {
   localBoard: Board | null;
@@ -31,6 +32,7 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
   onForceLocal,
   onMergeKeepLocal,
 }) => {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const [choices, setChoices] = useState<Record<string, ConflictSideChoice>>({});
 
@@ -44,7 +46,7 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
       const rows: DiffSummaryRow[] = merge.conflicts.map((c, idx) => ({
         key: `c:${c.key}:${idx}`,
         conflictKey: c.key,
-        tag: c.kind === "delete_edit" ? "删改冲突" : c.kind === "moved" ? "移位冲突" : "双端冲突",
+        tag: c.kind === "delete_edit" ? t("conflict.tagDeleteEdit") : c.kind === "moved" ? t("conflict.tagMoved") : t("conflict.tagBoth"),
         kind: c.kind === "delete_edit" ? "deleted" : c.kind === "moved" ? "moved" : "edited",
         text: `${c.title} · ${c.detail}`,
         localPreview: c.localPreview,
@@ -52,8 +54,8 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
       }));
 
       const parts: string[] = [];
-      if (merge.conflicts.length > 0) parts.push(`${merge.conflicts.length} 处冲突`);
-      if (merge.remoteAppliedCount > 0) parts.push(`另有 ${merge.remoteAppliedCount} 处远端更新可合并`);
+      if (merge.conflicts.length > 0) parts.push(t("conflict.countPart", { count: merge.conflicts.length }));
+      if (merge.remoteAppliedCount > 0) parts.push(t("conflict.remoteMergeable", { count: merge.remoteAppliedCount }));
       return {
         parts,
         rows,
@@ -74,7 +76,7 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
         remoteOnly += 1;
         rows.push({
           key: `a:${entry.nodeId}:${rows.length}`,
-          tag: "远端新增",
+          tag: t("conflict.tagRemoteNew"),
           kind: "added",
           text: entry.detail.replace(/^added \[[^\]]+\]\s*\([^)]*\):\s*/, ""),
         });
@@ -82,7 +84,7 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
         localOnly += 1;
         rows.push({
           key: `d:${entry.nodeId}:${rows.length}`,
-          tag: "仅本端有",
+          tag: t("conflict.tagLocalOnly"),
           kind: "deleted",
           text: entry.detail.replace(/^deleted \[[^\]]+\]\s*\((.*)\)$/, "$1"),
         });
@@ -90,7 +92,7 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
         edited += 1;
         rows.push({
           key: `m:${entry.nodeId}:${rows.length}`,
-          tag: "跨层移动",
+          tag: t("conflict.tagMovedLayer"),
           kind: "moved",
           text: localSnap.nodes[entry.nodeId]?.title || entry.nodeId,
         });
@@ -98,7 +100,7 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
         edited += 1;
         rows.push({
           key: `e:${entry.nodeId}:${rows.length}`,
-          tag: "内容差异",
+          tag: t("conflict.tagDiff"),
           kind: "edited",
           text: localSnap.nodes[entry.nodeId]?.title || entry.detail,
         });
@@ -106,16 +108,16 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
     }
 
     const parts: string[] = [];
-    if (remoteOnly > 0) parts.push(`远端 +${remoteOnly}`);
-    if (edited > 0) parts.push(`差异 ~${edited}`);
-    if (localOnly > 0) parts.push(`本端独有 ${localOnly}`);
-    if (diff.edgeChanges.length > 0) parts.push(`连线 ${diff.edgeChanges.length}`);
+    if (remoteOnly > 0) parts.push(t("conflict.statRemote", { count: remoteOnly }));
+    if (edited > 0) parts.push(t("conflict.statEdited", { count: edited }));
+    if (localOnly > 0) parts.push(t("conflict.statLocal", { count: localOnly }));
+    if (diff.edgeChanges.length > 0) parts.push(t("conflict.statEdges", { count: diff.edgeChanges.length }));
     if (parts.length === 0 && localBoard.name !== remoteBoard.name) {
-      parts.push(`盘名变更「${remoteBoard.name}」`);
+      parts.push(t("conflict.boardRenamed", { name: remoteBoard.name }));
     }
 
     return { parts, rows, canMerge: false, hasThreeWay: false };
-  }, [baseBoard, localBoard, onMergeKeepLocal, remoteBoard]);
+  }, [baseBoard, localBoard, onMergeKeepLocal, remoteBoard, t]);
 
   const previewRows = summary.rows.slice(0, 12);
   const moreCount = Math.max(0, summary.rows.length - previewRows.length);
@@ -130,8 +132,8 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
     >
       <div className="df-spotlight-pill df-conflict-pill">
         <span>
-          另一端已更新
-          {summary.parts.length > 0 ? `（${summary.parts.join(" · ")}）` : ""}
+          {t("conflict.title")}
+          {summary.parts.length > 0 ? ` (${summary.parts.join(" · ")})` : ""}
         </span>
         {summary.rows.length > 0 && (
           <button
@@ -141,7 +143,7 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
             aria-expanded={expanded}
             onClick={() => setExpanded((v) => !v)}
           >
-            <span>{summary.hasThreeWay ? "逐项挑选" : "差异"}</span>
+            <span>{summary.hasThreeWay ? t("conflict.pickItems") : t("conflict.diffBtn")}</span>
             {expanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
           </button>
         )}
@@ -152,7 +154,7 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
             data-testid="conflict-merge-local"
             onClick={() => onMergeKeepLocal(choices)}
           >
-            {pickedRemoteCount > 0 ? "应用已选合并" : "合并保留本端"}
+            {pickedRemoteCount > 0 ? t("conflict.applyMerge") : t("conflict.mergeKeepLocal")}
           </button>
         )}
         <button
@@ -161,7 +163,7 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
           data-testid="conflict-load-remote"
           onClick={onLoadRemote}
         >
-          拉取最新
+          {t("conflict.pullLatest")}
         </button>
         <button
           type="button"
@@ -169,7 +171,7 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
           data-testid="conflict-force-local"
           onClick={onForceLocal}
         >
-          保留本端覆盖
+          {t("conflict.forceLocal")}
         </button>
       </div>
 
@@ -183,7 +185,7 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
                   <span className={`df-conflict-tag is-${row.kind}`}>{row.tag}</span>
                   <span className="df-conflict-diff-text">{row.text}</span>
                   {row.conflictKey && (
-                    <div className="df-conflict-choice" role="group" aria-label="选择保留方向">
+                    <div className="df-conflict-choice" role="group" aria-label={t("conflict.choiceAria")}>
                       <button
                         type="button"
                         className={`df-conflict-choice-btn${side === "local" ? " active" : ""}`}
@@ -192,7 +194,7 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
                           setChoices((prev) => ({ ...prev, [row.conflictKey!]: "local" }))
                         }
                       >
-                        留本端
+                        {t("conflict.keepLocal")}
                       </button>
                       <button
                         type="button"
@@ -202,7 +204,7 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
                           setChoices((prev) => ({ ...prev, [row.conflictKey!]: "remote" }))
                         }
                       >
-                        用远端
+                        {t("conflict.useRemote")}
                       </button>
                     </div>
                   )}
@@ -211,13 +213,13 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
                   <div className="df-conflict-previews">
                     {row.localPreview && (
                       <div className={`df-conflict-prev${side === "local" ? " picked" : ""}`}>
-                        <span>本端</span>
+                        <span>{t("conflict.keepLocal")}</span>
                         <span>{row.localPreview}</span>
                       </div>
                     )}
                     {row.remotePreview && (
                       <div className={`df-conflict-prev${side === "remote" ? " picked" : ""}`}>
-                        <span>远端</span>
+                        <span>{t("conflict.useRemote")}</span>
                         <span>{row.remotePreview}</span>
                       </div>
                     )}
@@ -227,7 +229,7 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
             );
           })}
           {moreCount > 0 && (
-            <div className="df-conflict-diff-more">还有 {moreCount} 处差异…</div>
+            <div className="df-conflict-diff-more">{t("conflict.moreDiffs", { count: moreCount })}</div>
           )}
         </div>
       )}

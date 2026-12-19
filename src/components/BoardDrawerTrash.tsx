@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
 import type { Board, BoardSummary } from "../../shared/types.js";
 import { api, type TrashBoardItem } from "../api/client.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 export interface BoardDrawerTrashProps {
   open: boolean;
@@ -23,6 +24,7 @@ export const BoardDrawerTrash: React.FC<BoardDrawerTrashProps> = ({
   refreshKey,
   onRestored,
 }) => {
+  const { t } = useI18n();
   const [items, setItems] = useState<TrashBoardItem[]>([]);
   const [expanded, setExpanded] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
@@ -70,7 +72,7 @@ export const BoardDrawerTrash: React.FC<BoardDrawerTrashProps> = ({
         }}
       >
         {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-        <span>回收站 ({items.length})</span>
+        <span>{t("drawer.trashTitle", { count: items.length })}</span>
       </button>
       {expanded && (
         <div className="df-drawer-trash-list">
@@ -79,7 +81,7 @@ export const BoardDrawerTrash: React.FC<BoardDrawerTrashProps> = ({
               <div className="df-trash-main">
                 <div className="df-trash-name">{item.name}</div>
                 <div className="df-trash-meta">
-                  {item.cardCount} 张 · {formatTrashTime(item.deletedAt)}
+                  {t("drawer.trashMeta", { count: item.cardCount, time: formatTrashTime(item.deletedAt) })}
                 </div>
               </div>
               <button
@@ -93,7 +95,7 @@ export const BoardDrawerTrash: React.FC<BoardDrawerTrashProps> = ({
                 }}
               >
                 <RotateCcw size={11.5} strokeWidth={2} />
-                <span>{restoringId === item.trashId ? "…" : "还原"}</span>
+                <span>{restoringId === item.trashId ? "…" : t("common.restore")}</span>
               </button>
             </div>
           ))}

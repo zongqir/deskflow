@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Board } from "../../shared/types.js";
+import { t } from "../../shared/i18n/index.js";
 import { api, ApiError, type AIStatusResponse, type AuthUserInfo, type BoardSourceRecord, type BootstrapResponse } from "../api/client.js";
 import { enterDemoMode, exitDemoMode, hasDemoQueryParam, isDemoMode, isStandaloneDemo } from "../api/demoState.js";
 import { parseCardDeepLink } from "../../shared/deepLink.js";
@@ -107,7 +108,7 @@ export function useAuthSession({
     setIsOffline(true);
     setSaveState(getAllDirtyOfflineBoards().length > 0 ? "saving" : "saved");
     setAuthState("ready");
-    showToast("离线模式：已加载本地缓存（联网后自动同步）");
+    showToast(t("toast.offlineLoaded"));
     return true;
   }, [
     boardRef, onInitBoardViewport, setAuthState, setAuthUser, setBoards, setIsOffline,
@@ -240,7 +241,7 @@ export function useAuthSession({
           setBoardSilent(mergedDraft);
           onInitBoardViewport(mergedDraft, keepViewport ? { forceIfUnmoved: true } : undefined);
           scheduleSave(mergedDraft);
-          showToast("已恢复锁屏前未保存的编辑并重新同步");
+          showToast(t("toast.recoveredBeforeLock"));
         } else if (dirtyForTarget) {
           boardRef.current = dirtyForTarget.board;
           setBoardSilent(dirtyForTarget.board);
@@ -248,7 +249,7 @@ export function useAuthSession({
           if (dirtyForTarget.conflictRemote) {
             setConflictRemoteBoard(loaded, dirtyForTarget.baseBoard ?? null);
             setSaveState("error");
-            showToast("该盘面有未解决的离线版本冲突，请选择同步方式");
+            showToast(t("toast.unresolvedConflict"));
           } else {
             void syncDirtyOfflineBoards();
           }
@@ -350,13 +351,13 @@ export function useAuthSession({
       setBootPending(false);
       if (optimisticBoard) {
         setIsOffline(true);
-        showToast("离线模式：已加载本地缓存（联网后自动同步）");
+        showToast(t("toast.offlineLoaded"));
         return;
       }
       if (enterOfflineFromCache()) return;
       setSaveState("error");
       setAuthState("offline");
-      showToast("无法连接本地服务，请确认后端已启动");
+      showToast(t("toast.serverUnreachable"));
     }
   }, [
     applyBootstrapPayload, applyViewportOrDeepLink, authUserRef, boardRef, enterOfflineFromCache,
@@ -407,7 +408,7 @@ export function useAuthSession({
         if (enterOfflineFromCache()) return;
         setSaveState("error");
         setAuthState("offline");
-        showToast("无法连接本地服务，请确认后端已启动");
+        showToast(t("toast.serverUnreachable"));
       }
     },
     [
@@ -437,7 +438,7 @@ export function useAuthSession({
       setSaveState("saved");
       onResetCanvasUi();
       onInitBoardViewport(fresh, { forceIfUnmoved: true });
-      showToast("已重置示例盘");
+      showToast(t("toast.starterReset"));
     });
   }, [boardRef, cancelPendingSave, onInitBoardViewport, onResetCanvasUi, setBoards, setConflictRemoteBoard, setSaveState, showToast, syncServerVersion]);
 

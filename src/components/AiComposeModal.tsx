@@ -9,6 +9,7 @@ import type { AiComposeTarget } from "../hooks/useCanvasUiState.js";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { usePresenceExiting } from "../hooks/useAnimatedMount.js";
 import { useSegmentedThumb } from "../hooks/useSegmentedThumb.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 export type { AiComposeTarget };
 
@@ -37,6 +38,7 @@ export const AiComposeModal: React.FC<AiComposeModalProps> = ({
   onSubmitExpand,
   onSubmitPatch,
 }) => {
+  const { t } = useI18n();
   const [text, setText] = useState("");
   const [mode, setMode] = useState<AIJobMode>("board");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -107,10 +109,10 @@ export const AiComposeModal: React.FC<AiComposeModalProps> = ({
 
   const showModeSwitch = Boolean(target.canPatch || target.nodeId);
   const placeholder = isExpand
-    ? "说说拆解方向或贴背景…"
+    ? t("ai.expandPlaceholder")
     : isPatch
-      ? "贴入补充材料，融入当前画布…"
-      : "说说想干什么，或粘贴背景…";
+      ? t("ai.patchPlaceholder")
+      : t("ai.boardPlaceholder");
 
   return (
     <div
@@ -125,13 +127,13 @@ export const AiComposeModal: React.FC<AiComposeModalProps> = ({
         className="df-ai-compose-panel"
         role="dialog"
         aria-modal="true"
-        aria-label="AI 推演画布"
+        aria-label={t("ai.modalAria")}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="df-ai-compose-head">
           {showModeSwitch ? (
-            <div ref={modeSeg.containerRef} className="df-ai-mode-seg" role="tablist" aria-label="生成模式">
+            <div ref={modeSeg.containerRef} className="df-ai-mode-seg" role="tablist" aria-label={t("ai.modeSegAria")}>
               <span ref={modeSeg.thumbRef} className="df-seg-thumb" aria-hidden="true" />
               {target.nodeId && (
                 <button
@@ -144,7 +146,7 @@ export const AiComposeModal: React.FC<AiComposeModalProps> = ({
                   onClick={() => setMode("expand_node")}
                 >
                   <GitBranchPlus size={12.5} />
-                  <span>拆解此卡</span>
+                  <span>{t("ai.modeExpand")}</span>
                 </button>
               )}
               {target.canPatch && (
@@ -158,7 +160,7 @@ export const AiComposeModal: React.FC<AiComposeModalProps> = ({
                   onClick={() => setMode("patch_layer")}
                 >
                   <Layers size={12.5} />
-                  <span>融入当前</span>
+                  <span>{t("ai.modePatch")}</span>
                 </button>
               )}
               <button
@@ -171,13 +173,13 @@ export const AiComposeModal: React.FC<AiComposeModalProps> = ({
                 onClick={() => setMode("board")}
               >
                 <Sparkles size={12.5} />
-                <span>AI 画新盘</span>
+                <span>{t("ai.modeBoard")}</span>
               </button>
             </div>
           ) : (
             <div className="df-ai-compose-title">
               <Sparkles size={14} strokeWidth={1.95} />
-              <span>AI 画新盘</span>
+              <span>{t("ai.modeBoard")}</span>
             </div>
           )}
 
@@ -187,8 +189,8 @@ export const AiComposeModal: React.FC<AiComposeModalProps> = ({
                 type="button"
                 className="df-icon-btn"
                 data-testid="ai-compose-sources-btn"
-                title={`查看原文溯源（${sourcesCount}）`}
-                aria-label="查看原文溯源"
+                title={t("ai.sourcesTip", { count: sourcesCount })}
+                aria-label={t("ai.sourcesAria")}
                 onClick={() => {
                   onClose();
                   onOpenSources();
@@ -197,7 +199,7 @@ export const AiComposeModal: React.FC<AiComposeModalProps> = ({
                 <FileText size={13.5} strokeWidth={1.85} />
               </button>
             )}
-            <button type="button" className="df-icon-btn" aria-label="关闭" onClick={onClose}>
+            <button type="button" className="df-icon-btn" aria-label={t("common.close")} onClick={onClose}>
               <X size={14} strokeWidth={1.9} />
             </button>
           </div>
@@ -205,14 +207,14 @@ export const AiComposeModal: React.FC<AiComposeModalProps> = ({
 
         {isExpand && target.nodeTitle && (
           <div className="df-ai-compose-ctx">
-            <span>拆解卡片</span>
+            <span>{t("ai.targetCardLabel")}</span>
             <strong>{target.nodeTitle}</strong>
           </div>
         )}
 
         {isPatch && (target.selectedCount ?? 0) > 0 && (
           <div className="df-ai-compose-ctx">
-            <span>已选中 {target.selectedCount} 张卡片作为参考焦点</span>
+            <span>{t("ai.selectedFocus", { count: target.selectedCount ?? 0 })}</span>
           </div>
         )}
 
@@ -223,7 +225,7 @@ export const AiComposeModal: React.FC<AiComposeModalProps> = ({
           data-testid="ai-compose-input"
           value={text}
           placeholder={placeholder}
-          aria-label={isExpand ? "拆解说明" : isPatch ? "增量融入材料" : "画布主题与背景信息"}
+          aria-label={isExpand ? t("ai.inputExpandAria") : isPatch ? t("ai.inputPatchAria") : t("ai.inputBoardAria")}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={handleKeyDown}
         />
@@ -231,7 +233,11 @@ export const AiComposeModal: React.FC<AiComposeModalProps> = ({
         <div className="df-ai-compose-foot">
           <span className={`df-ai-compose-count${overLimit || quotaExhausted ? " over" : ""}`} data-testid="ai-compose-meta">
             {[
-              dailyLimit > 0 ? (quotaExhausted ? `今日额度已用尽 (${dailyLimit})` : `今日余 ${remaining}/${dailyLimit}`) : "",
+              dailyLimit > 0
+                ? quotaExhausted
+                  ? t("ai.quotaExhausted", { limit: dailyLimit })
+                  : t("ai.quotaRemaining", { remaining, limit: dailyLimit })
+                : "",
               charCount > 0 ? `${charCount} / ${maxChars}` : "",
             ]
               .filter(Boolean)
@@ -239,7 +245,7 @@ export const AiComposeModal: React.FC<AiComposeModalProps> = ({
           </span>
           <div className="df-ai-compose-btns">
             <button type="button" className="df-ai-empty-act cancel" onClick={onClose}>
-              取消
+              {t("common.cancel")}
             </button>
             <button
               type="button"
@@ -249,7 +255,7 @@ export const AiComposeModal: React.FC<AiComposeModalProps> = ({
               onClick={submitNow}
             >
               <ArrowUp size={13} strokeWidth={2.2} />
-              <span>{isExpand ? "开始拆解" : isPatch ? "融入画布" : "生成画布"}</span>
+              <span>{isExpand ? t("ai.submitExpand") : isPatch ? t("ai.submitPatch") : t("ai.submitBoard")}</span>
             </button>
           </div>
         </div>

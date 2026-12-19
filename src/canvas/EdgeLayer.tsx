@@ -3,6 +3,7 @@ import { Trash2 } from "lucide-react";
 import type { EdgeItem, ViewportState } from "../../shared/types.js";
 import type { Point } from "../domain/index.js";
 import type { LiveSpawnGhost, RenderedEdgeItem, RenderedMacroEdgeItem } from "./canvasTypes.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 interface EdgeLayerProps {
   renderedEdges: RenderedEdgeItem[];
@@ -55,6 +56,7 @@ export const EdgeLayer: React.FC<EdgeLayerProps> = ({
   onResetEdgeBend,
   onDeleteEdge,
 }) => {
+  const { t } = useI18n();
   const hasActiveEdgeOverlay = Boolean(selectedEdgeId || editingEdgeId);
 
   return (
@@ -267,7 +269,7 @@ export const EdgeLayer: React.FC<EdgeLayerProps> = ({
                 className={`df-edge-handle${isDraggingThis ? " is-dragging" : ""}`}
                 data-edge-handle-id={edge.id}
                 style={{ left: `${geom.mid.x}px`, top: `${geom.mid.y}px` }}
-                aria-label="调整连线弯度"
+                aria-label={t("edge.adjustBendAria")}
                 onPointerDown={(e) => onEdgeHandleDown(e, edge, geom.baseMid)}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
@@ -294,7 +296,7 @@ export const EdgeLayer: React.FC<EdgeLayerProps> = ({
                     className="df-edge-label-input"
                     autoFocus
                     maxLength={12}
-                    placeholder="阻塞/冲突…"
+                    placeholder={t("edge.labelPlaceholder")}
                     value={edgeDraft}
                     onChange={(e) => onEdgeDraftChange(e.target.value)}
                     onBlur={() => onCommitEdgeLabel(edge.id)}
@@ -308,44 +310,44 @@ export const EdgeLayer: React.FC<EdgeLayerProps> = ({
                   <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                     <span
                       className="df-edge-label"
-                      title="双击编辑短注"
+                      title={t("edge.editLabelTip")}
                       onDoubleClick={() => onOpenEdgeLabelEdit(edge)}
                       onClick={() => onOpenEdgeLabelEdit(edge)}
                     >
-                      {edge.label || "+ 短注"}
+                      {edge.label || t("edge.addLabel")}
                     </span>
                     {isSel && (
                       <>
                         <button
                           type="button"
                           className="df-mini-pill"
-                          title={edge.routing === "ortho" ? "切换为平滑曲线" : "切换为直角折线"}
+                          title={edge.routing === "ortho" ? t("edge.switchCurvedTip") : t("edge.switchOrthoTip")}
                           onClick={() => onToggleEdgeRouting(edge.id)}
                         >
-                          {edge.routing === "ortho" ? "曲线" : "折线"}
+                          {edge.routing === "ortho" ? t("edge.curved") : t("edge.ortho")}
                         </button>
                         <button
                           type="button"
                           className="df-mini-pill"
-                          title={edge.dashed ? "切换为实线" : "切换为虚线"}
+                          title={edge.dashed ? t("edge.switchSolidTip") : t("edge.switchDashedTip")}
                           onClick={() => onToggleEdgeDashed(edge.id)}
                         >
-                          {edge.dashed ? "实线" : "虚线"}
+                          {edge.dashed ? t("edge.solid") : t("edge.dashed")}
                         </button>
                         {edge.bend && (
                           <button
                             type="button"
                             className="df-mini-pill"
-                            title="复位为自动最优走线（也可双击中段圆点）"
+                            title={t("edge.resetTip")}
                             onClick={() => onResetEdgeBend(edge.id)}
                           >
-                            复位
+                            {t("edge.reset")}
                           </button>
                         )}
                         <button
                           type="button"
                           className="df-mini-pill del"
-                          title="移除连线"
+                          title={t("edge.deleteTip")}
                           onClick={() => {
                             onDeleteEdge(edge.id);
                             onSelectEdge(null);

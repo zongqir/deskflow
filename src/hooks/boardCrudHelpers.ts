@@ -1,4 +1,5 @@
 import type { Board, BoardSummary } from "../../shared/types.js";
+import { getLocale, isZhLocale } from "../../shared/i18n/index.js";
 import { api } from "../api/client.js";
 import {
   computeLocalBoardSummary,
@@ -14,7 +15,10 @@ export function buildOfflineBlankBoard(now = new Date()): Board {
     .toString(16)
     .padStart(4, "0");
   const id = `board-${now.getTime().toString(36)}-${rnd}`;
-  const name = `${now.getMonth() + 1}月${now.getDate()}日`;
+  const EN_MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const name = isZhLocale(getLocale())
+    ? `${now.getMonth() + 1}月${now.getDate()}日`
+    : `${EN_MO[now.getMonth()]} ${now.getDate()}`;
   return {
     id,
     name,

@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import type { Board } from "../../shared/types.js";
+import { t } from "../../shared/i18n/index.js";
 import {
   clearBoardDirtyOffline,
   cloneBoard,
@@ -99,7 +100,7 @@ export function useBoardHistoryAndConflict({
     if (!cur) return;
     const prev = performBoardUndo();
     if (!prev) return;
-    applyRestoredSnapshot({ ...prev, rev: cur.rev, updatedAt: cur.updatedAt }, "已撤销");
+    applyRestoredSnapshot({ ...prev, rev: cur.rev, updatedAt: cur.updatedAt }, t("toast.undone"));
   }, [applyRestoredSnapshot]);
 
   const handleRedo = useCallback(() => {
@@ -107,7 +108,7 @@ export function useBoardHistoryAndConflict({
     if (!cur) return;
     const next = performBoardRedo();
     if (!next) return;
-    applyRestoredSnapshot({ ...next, rev: cur.rev, updatedAt: cur.updatedAt }, "已重做");
+    applyRestoredSnapshot({ ...next, rev: cur.rev, updatedAt: cur.updatedAt }, t("toast.redone"));
   }, [applyRestoredSnapshot]);
 
   const handleResolveConflictLoadRemote = useCallback(() => {
@@ -123,7 +124,7 @@ export function useBoardHistoryAndConflict({
     syncValidPath(remote);
     setConflictRemoteBoard(null);
     setSaveState("saved");
-    showToast("已加载最新盘面");
+    showToast(t("toast.loadedLatest"));
   }, [boardRef, setConflictRemoteBoard, setSaveState, showToast, syncServerVersion, syncValidPath]);
 
   const handleResolveConflictForceLocal = useCallback(async () => {
@@ -133,7 +134,7 @@ export function useBoardHistoryAndConflict({
     setConflictRemoteBoard(null);
     setSaveState("saving");
     await flushSave({ force: true });
-    showToast("已以当前设备内容覆盖保存");
+    showToast(t("toast.overwroteLocal"));
   }, [flushSave, pendingSaveRef, setConflictRemoteBoard, setSaveState, showToast]);
 
   const handleResolveConflictMergeLocal = useCallback(
@@ -153,7 +154,7 @@ export function useBoardHistoryAndConflict({
       setConflictRemoteBoard(null);
       setSaveState("saving");
       await flushSave();
-      showToast("已按所选方案合并保存");
+      showToast(t("toast.mergedSaved"));
     },
     [boardRef, flushSave, pendingSaveRef, setConflictRemoteBoard, setSaveState, showToast, syncServerVersion, syncValidPath]
   );

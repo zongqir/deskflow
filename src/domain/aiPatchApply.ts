@@ -1,5 +1,6 @@
 import type { AILayerContext, AIPatchResult } from "../../shared/contracts.js";
 import { extractTitleFromHtml, htmlToPlainText } from "../../shared/markdown.js";
+import { t } from "../../shared/i18n/index.js";
 import { nodeFlagsToOrbLabel } from "../../shared/orbSpecs.js";
 import type { CanvasLayer, CardNode, StageFrame } from "../../shared/types.js";
 import { layoutGeneratedTree } from "./aiLayout.js";
@@ -33,7 +34,7 @@ export function buildLayerContextForAi(
   return {
     nodes: layer.nodes.slice(0, 120).map((n) => ({
       id: n.id,
-      title: n.title || "空白卡片",
+      title: n.title || t("common.blankCard"),
       text: truncateText(htmlToPlainText(n.html), 160),
       orb: nodeFlagsToOrbLabel(n.weight, n.flow, n.done),
       shape: n.shape || "rect",
@@ -146,12 +147,12 @@ export async function applyAiPatchToLayer(
     let modified = false;
     if (typeof upd.html === "string" && upd.html.trim() !== "") {
       target.html = upd.html;
-      target.title = upd.title || extractTitleFromHtml(upd.html, target.title || "未命名");
+      target.title = upd.title || extractTitleFromHtml(upd.html, target.title || t("common.untitled"));
       modified = true;
     } else if (typeof upd.appendHtml === "string" && upd.appendHtml.trim() !== "") {
       const base = target.html.trim();
       target.html = !base || base === "<p></p>" ? upd.appendHtml : `${base}${upd.appendHtml}`;
-      target.title = extractTitleFromHtml(target.html, target.title || "未命名");
+      target.title = extractTitleFromHtml(target.html, target.title || t("common.untitled"));
       modified = true;
     }
     if (upd.weight !== undefined) {

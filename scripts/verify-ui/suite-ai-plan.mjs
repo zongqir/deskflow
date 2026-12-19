@@ -169,7 +169,9 @@ export async function runAiPlanSuite({ cdp, baseUrl, screenshotsDir, shots, path
   );
   assert.equal(desktopImageExport.leakedHosts, 0, `Offscreen export host leaked in DOM: ${JSON.stringify(desktopImageExport)}`);
   assert.ok(
-    desktopImageExport.toastText.includes("PNG") || desktopImageExport.toastText.includes("画布图片"),
+    desktopImageExport.toastText.includes("PNG") ||
+      desktopImageExport.toastText.includes("canvas image") ||
+      desktopImageExport.toastText.includes("画布图片"),
     `Unexpected export toast: ${JSON.stringify(desktopImageExport)}`
   );
 
@@ -312,7 +314,10 @@ export async function runAiPlanSuite({ cdp, baseUrl, screenshotsDir, shots, path
   await cdp.eval(`document.querySelector('[data-testid="topbar-more-btn"]')?.click()`);
   await cdp.waitForSelector('[data-testid="topbar-sources-btn"]', 3000);
   const sourcesMenuText = await cdp.eval(`(document.querySelector('[data-testid="topbar-sources-btn"]')?.textContent || '').trim()`);
-  assert.ok(sourcesMenuText.includes("原文溯源"), `Overflow menu must list 原文溯源, got "${sourcesMenuText}"`);
+  assert.ok(
+    sourcesMenuText.includes("Sources") || sourcesMenuText.includes("原文溯源"),
+    `Overflow menu must list Sources / 原文溯源, got "${sourcesMenuText}"`
+  );
   await cdp.eval(`document.querySelector('[data-testid="topbar-sources-btn"]')?.click()`);
   await cdp.waitForSelector('[data-testid="sources-modal"]', 4000);
   await sleep(160);
@@ -352,7 +357,10 @@ export async function runAiPlanSuite({ cdp, baseUrl, screenshotsDir, shots, path
   })()`);
   assert.equal(topbarAiExpandState.intent, "expand_node", `Selecting empty card must morph TopBar AI to expand_node: ${JSON.stringify(topbarAiExpandState)}`);
   assert.equal(topbarAiExpandState.text, "", `Quiet TopBar AI button must stay icon-only, got "${topbarAiExpandState.text}"`);
-  assert.equal(topbarAiExpandState.ariaLabel, "AI 拆解", `Expected contextual aria-label "AI 拆解", got ${topbarAiExpandState.ariaLabel}`);
+  assert.ok(
+    /^(AI expand|AI 拆解)$/.test(topbarAiExpandState.ariaLabel),
+    `Expected contextual aria-label "AI expand" / "AI 拆解", got ${topbarAiExpandState.ariaLabel}`
+  );
   assert.equal(topbarAiExpandState.islandText, "", `Quiet TopBar right island must have 0 permanent text, got "${topbarAiExpandState.islandText}"`);
   assert.equal(topbarAiExpandState.anyNativeTitle, false, "TopBar icon buttons must use warm tooltip instead of native title");
   assert.equal(topbarAiExpandState.contextual, "true", `Contextual AI button must expose data-contextual=true: ${JSON.stringify(topbarAiExpandState)}`);
@@ -371,7 +379,13 @@ export async function runAiPlanSuite({ cdp, baseUrl, screenshotsDir, shots, path
     const r = t?.getBoundingClientRect();
     return t && r ? { text: t.textContent || '', hasKbd: Boolean(t.querySelector('kbd')), right: Math.round(r.right) } : null;
   })()`);
-  assert.ok(topTip && topTip.text.includes("AI 拆解") && topTip.hasKbd && topTip.right <= 1436, `Warm TopBar tooltip invalid: ${JSON.stringify(topTip)}`);
+  assert.ok(
+    topTip &&
+      (topTip.text.includes("AI expand") || topTip.text.includes("AI 拆解")) &&
+      topTip.hasKbd &&
+      topTip.right <= 1436,
+    `Warm TopBar tooltip invalid: ${JSON.stringify(topTip)}`
+  );
   await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 10, y: 200 });
   await sleep(80);
 

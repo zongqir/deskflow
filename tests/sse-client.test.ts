@@ -62,4 +62,53 @@ describe("connectBoardEvents", () => {
     expect(es.closed).toBe(true);
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
+
+  it("closes EventSource on pagehide to release HTTP/1.1 sockets and reopens on BFCache pageshow", () => {
+    const created: Array<ReturnType<typeof makeMockEventSource>> = [];
+    const onReconnect = vi.fn();
+    const listeners = new Map<string, Set<(ev: Event) => void>>();
+    const origWindow = globalThis.window;
+    const fakeWindow = {
+      addEventListener(type: string, fn: (ev: Event) => void) {
+        const set = listeners.get(type) ?? new Set();
+        set.add(fn);
+        listeners.set(type, set);
+      },
+      removeEventListener(type: string, fn: (ev: Event) => void) {
+        listeners.get(type)?.delete(fn);
+      },
+    };
+    Object.defineProperty(globalThis, "window", { value: fakeWindow, configurable: true });
+    try {
+      const cleanup = connectBoardEvents({
+        createEventSource: () => {
+          const es = makeMockEventSource();
+          created.push(es);
+          return es;
+        },
+        probeAuth: async () => ({ authEnabled: true, authenticated: true }),
+        onMessage: vi.fn(),
+        onReconnect,
+        onUnauthorized: vi.fn(),
+      });
+
+      expect(created).toHaveLength(1);
+      created[0].onopen?.(new Event("open"));
+      expect(onReconnect).toHaveBeenCalledTimes(0);
+
+      for (const fn of listeners.get("pagehide") ?? []) fn(new Event("pagehide"));
+      expect(created[0].closed).toBe(true);
+
+      const showEv = Object.assign(new Event("pageshow"), { persisted: true });
+      for (const fn of listeners.get("pageshow") ?? []) fn(showEv);
+      expect(created).toHaveLength(2);
+      created[1].onopen?.(new Event("open"));
+      expect(onReconnect).toHaveBeenCalledTimes(1);
+
+      cleanup();
+      expect(created[1].closed).toBe(true);
+    } finally {
+      Object.defineProperty(globalThis, "window", { value: origWindow, configurable: true });
+    }
+  });
 });

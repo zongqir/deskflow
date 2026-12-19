@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import type { Board, CardShape, FrameTint, PortSide, StageFrame, ViewportState } from "../../shared/types.js";
+import { t } from "../../shared/i18n/index.js";
 import { createId } from "../utils/id.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import {
@@ -214,7 +215,7 @@ export function useFlowActions({
         useUiTransientStore.getState().clearSelectedFrameIds();
         useUiTransientStore.getState().requestRenameFrame(outcome.current.frameId);
       } else if (outcome.current.reason === "max-depth") {
-        showToast?.("底框最多支持两层嵌套");
+        showToast?.(t("toast.frameMaxDepth"));
       }
     },
     [measureCurrentLayerBoxes, mutateBoard, path, selectedIds, setSelectedIds, showToast]
@@ -435,7 +436,7 @@ export function useFlowActions({
         next.delete(frameId);
         useUiTransientStore.getState().setSelectedFrameIds(next);
       }
-      showToast?.("已移除底框（卡片保留）");
+      showToast?.(t("toast.frameRemoved"));
     },
     [mutateBoard, path, showToast]
   );

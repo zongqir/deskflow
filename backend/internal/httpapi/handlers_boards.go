@@ -25,7 +25,7 @@ func (a *App) authenticateRequest(w http.ResponseWriter, r *http.Request) (*auth
 			a.logger.Warn("bearer_auth_rate_limited", "client_ip", ip, "path", r.URL.Path, "retry_after_sec", retrySec)
 			w.Header().Set("Retry-After", fmt.Sprintf("%d", retrySec))
 			writeJSON(w, r, http.StatusTooManyRequests, map[string]any{
-				"error":         "API Token 验证失败次数过多，请稍后重试",
+				"error":         localizedMsg(r, "Too many failed API token attempts—please try again later", "API Token 验证失败次数过多，请稍后重试"),
 				"retryAfterSec": retrySec,
 			})
 			return nil, true
@@ -57,6 +57,7 @@ func (a *App) requireStorageWithUser(w http.ResponseWriter, r *http.Request) (st
 		a.writeStorageError(w, r, err)
 		return "", nil
 	}
+	store.SetPreferredLocale(requestLocale(r))
 	userKey := userID
 	if userKey == "" {
 		userKey = "__root__"
@@ -103,7 +104,7 @@ func (a *App) handleCreateBoard(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": "Invalid board name"})
 		return
 	}
-	board, err := store.CreateBoard(body.Name)
+	board, err := store.CreateBoardForLocale(body.Name, requestLocale(r))
 	if err != nil {
 		a.writeStorageError(w, r, err)
 		return
@@ -162,7 +163,7 @@ func (a *App) handleWorkspaceTriage(w http.ResponseWriter, r *http.Request) {
 	if store == nil {
 		return
 	}
-	triage, err := store.ComputeWorkspaceTriage(time.Now())
+	triage, err := store.ComputeWorkspaceTriageForLocale(time.Now(), requestLocale(r))
 	if err != nil {
 		a.writeStorageError(w, r, err)
 		return
@@ -306,7 +307,7 @@ func (a *App) writeStorageError(w http.ResponseWriter, r *http.Request, err erro
 	var conflictErr *storage.ConflictError
 	if errors.As(err, &conflictErr) {
 		writeJSON(w, r, http.StatusConflict, map[string]any{
-			"error":    "盘面已在其他设备更新，存在版本冲突",
+			"error":    localizedMsg(r, "Board was updated on another device (version conflict)", "盘面已在其他设备更新，存在版本冲突"),
 			"conflict": true,
 			"board":    conflictErr.Current,
 			"summary":  storage.SummarizeBoard(conflictErr.Current, time.Now()),
@@ -315,12 +316,12 @@ func (a *App) writeStorageError(w http.ResponseWriter, r *http.Request, err erro
 	}
 	var notFoundErr *storage.NotFoundError
 	if errors.As(err, &notFoundErr) {
-		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": notFoundErr.Msg})
+		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": localizeStorageMsg(r, notFoundErr.Msg)})
 		return
 	}
 	var valErr *storage.ValidationError
 	if errors.As(err, &valErr) {
-		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": valErr.Msg})
+		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": localizeStorageMsg(r, valErr.Msg)})
 		return
 	}
 	reqID := requestIDFromContext(r.Context())
@@ -333,13 +334,13 @@ func (a *App) writeStorageError(w http.ResponseWriter, r *http.Request, err erro
 	var corruptErr *storage.CorruptDataError
 	if errors.As(err, &corruptErr) {
 		writeJSON(w, r, http.StatusInternalServerError, map[string]string{
-			"error":     "盘面数据文件损坏，已停止写入保护原文件",
+			"error":     localizedMsg(r, "Board data file is corrupted; writes paused to protect original file", "盘面数据文件损坏，已停止写入保护原文件"),
 			"requestId": reqID,
 		})
 		return
 	}
 	writeJSON(w, r, http.StatusInternalServerError, map[string]string{
-		"error":     "服务器内部错误，请稍后重试",
+		"error":     localizedMsg(r, "Internal server error—please try again later", "服务器内部错误，请稍后重试"),
 		"requestId": reqID,
 	})
 }

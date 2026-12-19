@@ -184,7 +184,7 @@ describe("buildBoardExecutionPlan", () => {
 
     // `fu` appears ONLY in clarify (never duplicated in urgent) while keeping deadline metadata
     expect(plan.clarify.map((i) => i.nodeId)).toEqual(["fu"]);
-    expect(plan.clarify[0].deadlineText).toBe("今天");
+    expect(plan.clarify[0].deadlineText).toBe("Today");
     expect(plan.urgent).toEqual([]);
 
     // Bottleneck (`bn` blocking 2 downstream) sorts ahead of standalone core card

@@ -20,10 +20,11 @@ import {
 import { useDayKey } from "../store/useBoardStore.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import {
-  FRAME_TINT_OPTIONS,
+  getFrameTintOptions,
   type FrameResizeDir,
   type FrameResizePreview,
 } from "./canvasTypes.js";
+import { useI18n } from "../hooks/useLocale.js";
 import {
   formatStageFrameCount,
   StageFrameOpticsRow,
@@ -83,6 +84,8 @@ export const StageFrameLayer: React.FC<StageFrameLayerProps> = ({
   onFocusFrame,
   onDeleteFrame,
 }) => {
+  const { locale, t } = useI18n();
+  const tintOptions = getFrameTintOptions(locale);
   const dayKey = useDayKey();
   const selectedFrameIds = useUiTransientStore((s) => s.selectedFrameIds);
   const todayDate = useMemo(() => parseIsoDate(dayKey) ?? new Date(), [dayKey]);
@@ -202,9 +205,9 @@ export const StageFrameLayer: React.FC<StageFrameLayerProps> = ({
                     type="button"
                     data-testid="stage-frame-fold"
                     className={`df-frame-fold${isFolded ? " is-folded" : ""}`}
-                    aria-label={isFolded ? "展开阶段" : "折叠阶段"}
+                    aria-label={isFolded ? t("frame.expand") : t("frame.collapse")}
                     aria-expanded={!isFolded}
-                    title={isFolded ? "展开阶段" : "折叠阶段"}
+                    title={isFolded ? t("frame.expand") : t("frame.collapse")}
                     onPointerDown={(e) => {
                       if (e.button === 0) e.stopPropagation();
                     }}
@@ -222,7 +225,7 @@ export const StageFrameLayer: React.FC<StageFrameLayerProps> = ({
                     className="df-frame-edit"
                     data-testid="stage-frame-title-input"
                     autoFocus
-                    placeholder="输入标题…"
+                    placeholder={t("frame.titlePlaceholder")}
                     value={frameDraft}
                     onFocus={(e) => e.currentTarget.select()}
                     onPointerDown={(e) => e.stopPropagation()}
@@ -246,7 +249,7 @@ export const StageFrameLayer: React.FC<StageFrameLayerProps> = ({
                         className="df-frame-pin-badge"
                         size={10.5}
                         strokeWidth={2.2}
-                        aria-label="位置已锁定（全盘整理不动）"
+                        aria-label={t("frame.pinnedAria")}
                       />
                     )}
                   </>
@@ -268,15 +271,15 @@ export const StageFrameLayer: React.FC<StageFrameLayerProps> = ({
                 onDoubleClick={(e) => e.stopPropagation()}
               >
                 <div className="df-tint-dots">
-                  {FRAME_TINT_OPTIONS.map((t) => (
+                  {tintOptions.map((opt) => (
                     <button
-                      key={t.id}
+                      key={opt.id}
                       type="button"
-                      className={`df-tint-dot t-${t.id}${curTint === t.id ? " active" : ""}`}
-                      title={t.label}
+                      className={`df-tint-dot t-${opt.id}${curTint === opt.id ? " active" : ""}`}
+                      title={opt.label}
                       onClick={(e) => {
                         e.stopPropagation();
-                        onSetFrameTint(frame.id, t.id);
+                        onSetFrameTint(frame.id, opt.id);
                       }}
                     />
                   ))}
@@ -286,9 +289,9 @@ export const StageFrameLayer: React.FC<StageFrameLayerProps> = ({
                     type="button"
                     data-testid="stage-frame-pin"
                     className={`df-frame-pin${isPinned ? " is-active" : ""}`}
-                    aria-label={isPinned ? "解锁底框位置" : "锁定底框位置"}
+                    aria-label={isPinned ? t("frame.unpinAria") : t("frame.pinAria")}
                     aria-pressed={isPinned}
-                    title={isPinned ? "已锁定位置（点此解锁）" : "锁定位置（全盘整理时不动）"}
+                    title={isPinned ? t("frame.unpinTip") : t("frame.pinTip")}
                     onClick={(e) => {
                       e.stopPropagation();
                       onToggleFramePinned(frame.id);
@@ -300,7 +303,7 @@ export const StageFrameLayer: React.FC<StageFrameLayerProps> = ({
                 <button
                   type="button"
                   className="df-frame-del"
-                  aria-label="移除底框"
+                  aria-label={t("frame.removeAria")}
                   onClick={(e) => {
                     e.stopPropagation();
                     onDeleteFrame(frame.id);
@@ -363,7 +366,7 @@ export const StageFrameLayer: React.FC<StageFrameLayerProps> = ({
                 <div
                   data-testid="stage-frame-resize"
                   className="df-frame-resize"
-                  aria-label="缩放底框"
+                  aria-label={t("frame.resizeAria")}
                   onDoubleClick={(e) => {
                     e.stopPropagation();
                     onFitFrameToContent?.(frame.id);

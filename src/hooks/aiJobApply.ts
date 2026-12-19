@@ -1,6 +1,7 @@
 import type { MutableRefObject } from "react";
 import type { Board, ViewportState } from "../../shared/types.js";
 import type { AIJobSnapshot } from "../../shared/contracts.js";
+import { t } from "../../shared/i18n/index.js";
 import { api, type BoardSourceRecord } from "../api/client.js";
 import { applyAiPatchToLayer } from "../domain/aiPatchApply.js";
 import { isUntitledBoardName, layoutGeneratedTree } from "../domain/aiLayout.js";
@@ -130,12 +131,16 @@ export async function applyCompletedAiJob(
     void archiveJobSource(
       targetBoardId,
       job,
-      "增量融入画布",
+      t("ai.sourceMergeTitle"),
       job.result.patch.summary,
       deps.onSourcesUpdated
     );
     deps.showToast(
-      `${job.result.patch.summary}（+${applied.addedCount} / 改 ${applied.updatedCount}）`,
+      t("toast.aiPatchSummary", {
+        summary: job.result.patch.summary,
+        added: applied.addedCount,
+        updated: applied.updatedCount,
+      }),
       { undo: true }
     );
     return "applied";
@@ -206,18 +211,21 @@ export async function applyCompletedAiJob(
   }
 
   void api.ackAiJob(job.id).catch(() => undefined);
-  const srcTitle = job.mode === "expand_node" ? "子画布拆解" : suggestedName || "AI 画新盘";
+  const srcTitle =
+    job.mode === "expand_node"
+      ? t("ai.sourceExpandTitle")
+      : suggestedName || t("ai.sourceBoardTitle");
   void archiveJobSource(
     targetBoardId,
     job,
     srcTitle,
-    `生成 ${laidOut.nodes.length} 张卡片`,
+    t("toast.aiGeneratedCards", { count: laidOut.nodes.length }),
     deps.onSourcesUpdated
   );
   deps.showToast(
     hadExisting
-      ? `已避让现有卡片追加 ${laidOut.nodes.length} 张卡片`
-      : `已生成 ${laidOut.nodes.length} 张卡片`,
+      ? t("toast.aiAppendedCards", { count: laidOut.nodes.length })
+      : t("toast.aiGeneratedCards", { count: laidOut.nodes.length }),
     { undo: true }
   );
   return "applied";

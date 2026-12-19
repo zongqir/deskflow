@@ -28,6 +28,7 @@ function injectSwBuildVersion(): Plugin {
       }
       const CRITICAL_PREFIXES = [
         "index-",
+        "locale-",
         "vendor-react-",
         "vendor-icons-",
         "InfiniteCanvas-",
@@ -101,8 +102,14 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (!id.includes("node_modules")) return;
           const norm = id.replace(/\\/g, "/");
+          if (norm.includes("/shared/i18n/locales/en/")) {
+            return "locale-en";
+          }
+          if (norm.includes("/shared/i18n/locales/zh/")) {
+            return "locale-zh";
+          }
+          if (!norm.includes("/node_modules/")) return;
           if (
             norm.includes("/node_modules/react/") ||
             norm.includes("/node_modules/react-dom/") ||

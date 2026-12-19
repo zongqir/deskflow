@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { Board, BoardSummary } from "../../shared/types.js";
 import { formatIsoDate } from "../../shared/deadline.js";
+import { t } from "../../shared/i18n/index.js";
 import { api, ApiError, type AuthUserInfo } from "../api/client.js";
 import { isDemoMode } from "../api/demoState.js";
 import {
@@ -162,7 +163,7 @@ export function useOfflineSyncAndRefresh({
             if (useBoardStore.getState().board?.id === entry.board.id) {
               setConflictRemoteBoard(outcome.remoteBoard, outcome.baseBoard);
               setSaveState("error");
-              showToast("离线改动与另一端产生版本冲突，请选择同步方式");
+              showToast(t("toast.offlineConflict"));
             } else {
               conflictedOtherName = entry.board.name;
             }
@@ -170,7 +171,7 @@ export function useOfflineSyncAndRefresh({
           } catch (mergeErr) {
             if (isDeterministicClientError(mergeErr)) {
               setSaveState("error");
-              showToast(`盘面「${entry.board.name}」同步被拒绝：${mergeErr.message}`);
+              showToast(t("toast.syncRejected", { name: entry.board.name, msg: mergeErr.message }));
               continue;
             }
             setIsOffline(true);
@@ -179,7 +180,7 @@ export function useOfflineSyncAndRefresh({
         }
         if (isDeterministicClientError(err)) {
           setSaveState("error");
-          showToast(`盘面「${entry.board.name}」同步被拒绝：${err.message}`);
+          showToast(t("toast.syncRejected", { name: entry.board.name, msg: err.message }));
           continue;
         }
         setIsOffline(true);
@@ -194,13 +195,13 @@ export function useOfflineSyncAndRefresh({
         setSaveState("saved");
       }
       if (conflictedOtherName) {
-        showToast(`已同步 ${syncedCount} 项离线编辑；「${conflictedOtherName}」存在版本冲突，切回该盘可处理`);
+        showToast(t("toast.syncedWithOtherConflict", { count: syncedCount, other: conflictedOtherName }));
       } else {
-        showToast(`已自动同步 ${syncedCount} 项离线编辑`);
+        showToast(t("toast.syncedOffline", { count: syncedCount }));
       }
     } else if (conflictedOtherName) {
       setIsOffline(false);
-      showToast(`「${conflictedOtherName}」的离线改动存在版本冲突，切回该盘可选择同步方式`);
+      showToast(t("toast.otherConflict", { other: conflictedOtherName }));
     }
   }, [
     authUserRef,
@@ -254,7 +255,7 @@ export function useOfflineSyncAndRefresh({
           : prev
       );
       setSaveState("saved");
-      showToast("盘面已同步最新更新");
+      showToast(t("toast.boardSyncedLatest"));
     } catch {
       // ignore transient foreground probe errors
     }
@@ -379,13 +380,13 @@ export function useOfflineSyncAndRefresh({
       }
     };
     const onUpdateAvailable = () => {
-      showToast("服务端已更新新版本", { reload: true });
+      showToast(t("toast.updateAvailable"), { reload: true });
     };
     const onQuotaWarning = () => {
       const nowMs = Date.now();
       if (nowMs - lastQuotaWarnRef.current < 15_000) return;
       lastQuotaWarnRef.current = nowMs;
-      showToast("本地离线缓存空间不足，请保持联网以免丢失未同步改动");
+      showToast(t("toast.storageFull"));
     };
     window.addEventListener("online", onOnline);
     document.addEventListener("visibilitychange", onVisible);

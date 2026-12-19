@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { ArrowRightLeft, ArrowUpRight, Calendar, ChevronRight, SquareDashed, Trash2 } from "lucide-react";
 import type { CardNode, CardShape } from "../../shared/types.js";
 import type { resolveCardDeadlineView } from "../../shared/deadline.js";
-import { CARD_SHAPE_SPECS, CardShapeGlyph } from "../components/CardShapeGlyph.js";
+import { CardShapeGlyph, getCardShapeSpecs } from "../components/CardShapeGlyph.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { useSegmentedThumb } from "../hooks/useSegmentedThumb.js";
 
 const DeadlinePickerBody = lazy(() =>
@@ -49,6 +50,8 @@ export const NodeMorePopover: React.FC<NodeMorePopoverProps> = ({
   onTransfer,
   onDelete,
 }) => {
+  const { locale, t } = useI18n();
+  const shapeSpecs = getCardShapeSpecs(locale);
   const shapeSeg = useSegmentedThumb(shape, moreOpen && moreView === "main" ? 1 : 0);
 
   return createPortal(
@@ -56,7 +59,7 @@ export const NodeMorePopover: React.FC<NodeMorePopoverProps> = ({
       ref={popRef}
       className={`df-nab-more-pop${exiting ? " is-exiting" : ""}`}
       role="menu"
-      aria-label="更多卡片设置"
+      aria-label={t("node.moreAria")}
       aria-hidden={exiting || undefined}
       data-testid="node-more-popover"
       data-more-view={moreView}
@@ -79,9 +82,9 @@ export const NodeMorePopover: React.FC<NodeMorePopoverProps> = ({
         </div>
       ) : (
         <>
-          <div ref={shapeSeg.containerRef} className="df-nab-shape-seg" role="radiogroup" aria-label="卡片形态">
+          <div ref={shapeSeg.containerRef} className="df-nab-shape-seg" role="radiogroup" aria-label={t("node.shapeAria")}>
             <span ref={shapeSeg.thumbRef} className="df-seg-thumb" aria-hidden="true" />
-            {CARD_SHAPE_SPECS.map((spec) => {
+            {shapeSpecs.map((spec) => {
               const active = shape === spec.id;
               return (
                 <button
@@ -116,7 +119,7 @@ export const NodeMorePopover: React.FC<NodeMorePopoverProps> = ({
           >
             <span className="df-nab-more-row-left">
               <Calendar size={14} strokeWidth={1.75} />
-              <span>截止日期</span>
+              <span>{t("time.deadline")}</span>
             </span>
             <span className="df-nab-more-row-right">
               {dueInfo && (
@@ -139,7 +142,7 @@ export const NodeMorePopover: React.FC<NodeMorePopoverProps> = ({
             >
               <span className="df-nab-more-row-left">
                 <SquareDashed size={14} strokeWidth={1.75} />
-                <span>套阶段底框</span>
+                <span>{t("node.frameWrap")}</span>
               </span>
               <kbd className="df-nab-more-kbd">G</kbd>
             </button>
@@ -158,7 +161,7 @@ export const NodeMorePopover: React.FC<NodeMorePopoverProps> = ({
             >
               <span className="df-nab-more-row-left">
                 <ArrowUpRight size={14} strokeWidth={1.75} />
-                <span>关联画布 / 卡片…</span>
+                <span>{t("node.linkPortal")}</span>
               </span>
             </button>
           )}
@@ -176,7 +179,7 @@ export const NodeMorePopover: React.FC<NodeMorePopoverProps> = ({
             >
               <span className="df-nab-more-row-left">
                 <ArrowRightLeft size={14} strokeWidth={1.75} />
-                <span>移至其他盘…</span>
+                <span>{t("node.moveToBoard")}</span>
               </span>
             </button>
           )}
@@ -193,7 +196,7 @@ export const NodeMorePopover: React.FC<NodeMorePopoverProps> = ({
           >
             <span className="df-nab-more-row-left">
               <Trash2 size={14} strokeWidth={1.75} />
-              <span>删除</span>
+              <span>{t("common.delete")}</span>
             </span>
             <kbd className="df-nab-more-kbd">Del</kbd>
           </button>

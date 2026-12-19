@@ -14,8 +14,10 @@ import type { OutlineRow } from "../domain/mobileOutline.js";
 import { computeNestedRadar } from "../domain/layerTree.js";
 import { parseIsoDate, resolveCardDeadlineView } from "../../shared/deadline.js";
 import { formatCardCreatedAt } from "../../shared/cardMeta.js";
+import { isZhLocale } from "../../shared/i18n/index.js";
 import { CardEditor } from "../editor/CardEditor.js";
 import { snapshotDomRect } from "../hooks/anchorBox.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { useMobileRowSwipe } from "../hooks/useMobileRowSwipe.js";
 import { useDayKey } from "../store/useBoardStore.js";
 import { useShowCardTime } from "../store/useBoardPrefsStore.js";
@@ -68,15 +70,16 @@ const MobileCardItemInner: React.FC<MobileCardItemProps> = ({
   portalView = null,
   onOpenPortal,
 }) => {
+  const { locale, t } = useI18n();
   const { node, depth } = row;
   const dayKey = useDayKey();
   const showCardTime = useShowCardTime();
   const todayDate = parseIsoDate(dayKey) ?? new Date();
   const radar = computeNestedRadar(node.children);
-  const dueInfo = resolveCardDeadlineView(node.deadline, node.done, todayDate);
+  const dueInfo = resolveCardDeadlineView(node.deadline, node.done, todayDate, locale);
   const createdInfo =
     showCardTime && !dueInfo && !portalView && node.weight !== -1
-      ? formatCardCreatedAt(node.createdAt, todayDate)
+      ? formatCardCreatedAt(node.createdAt, todayDate, locale)
       : null;
   const isCoreActive = node.weight === 1 && !node.done;
   const canCollapse = Boolean(onToggleCollapse) && row.childCount > 0 && !isEdit;
@@ -148,12 +151,12 @@ const MobileCardItemInner: React.FC<MobileCardItemProps> = ({
       {(swipeHint === "right" || swipeHint === "right-ready") && (
         <div className={`df-ml-swipe-bg right${swipeHint === "right-ready" ? " ready" : ""}`}>
           {node.done ? <RotateCcw size={13.5} /> : <Check size={14.5} strokeWidth={2.5} />}
-          <span>{node.done ? "重开" : "了结"}</span>
+          <span>{node.done ? t("mobile.swipeReopen") : t("mobile.swipeDone")}</span>
         </div>
       )}
       {(swipeHint === "left" || swipeHint === "left-ready") && (
         <div className={`df-ml-swipe-bg left${swipeHint === "left-ready" ? " ready" : ""}`}>
-          <span>{isCoreActive ? "取消核心" : "设为核心"}</span>
+          <span>{isCoreActive ? t("mobile.swipeUnsetCore") : t("mobile.swipeSetCore")}</span>
           <Star size={13.5} strokeWidth={2.2} fill={isCoreActive ? "none" : "currentColor"} />
         </div>
       )}
@@ -203,7 +206,7 @@ const MobileCardItemInner: React.FC<MobileCardItemProps> = ({
                     className={`df-ml-collapse-btn${isCollapsed ? " is-folded" : ""}`}
                     data-testid="mobile-collapse-btn"
                     aria-expanded={!isCollapsed}
-                    aria-label={isCollapsed ? "展开分支" : "收起分支"}
+                    aria-label={isCollapsed ? t("mobile.expandBranch") : t("mobile.collapseBranch")}
                     onClick={(e) => {
                       e.stopPropagation();
                       onToggleCollapse?.(node.id);
@@ -224,14 +227,14 @@ const MobileCardItemInner: React.FC<MobileCardItemProps> = ({
                     <span className="df-ml-portal-title">{portalView.title}</span>
                     <span className="df-ml-portal-sub">
                       {portalView.status === "trashed"
-                        ? "目标在回收站"
+                        ? t("mobile.portalInTrash")
                         : portalView.status === "missing"
-                          ? "目标已移除"
+                          ? t("mobile.portalRemoved")
                           : portalView.status === "archived"
-                            ? "已归档盘"
+                            ? t("mobile.portalArchived")
                             : portalView.kind === "card"
-                              ? portalView.boardName || "跨盘卡片"
-                              : `${portalView.totalCount} 项`}
+                              ? portalView.boardName || t("portal.crossBoardCard")
+                              : t("common.itemCount", { count: portalView.totalCount })}
                     </span>
                   </div>
                   <span className="df-ml-portal-jump" aria-hidden="true">
@@ -260,7 +263,7 @@ const MobileCardItemInner: React.FC<MobileCardItemProps> = ({
                   type="button"
                   className="df-ml-read-more"
                   data-testid="mobile-read-more"
-                  aria-label="展开全文"
+                  aria-label={t("node.expandFullTextAria")}
                   onClick={(e) => {
                     e.stopPropagation();
                     const rect = (rowRef.current ?? e.currentTarget).getBoundingClientRect();
@@ -268,7 +271,7 @@ const MobileCardItemInner: React.FC<MobileCardItemProps> = ({
                   }}
                 >
                   <ChevronDown size={12} strokeWidth={2.2} aria-hidden="true" />
-                  <span>全文</span>
+                  <span>{t("node.fullText")}</span>
                 </button>
               )}
 
@@ -282,7 +285,10 @@ const MobileCardItemInner: React.FC<MobileCardItemProps> = ({
                       onJumpToNode(row.extraUpstream[0].id);
                     }}
                   >
-                    ↗ {row.extraUpstream[0].label ? `${row.extraUpstream[0].label}：` : "亦连自 "}
+                    ↗{" "}
+                    {row.extraUpstream[0].label
+                      ? `${row.extraUpstream[0].label}${isZhLocale(locale) ? "：" : ": "}`
+                      : t("mobile.alsoLinkedFrom")}
                     {row.extraUpstream[0].title}
                     {row.extraUpstream.length > 1 ? ` +${row.extraUpstream.length - 1}` : ""}
                   </button>
@@ -304,7 +310,7 @@ const MobileCardItemInner: React.FC<MobileCardItemProps> = ({
                     }}
                   >
                     <Check size={13} strokeWidth={2.3} />
-                    <span>完成</span>
+                    <span>{t("common.done")}</span>
                   </button>
                   <button
                     type="button"
@@ -312,7 +318,7 @@ const MobileCardItemInner: React.FC<MobileCardItemProps> = ({
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => onCancelEdit(node.id)}
                   >
-                    取消
+                    {t("common.cancel")}
                   </button>
                 </div>
               )}
@@ -339,7 +345,7 @@ const MobileCardItemInner: React.FC<MobileCardItemProps> = ({
                   <span
                     className="df-ml-created"
                     data-testid="mobile-created-at"
-                    title={`创建于 ${createdInfo.fullText}`}
+                    title={t("time.createdAt", { time: createdInfo.fullText })}
                   >
                     {createdInfo.shortText}
                   </span>
@@ -354,8 +360,8 @@ const MobileCardItemInner: React.FC<MobileCardItemProps> = ({
                     type="button"
                     className="df-ml-add-child"
                     data-testid="mobile-root-add-child"
-                    title={`在「${node.title || "此分支"}」下新增`}
-                    aria-label={`在「${node.title || "此分支"}」下新增`}
+                    title={t("mobile.addUnderBranch", { title: node.title || t("common.thisBranch") })}
+                    aria-label={t("mobile.addUnderBranch", { title: node.title || t("common.thisBranch") })}
                     onClick={(e) => {
                       e.stopPropagation();
                       onQuickAddChild(node);
@@ -370,8 +376,8 @@ const MobileCardItemInner: React.FC<MobileCardItemProps> = ({
                     type="button"
                     className="df-ml-sub-link"
                     data-testid="mobile-subcanvas-btn"
-                    title="进入子空间"
-                    aria-label={`进入子空间（${radar.total} 项）`}
+                    title={t("mobile.enterSubCanvas")}
+                    aria-label={t("mobile.enterSubCanvasCount", { count: radar.total })}
                     onClick={(e) => {
                       e.stopPropagation();
                       onEnterSubCanvas(node.id);

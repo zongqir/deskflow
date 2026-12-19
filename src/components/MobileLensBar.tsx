@@ -1,6 +1,7 @@
 import React from "react";
 import { ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import type { MobileLens } from "../domain/mobileOutline.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 interface MobileLensBarProps {
   activeLens: MobileLens;
@@ -26,9 +27,11 @@ export const MobileLensBar: React.FC<MobileLensBarProps> = ({
   allTreesCollapsed,
   onSelectLens,
   onToggleFoldAll,
-}) => (
+}) => {
+  const { t } = useI18n();
+  return (
   <div className="df-ml-lenses" onClick={(e) => e.stopPropagation()}>
-    <div className="df-ml-tabs" role="tablist" aria-label="视图筛选">
+    <div className="df-ml-tabs" role="tablist" aria-label={t("mobile.lensAria")}>
       <button
         type="button"
         role="tab"
@@ -37,7 +40,7 @@ export const MobileLensBar: React.FC<MobileLensBarProps> = ({
         className={`df-ml-tab${!isWorkspaceLens && activeLens === "outline" ? " active" : ""}`}
         onClick={() => onSelectLens("outline")}
       >
-        {hasEdges ? "大纲" : "全部"}
+        {hasEdges ? t("mobile.lensOutline") : t("mobile.lensAll")}
       </button>
       <button
         type="button"
@@ -47,7 +50,7 @@ export const MobileLensBar: React.FC<MobileLensBarProps> = ({
         className={`df-ml-tab${!isWorkspaceLens && activeLens === "focus" ? " active" : ""}`}
         onClick={() => onSelectLens("focus")}
       >
-        <span>重点</span>
+        <span>{t("mobile.lensFocus")}</span>
         {focusCount > 0 && <span className="df-ml-tab-num">{focusCount}</span>}
       </button>
       {showStageTab && (
@@ -59,7 +62,7 @@ export const MobileLensBar: React.FC<MobileLensBarProps> = ({
           className={`df-ml-tab${!isWorkspaceLens && activeLens === "stage" ? " active" : ""}`}
           onClick={() => onSelectLens("stage")}
         >
-          阶段
+          {t("mobile.lensStages")}
         </button>
       )}
     </div>
@@ -70,7 +73,7 @@ export const MobileLensBar: React.FC<MobileLensBarProps> = ({
           type="button"
           className="df-ml-fold-all"
           data-testid="mobile-fold-all"
-          aria-label={allTreesCollapsed ? "展开全部" : "收起全部"}
+          aria-label={allTreesCollapsed ? t("mobile.expandAll") : t("mobile.collapseAll")}
           onClick={onToggleFoldAll}
         >
           {allTreesCollapsed ? (
@@ -78,7 +81,7 @@ export const MobileLensBar: React.FC<MobileLensBarProps> = ({
           ) : (
             <ChevronsDownUp size={13} strokeWidth={1.9} />
           )}
-          <span>{allTreesCollapsed ? "展开" : "收起"}</span>
+          <span>{allTreesCollapsed ? t("mobile.expandShort") : t("mobile.collapseShort")}</span>
         </button>
       )}
       {canShowWorkspace && (
@@ -90,9 +93,10 @@ export const MobileLensBar: React.FC<MobileLensBarProps> = ({
           className={`df-ml-scope-btn${isWorkspaceLens ? " active" : ""}`}
           onClick={() => onSelectLens("workspace")}
         >
-          <span>全部盘</span>
+          <span>{t("mobile.lensBoards")}</span>
         </button>
       )}
     </div>
   </div>
-);
+  );
+};

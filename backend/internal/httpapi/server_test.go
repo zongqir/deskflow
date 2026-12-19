@@ -102,10 +102,14 @@ func TestMultiAccountAuthIsolationAndRateLimit(t *testing.T) {
 		t.Fatalf("expected 400 on missing username, got %d", res.StatusCode)
 	}
 
-	// Unknown user -> 401 generic error
+	// Unknown user -> 401 generic error (English by default, Chinese when requested)
 	res, body = doJSON(t, client, http.MethodPost, srv.URL+"/api/auth/login", "", map[string]string{"username": "nobody", "password": "Alpha-Pass-1!"}, nil)
+	if res.StatusCode != http.StatusUnauthorized || !strings.Contains(string(body), "Invalid username or password") {
+		t.Fatalf("unexpected ghost login (en): %d %s", res.StatusCode, string(body))
+	}
+	res, body = doJSON(t, client, http.MethodPost, srv.URL+"/api/auth/login", "", map[string]string{"username": "nobody", "password": "Alpha-Pass-1!"}, map[string]string{"X-DeskFlow-Locale": "zh-CN"})
 	if res.StatusCode != http.StatusUnauthorized || !strings.Contains(string(body), "账号或密码不正确") {
-		t.Fatalf("unexpected ghost login: %d %s", res.StatusCode, string(body))
+		t.Fatalf("unexpected ghost login (zh-CN): %d %s", res.StatusCode, string(body))
 	}
 
 	// Login alice with X-Forwarded-Proto: https
@@ -254,8 +258,8 @@ func TestSecurityTraversalConcurrencyOptimisticLockAndSearch(t *testing.T) {
 		t.Fatalf("expected 409 conflict, got %d %s", res.StatusCode, string(body))
 	}
 
-	// 6. Cross-board search & quick-done toggle
-	res, body = doJSON(t, client, http.MethodGet, srv.URL+"/api/search?q=%E9%9D%A2%E5%8C%85%E5%B1%91", "", nil, nil)
+	// 6. Cross-board search & quick-done toggle (default starter board is English)
+	res, body = doJSON(t, client, http.MethodGet, srv.URL+"/api/search?q=breadcrumbs", "", nil, nil)
 	if res.StatusCode != 200 {
 		t.Fatalf("search failed: %d", res.StatusCode)
 	}

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { t } from "../../shared/i18n/index.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import type { AiComposeTarget } from "./useCanvasUiState.js";
 
@@ -78,11 +79,11 @@ export function useShareTarget({
             canPatch: !isEmptyLayer,
             initialDraft: combined,
           });
-          showToast("已载入系统分享内容，可直接生成或融入画布");
+          showToast(t("toast.shareLoadedAi"));
           return;
         }
         onQuickAddCard(combined);
-        showToast("已接收系统分享并落入当前盘面");
+        showToast(t("toast.shareCaptured"));
         return;
       }
     }

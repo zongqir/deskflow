@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type BoardSourceRecord } from "../api/client.js";
+import { t } from "../../shared/i18n/index.js";
 import type { AuthState, ToastOptions } from "./useSessionSync.js";
 
 export interface UseBoardSourcesParams {
@@ -88,9 +89,9 @@ export function useBoardSources({
       try {
         const res = await api.deleteBoardSource(boardId, sourceId);
         setSources(res.sources ?? []);
-        showToast("已删除原文记录");
+        showToast(t("toast.sourceDeleted"));
       } catch {
-        showToast("删除失败");
+        showToast(t("toast.deleteFailed"));
       }
     },
     [boardId, isOffline, showToast]

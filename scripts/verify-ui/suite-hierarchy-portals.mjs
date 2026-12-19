@@ -127,7 +127,7 @@ export async function runHierarchyPortalsSuite({ cdp, baseUrl, screenshotsDir, s
   assert.equal(foldedState.s1Folded, "true", "s1 must fold after clicking fold chevron");
   assert.equal(foldedState.s1H, 66, `Optical folded stage must be 66px tall, got ${foldedState.s1H}`);
   assert.equal(
-    /阻塞|在推|模糊|核心/.test(foldedState.s1BodyText),
+    /blocked|active|fuzzy|core|阻塞|在推|模糊|核心/i.test(foldedState.s1BodyText),
     false,
     `Folded optical body must use pure icons + numbers without redundant status words, got: ${foldedState.s1BodyText}`
   );

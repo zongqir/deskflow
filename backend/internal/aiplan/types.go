@@ -278,13 +278,25 @@ func FlagsToOrb(weight int, flow string, done bool) string {
 	return "none"
 }
 
+func isZhLocale(locale string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(locale)), "zh")
+}
+
+func aiMsg(locale, en, zh string) string {
+	if isZhLocale(locale) {
+		return zh
+	}
+	return en
+}
+
 func validateGenerateInput(input *GenerateInput) error {
+	loc := input.Locale
 	input.Mode = strings.TrimSpace(input.Mode)
 	if input.Mode == "" {
 		input.Mode = "board"
 	}
 	if input.Mode != "board" && input.Mode != "expand_node" && input.Mode != "patch_layer" {
-		return fmt.Errorf("%w: 不支持的生成模式", ErrInvalidJobInput)
+		return fmt.Errorf("%w: %s", ErrInvalidJobInput, aiMsg(loc, "unsupported generation mode", "不支持的生成模式"))
 	}
 	input.Prompt = strings.TrimSpace(input.Prompt)
 	input.TargetBoardID = strings.TrimSpace(input.TargetBoardID)
@@ -296,20 +308,20 @@ func validateGenerateInput(input *GenerateInput) error {
 		maxLen = MaxExpandPromptRunes
 	}
 	if len([]rune(input.Prompt)) > maxLen {
-		return fmt.Errorf("%w: 输入内容不能超过 %d 字", ErrInvalidJobInput, maxLen)
+		return fmt.Errorf("%w: %s", ErrInvalidJobInput, aiMsg(loc, fmt.Sprintf("input cannot exceed %d characters", maxLen), fmt.Sprintf("输入内容不能超过 %d 字", maxLen)))
 	}
 	if input.Mode == "board" && input.Prompt == "" {
-		return fmt.Errorf("%w: 请输入你想规划的主题", ErrInvalidJobInput)
+		return fmt.Errorf("%w: %s", ErrInvalidJobInput, aiMsg(loc, "please enter a topic to plan", "请输入你想规划的主题"))
 	}
 	if input.Mode == "expand_node" && input.Prompt == "" && input.ParentNodeTitle == "" && input.ParentNodeText == "" {
-		return fmt.Errorf("%w: 缺少要拆解的卡片内容", ErrInvalidJobInput)
+		return fmt.Errorf("%w: %s", ErrInvalidJobInput, aiMsg(loc, "missing card content to expand", "缺少要拆解的卡片内容"))
 	}
 	if input.Mode == "patch_layer" {
 		if input.Prompt == "" {
-			return fmt.Errorf("%w: 请输入要融入当前画布的新内容", ErrInvalidJobInput)
+			return fmt.Errorf("%w: %s", ErrInvalidJobInput, aiMsg(loc, "please enter new content to merge into this canvas", "请输入要融入当前画布的新内容"))
 		}
 		if len(input.LayerContext.Nodes) == 0 {
-			return fmt.Errorf("%w: 当前画布为空，请使用全盘生成", ErrInvalidJobInput)
+			return fmt.Errorf("%w: %s", ErrInvalidJobInput, aiMsg(loc, "current canvas is empty; use full board generation instead", "当前画布为空，请使用全盘生成"))
 		}
 	}
 	if len(input.ExistingIDs) > 4000 {

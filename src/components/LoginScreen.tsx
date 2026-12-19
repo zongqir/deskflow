@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowRight, Eye, EyeOff, Lock, User } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Globe, Lock, User } from "lucide-react";
+import { LOCALE_OPTIONS } from "../../shared/i18n/index.js";
 import { api, type AuthUserInfo } from "../api/client.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 interface LoginScreenProps {
   onSuccess: (user: AuthUserInfo | null) => void;
@@ -8,6 +10,7 @@ interface LoginScreenProps {
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onSuccess, onEnterDemo }) => {
+  const { locale, setLocale, t } = useI18n();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPwd, setShowPwd] = useState(false);
@@ -50,7 +53,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSuccess, onEnterDemo
       setPassword("");
       onSuccess(res.user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "验证失败");
+      setError(err instanceof Error ? err.message : t("login.authFailed"));
       triggerShake();
       window.requestAnimationFrame(() => {
         passwordInputRef.current?.focus();
@@ -74,7 +77,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSuccess, onEnterDemo
           <span className="df-login-dot clear" />
         </div>
         <h1 className="df-login-title">DeskFlow</h1>
-        <p className="df-login-sub">输入账号与密码继续</p>
+        <p className="df-login-sub">{t("login.subtitle")}</p>
 
         <div className="df-login-fields">
           <div className="df-login-field">
@@ -89,8 +92,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSuccess, onEnterDemo
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              placeholder="账号"
-              aria-label="账号"
+              placeholder={t("login.username")}
+              aria-label={t("login.username")}
               value={username}
               disabled={busy}
               onChange={(e) => {
@@ -109,8 +112,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSuccess, onEnterDemo
               type={showPwd ? "text" : "password"}
               className="df-login-input"
               autoComplete="current-password"
-              placeholder="密码"
-              aria-label="密码"
+              placeholder={t("login.password")}
+              aria-label={t("login.password")}
               value={password}
               disabled={busy}
               onChange={(e) => {
@@ -122,8 +125,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSuccess, onEnterDemo
               type="button"
               className="df-login-eye"
               tabIndex={-1}
-              title={showPwd ? "隐藏密码" : "显示密码"}
-              aria-label={showPwd ? "隐藏密码" : "显示密码"}
+              title={showPwd ? t("login.hidePwd") : t("login.showPwd")}
+              aria-label={showPwd ? t("login.hidePwd") : t("login.showPwd")}
               onClick={() => setShowPwd((v) => !v)}
             >
               {showPwd ? <EyeOff size={14} strokeWidth={1.8} /> : <Eye size={14} strokeWidth={1.8} />}
@@ -142,7 +145,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSuccess, onEnterDemo
           className="df-login-submit"
           disabled={busy || username.trim().length === 0 || password.length === 0}
         >
-          <span>{busy ? "校验中…" : "登录"}</span>
+          <span>{busy ? t("login.verifying") : t("login.submit")}</span>
           <ArrowRight size={14} strokeWidth={2} />
         </button>
 
@@ -154,39 +157,66 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSuccess, onEnterDemo
             disabled={busy}
             onClick={onEnterDemo}
           >
-            <span>免登录体验</span>
+            <span>{t("login.tryDemo")}</span>
           </button>
         )}
+
+        <div
+          className="df-login-locale"
+          role="group"
+          aria-label={t("locale.switchAria")}
+          data-testid="login-locale-toggle"
+        >
+          <Globe size={12} strokeWidth={1.85} aria-hidden="true" />
+          {LOCALE_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              className={`df-login-locale-btn${locale === opt.id ? " active" : ""}`}
+              data-testid={`login-locale-${opt.id}`}
+              aria-pressed={locale === opt.id}
+              onClick={() => setLocale(opt.id)}
+            >
+              {opt.shortLabel}
+            </button>
+          ))}
+        </div>
       </form>
     </div>
   );
 };
 
-export const BootGateScreen: React.FC<{ className: string }> = ({ className }) => (
-  <div className={className}>
-    <div className="df-boot-stage" role="status" aria-busy="true" aria-label="正在准备桌面">
-      <span className="df-boot-dots" aria-hidden="true">
-        <i className="core" />
-        <i className="fuzzy" />
-        <i className="clear" />
-      </span>
+export const BootGateScreen: React.FC<{ className: string }> = ({ className }) => {
+  const { t } = useI18n();
+  return (
+    <div className={className}>
+      <div className="df-boot-stage" role="status" aria-busy="true" aria-label={t("login.bootAria")}>
+        <span className="df-boot-dots" aria-hidden="true">
+          <i className="core" />
+          <i className="fuzzy" />
+          <i className="clear" />
+        </span>
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 export const OfflineGateScreen: React.FC<{ theme: string; onRetry: () => void }> = ({
   theme,
   onRetry,
-}) => (
-  <div className={`df-app theme-${theme}`}>
-    <div className="df-login-stage">
-      <div className="df-login-card">
-        <h1 className="df-login-title">DeskFlow</h1>
-        <p className="df-login-sub">暂时无法连接到本地服务，请检查网络或服务状态</p>
-        <button type="button" className="df-login-submit" onClick={onRetry}>
-          <span>重新连接</span>
-        </button>
+}) => {
+  const { t } = useI18n();
+  return (
+    <div className={`df-app theme-${theme}`}>
+      <div className="df-login-stage">
+        <div className="df-login-card">
+          <h1 className="df-login-title">DeskFlow</h1>
+          <p className="df-login-sub">{t("login.offlineSub")}</p>
+          <button type="button" className="df-login-submit" onClick={onRetry}>
+            <span>{t("login.reconnect")}</span>
+          </button>
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};

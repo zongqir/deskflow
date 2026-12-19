@@ -7,6 +7,7 @@ import type {
   Weight,
 } from "../../shared/types.js";
 import { resolveCardDeadlineView, type DeadlineUrgency } from "../../shared/deadline.js";
+import { t } from "../../shared/i18n/index.js";
 import { estimateCardBox } from "./cardBox.js";
 import { summarizeUntitledStageFrame } from "./frameTree.js";
 import {
@@ -343,7 +344,7 @@ function emitLayer(
         parentRowId,
         ancestorRowIds,
         path: [...path],
-        title: "自由画布",
+        title: t("outline.freeCanvas"),
         hasChildren: false,
         descendantCardCount: 0,
         tint: "none",
@@ -390,15 +391,15 @@ function buildPresets(rows: readonly BoardOutlineRow[], hasRootStages: boolean):
   const maxCollapsibleDepth = collapsible.reduce((m, r) => Math.max(m, r.depth), 0);
 
   if (hasRootStages) {
-    const presets: BoardOutlinePreset[] = [{ id: "stages", label: "仅阶段", maxOpenDepth: 0 }];
-    if (maxCollapsibleDepth >= 1) presets.push({ id: "skeleton", label: "骨架", maxOpenDepth: 1 });
-    presets.push({ id: "all", label: "全展", maxOpenDepth: Infinity });
+    const presets: BoardOutlinePreset[] = [{ id: "stages", label: t("outline.presetStages"), maxOpenDepth: 0 }];
+    if (maxCollapsibleDepth >= 1) presets.push({ id: "skeleton", label: t("outline.presetSkeleton"), maxOpenDepth: 1 });
+    presets.push({ id: "all", label: t("outline.presetAll"), maxOpenDepth: Infinity });
     return presets;
   }
 
-  const presets: BoardOutlinePreset[] = [{ id: "skeleton", label: "骨架", maxOpenDepth: 0 }];
-  if (maxCollapsibleDepth >= 1) presets.push({ id: "two", label: "2层", maxOpenDepth: 1 });
-  presets.push({ id: "all", label: "全展", maxOpenDepth: Infinity });
+  const presets: BoardOutlinePreset[] = [{ id: "skeleton", label: t("outline.presetSkeleton"), maxOpenDepth: 0 }];
+  if (maxCollapsibleDepth >= 1) presets.push({ id: "two", label: t("outline.presetTwo"), maxOpenDepth: 1 });
+  presets.push({ id: "all", label: t("outline.presetAll"), maxOpenDepth: Infinity });
   return presets;
 }
 

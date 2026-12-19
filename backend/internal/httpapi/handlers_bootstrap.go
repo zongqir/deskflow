@@ -44,6 +44,7 @@ func (a *App) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		a.writeStorageError(w, r, err)
 		return
 	}
+	store.SetPreferredLocale(requestLocale(r))
 
 	reqBoard := strings.TrimSpace(r.URL.Query().Get("board"))
 	knownBoardID := strings.TrimSpace(r.URL.Query().Get("knownBoardId"))

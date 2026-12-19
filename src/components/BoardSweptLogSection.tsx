@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ChevronDown, ChevronRight, Star } from "lucide-react";
 import type { SweptItem } from "../../shared/types.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 function formatSweptShortDate(iso: string): string {
   const dt = new Date(iso);
@@ -13,6 +14,7 @@ export interface BoardSweptLogSectionProps {
 }
 
 export const BoardSweptLogSection: React.FC<BoardSweptLogSectionProps> = ({ items }) => {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   if (items.length === 0) return null;
 
@@ -30,7 +32,7 @@ export const BoardSweptLogSection: React.FC<BoardSweptLogSectionProps> = ({ item
         ) : (
           <ChevronRight size={12.5} strokeWidth={2} />
         )}
-        <span className="df-exec-section-label">扫除归档</span>
+        <span className="df-exec-section-label">{t("exec.sweptArchive")}</span>
         <span className="df-exec-section-count">{items.length}</span>
       </button>
       {expanded && (

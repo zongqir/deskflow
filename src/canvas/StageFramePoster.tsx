@@ -2,6 +2,8 @@ import React, { useEffect, useRef } from "react";
 import { Check } from "lucide-react";
 import type { StageFrame } from "../../shared/types.js";
 import { resolveStageFrameDisplayTitle, type StageFrameStats } from "../domain/index.js";
+import { t as translate } from "../../shared/i18n/index.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 interface StageFrameOpticsProps {
   stats: StageFrameStats;
@@ -9,37 +11,38 @@ interface StageFrameOpticsProps {
 }
 
 export const StageFrameOpticsRow: React.FC<StageFrameOpticsProps> = ({ stats, compact = false }) => {
+  const { t } = useI18n();
   if (stats.isEmpty || stats.allDone) return null;
 
   if (stats.hasOptics) {
     return (
       <div className={`df-frame-optics${compact ? " is-compact" : ""}`}>
         {stats.waiting > 0 && (
-          <span className="df-fo-item" title={`${stats.waiting} 阻塞`}>
+          <span className="df-fo-item" title={t("frame.statWaiting", { count: stats.waiting })}>
             <span className="df-glyph df-glyph-waiting" />
             <span>{stats.waiting}</span>
           </span>
         )}
         {stats.active > 0 && (
-          <span className="df-fo-item" title={`${stats.active} 在推`}>
+          <span className="df-fo-item" title={t("frame.statActive", { count: stats.active })}>
             <span className="df-glyph df-glyph-active" />
             <span>{stats.active}</span>
           </span>
         )}
         {stats.fuzzy > 0 && (
-          <span className="df-fo-item" title={`${stats.fuzzy} 模糊`}>
+          <span className="df-fo-item" title={t("frame.statFuzzy", { count: stats.fuzzy })}>
             <span className="df-glyph df-glyph-fuzzy" />
             <span>{stats.fuzzy}</span>
           </span>
         )}
         {stats.core > 0 && (
-          <span className="df-fo-item" title={`${stats.core} 核心`}>
+          <span className="df-fo-item" title={t("frame.statCore", { count: stats.core })}>
             <span className="df-glyph df-glyph-core df-fo-core" />
             <span>{stats.core}</span>
           </span>
         )}
         {stats.childFrameCount > 0 && (
-          <span className="df-fo-sub">{stats.childFrameCount} 子阶段</span>
+          <span className="df-fo-sub">{t("frame.subStagesShort", { count: stats.childFrameCount })}</span>
         )}
       </div>
     );
@@ -54,17 +57,17 @@ export const StageFrameOpticsRow: React.FC<StageFrameOpticsProps> = ({ stats, co
   }
 
   if (stats.childFrameCount > 0) {
-    return <div className="df-frame-preview-line">{stats.childFrameCount} 个子阶段</div>;
+    return <div className="df-frame-preview-line">{t("frame.subStagesLine", { count: stats.childFrameCount })}</div>;
   }
 
   return null;
 };
 
 export function formatStageFrameCount(stats: StageFrameStats): string {
-  if (stats.isEmpty) return "空";
+  if (stats.isEmpty) return translate("common.empty");
   if (stats.allDone) return `${stats.done}/${stats.total}`;
   if (stats.done > 0) return `${stats.done}/${stats.total}`;
-  return `${stats.total} 项`;
+  return translate("common.itemCount", { count: stats.total });
 }
 
 interface StageFramePosterProps {

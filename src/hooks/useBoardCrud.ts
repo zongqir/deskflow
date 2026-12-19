@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import type { Board, BoardSummary, SearchHit, ViewportState } from "../../shared/types.js";
+import { t } from "../../shared/i18n/index.js";
 import { api } from "../api/client.js";
 import { isDemoMode } from "../api/demoState.js";
 import {
@@ -86,7 +87,7 @@ export function useBoardCrud({
           loaded = loadOfflineBoard(id);
         }
         if (!loaded && !dirtyEntry) {
-          showToast(isOfflineRef.current ? "离线状态下该盘面尚未缓存" : "切换盘面失败");
+          showToast(isOfflineRef.current ? t("toast.offlineBoardNotCached") : t("toast.switchBoardFailed"));
           return;
         }
         if (loaded) syncServerVersion(loaded);
@@ -97,7 +98,7 @@ export function useBoardCrud({
         if (dirtyEntry?.conflictRemote) {
           setConflictRemoteBoard(loaded ?? dirtyEntry.conflictRemote, dirtyEntry.baseBoard ?? null);
           setSaveState("error");
-          showToast("该盘面有未解决的离线版本冲突，请选择同步方式");
+          showToast(t("toast.unresolvedConflict"));
         } else {
           setConflictRemoteBoard(null);
         }
@@ -108,7 +109,7 @@ export function useBoardCrud({
           window.history.replaceState(null, "", url.toString());
         }
       } catch {
-        showToast("切换盘面失败");
+        showToast(t("toast.switchBoardFailed"));
       }
     },
     [boardRef, flushSave, isOfflineRef, onResetCanvasUi, setConflictRemoteBoard, setIsOffline, setSaveState, showToast, syncServerVersion]
@@ -129,7 +130,7 @@ export function useBoardCrud({
       setSaveState("saving");
       onResetCanvasUi();
       broadcastTabSync({ type: "boards_changed" });
-      showToast(`已离线新开「${created.name}」（联网后自动同步）`);
+      showToast(t("toast.createdBoardOffline", { name: created.name }));
       return created;
     }
     try {
@@ -144,10 +145,10 @@ export function useBoardCrud({
       setConflictRemoteBoard(null);
       onResetCanvasUi();
       if (!demo) broadcastTabSync({ type: "boards_changed" });
-      showToast(`已新开「${created.name}」`);
+      showToast(t("toast.createdBoard", { name: created.name }));
       return created;
     } catch {
-      showToast("创建新盘面失败");
+      showToast(t("toast.createBoardFailed"));
       return null;
     }
   }, [boardRef, flushSave, isOfflineRef, onResetCanvasUi, setBoards, setConflictRemoteBoard, setIsOffline, setSaveState, showToast, syncServerVersion]);
@@ -160,7 +161,7 @@ export function useBoardCrud({
       if (!demo && (isOfflineRef.current || !navigator.onLine)) {
         const res = updateBoardMetaOffline(id, boardRef.current, { name: cleanName });
         if (!res) {
-          showToast("离线状态下未找到该盘面缓存");
+          showToast(t("toast.offlineCacheMissing"));
           return;
         }
         setBoards((prev) => prev.map((b) => (b.id === id ? res.summary : b)));
@@ -171,7 +172,7 @@ export function useBoardCrud({
         setIsOffline(true);
         setSaveState("saving");
         broadcastTabSync({ type: "boards_changed" });
-        showToast("已离线重命名（联网后自动同步）");
+        showToast(t("toast.renamedOffline"));
         return;
       }
       try {
@@ -186,7 +187,7 @@ export function useBoardCrud({
         }
         if (!demo) broadcastTabSync({ type: "boards_changed" });
       } catch {
-        showToast("重命名失败");
+        showToast(t("toast.renameFailed"));
       }
     },
     [boardRef, flushSave, isOfflineRef, setBoards, setIsOffline, setSaveState, showToast, syncServerVersion]
@@ -198,7 +199,7 @@ export function useBoardCrud({
       if (!demo && (isOfflineRef.current || !navigator.onLine)) {
         const res = updateBoardMetaOffline(id, boardRef.current, { archived });
         if (!res) {
-          showToast("离线状态下未找到该盘面缓存");
+          showToast(t("toast.offlineCacheMissing"));
           return;
         }
         setBoards((prev) => prev.map((b) => (b.id === id ? res.summary : b)));
@@ -209,7 +210,7 @@ export function useBoardCrud({
         setIsOffline(true);
         setSaveState("saving");
         broadcastTabSync({ type: "boards_changed" });
-        showToast(archived ? "已离线归档（联网后自动同步）" : "已离线恢复（联网后自动同步）");
+        showToast(archived ? t("toast.archivedOffline") : t("toast.unarchivedOffline"));
         return;
       }
       try {
@@ -223,9 +224,9 @@ export function useBoardCrud({
           setBoardSilent(saved);
         }
         if (!demo) broadcastTabSync({ type: "boards_changed" });
-        showToast(archived ? "已静默归档" : "已恢复到活跃盘面");
+        showToast(archived ? t("toast.archived") : t("toast.unarchived"));
       } catch {
-        showToast("操作失败");
+        showToast(t("toast.actionFailed"));
       }
     },
     [boardRef, flushSave, isOfflineRef, setBoards, setIsOffline, setSaveState, showToast, syncServerVersion]
@@ -252,9 +253,9 @@ export function useBoardCrud({
             setConflictRemoteBoard(null);
           }
         }
-        showToast("已删除盘面");
+        showToast(t("toast.deletedBoard"));
       } catch {
-        showToast("删除失败");
+        showToast(t("toast.deleteFailed"));
       }
     },
     [boardRef, cancelPendingSave, flushSave, setBoards, setConflictRemoteBoard, setPath, showToast, syncServerVersion]
@@ -298,7 +299,7 @@ export function useBoardCrud({
           ? loadOfflineBoard(hit.boardId)
           : await api.getBoard(hit.boardId);
         if (!loaded) {
-          showToast("离线状态下该盘面尚未缓存");
+          showToast(t("toast.offlineBoardNotCached"));
           return;
         }
         if (!isOfflineRef.current || demo) {
@@ -323,7 +324,7 @@ export function useBoardCrud({
           setIsOffline(true);
           return;
         }
-        showToast("跳转定位失败");
+        showToast(t("toast.jumpFailed"));
       }
     },
     [
@@ -352,17 +353,17 @@ export function useBoardCrud({
               if (target) target.done = !target.done;
             })
           );
-          showToast(`已离线切换「${hit.title}」状态（联网后同步）`);
+          showToast(t("toast.toggledDoneOffline", { title: hit.title }));
         } else {
           const res = toggleNodeDoneOffline(hit.boardId, hit.path, hit.nodeId, boardRef.current);
           if (!res) {
-            showToast("离线状态下该盘面尚未缓存");
+            showToast(t("toast.offlineBoardNotCached"));
             return;
           }
           setBoards((prev) => prev.map((b) => (b.id === res.summary.id ? res.summary : b)));
           setSaveState("saving");
           broadcastTabSync({ type: "boards_changed" });
-          showToast(`已离线切换「${hit.title}」状态（联网后同步）`);
+          showToast(t("toast.toggledDoneOffline", { title: hit.title }));
         }
         return;
       }
@@ -375,7 +376,7 @@ export function useBoardCrud({
         boardRef.current = res.board;
         setBoardSilent(res.board);
       }
-      showToast(res.done ? `已了结「${hit.title}」` : `已重开「${hit.title}」`);
+      showToast(res.done ? t("toast.markedDone", { title: hit.title }) : t("toast.reopenedCard", { title: hit.title }));
     },
     [boardRef, flushSave, isOfflineRef, mutateBoard, setBoards, setSaveState, showToast, syncServerVersion]
   );

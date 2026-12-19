@@ -11,6 +11,7 @@ import {
   type OutlineGroup,
   type OutlineRow,
 } from "../domain/mobileOutline.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { useMobileListScroll } from "../hooks/useMobileListScroll.js";
 import { hapticTap } from "../hooks/useMobileRowSwipe.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
@@ -82,6 +83,7 @@ export const MobileListView: React.FC<MobileListViewProps> = ({
   boards = [], portalRelations = null, onOpenPortal,
   onScrollHeaderChange, inlineAi,
 }) => {
+  const { locale, t } = useI18n();
   const aiBusy = inlineAi?.busy ?? false;
   const aiError = inlineAi?.error ?? null;
   const [quickText, setQuickText] = useState("");
@@ -108,10 +110,10 @@ export const MobileListView: React.FC<MobileListViewProps> = ({
       ? "stage"
       : "outline";
 
-  const { summary, groups, doneNodes } = useMemo(
-    () => buildMobileOutline(layer, activeLens),
-    [activeLens, layer]
-  );
+  const { summary, groups, doneNodes } = useMemo(() => {
+    void locale;
+    return buildMobileOutline(layer, activeLens);
+  }, [activeLens, layer, locale]);
 
   const selectedNode = useMemo(() => {
     if (selectedIds.size !== 1) return null;
@@ -346,7 +348,7 @@ export const MobileListView: React.FC<MobileListViewProps> = ({
         <div className="df-mobile-list-inner">
           <MobileMasthead
             crumbs={crumbs}
-            title={isWorkspaceLens ? "全部盘" : (currentCrumb?.title ?? "DeskFlow")}
+            title={isWorkspaceLens ? t("mobile.lensBoards") : (currentCrumb?.title ?? "DeskFlow")}
             canRename={!isWorkspaceLens}
             onJumpDepth={onJumpDepth}
             onRename={onRenameTitle}
@@ -371,7 +373,7 @@ export const MobileListView: React.FC<MobileListViewProps> = ({
             <Suspense fallback={null}><MobileWorkspaceTriage activeBoard={activeBoard} isOffline={isOffline} onJumpToHit={(hit) => { setSubLens("outline"); onJumpCrossBoard(hit); }} onQuickToggleDone={onQuickToggleDoneRemote} /></Suspense>
           ) : groups.length === 0 && doneNodes.length === 0 ? (
             <div className="df-m-empty" data-testid="mobile-empty-state">
-              <div>{activeLens === "focus" ? "暂无重点事项" : "空桌面"}</div>
+              <div>{activeLens === "focus" ? t("mobile.emptyFocus") : t("mobile.emptyDesk")}</div>
               {activeLens !== "focus" && canInlineAi && !aiCaptureMode && !aiBusy && (
                 <button
                   type="button"
@@ -385,7 +387,7 @@ export const MobileListView: React.FC<MobileListViewProps> = ({
                   }}
                 >
                   <Sparkles size={13} strokeWidth={1.9} />
-                  <span>{aiIsExpand ? "AI 拆解子空间" : "AI 一句话铺盘"}</span>
+                  <span>{aiIsExpand ? t("mobile.aiExpandSub") : t("mobile.aiDraftBoard")}</span>
                 </button>
               )}
             </div>
@@ -414,7 +416,7 @@ export const MobileListView: React.FC<MobileListViewProps> = ({
                     }}
                   >
                     {showDone ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                    <span>已了结</span>
+                    <span>{t("mobile.doneSection")}</span>
                     <span className="df-ml-sec-count">{doneNodes.length}</span>
                   </button>
                   {showDone && (

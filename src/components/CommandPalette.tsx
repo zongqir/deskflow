@@ -7,6 +7,7 @@ import { searchOfflineBoards, tokenizeSearchQuery } from "../domain/offlineSearc
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { usePresenceExiting } from "../hooks/useAnimatedMount.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
+import { useI18n } from "../hooks/useLocale.js";
 import {
   buildContextCommands,
   buildPaletteCommands,
@@ -75,6 +76,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onAiCreateBoard,
   onExportImage,
 }) => {
+  const { locale, t } = useI18n();
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [loading, setLoading] = useState(false);
@@ -160,6 +162,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   }, [actions?.onSelectBoard, boards, isCommandOnly, isTriage, queryTokens]);
 
   const matchedCommands = useMemo<QuickCommandItem[]>(() => {
+    void locale;
     if (isTriage) return buildContextCommands(actions, "");
     return buildPaletteCommands({
       actions,
@@ -169,7 +172,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       theme,
       onExportImage,
     });
-  }, [actions, isCommandOnly, isOffline, isTriage, onExportImage, searchTerm, theme]);
+  }, [actions, isCommandOnly, isOffline, isTriage, locale, onExportImage, searchTerm, theme]);
 
   const entries = useMemo<UnifiedEntry[]>(() => {
     const out: UnifiedEntry[] = [];
@@ -278,7 +281,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         data-testid="command-palette"
         role="dialog"
         aria-modal="true"
-        aria-label="跨盘搜索与快捷指令"
+        aria-label={t("cmd.aria")}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
@@ -291,15 +294,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             data-testid="cmd-palette-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜卡片、搜盘名，或输入 > 调出快捷指令…"
+            placeholder={t("cmd.placeholder")}
           />
           {query && (
-            <button
-              type="button"
-              className="df-icon-btn"
-              title="清空"
-              onClick={() => setQuery("")}
-            >
+            <button type="button" className="df-icon-btn" title={t("common.clear")} onClick={() => setQuery("")}>
               <X size={13} />
             </button>
           )}
@@ -308,30 +306,27 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
         <div className="df-cmd-subhead">
           <span>
-            {isOffline ? "离线本地索引 · " : ""}
+            {isOffline ? t("cmd.offlinePrefix") : ""}
             {isTriage
-              ? `跨盘今日分诊 · ${hits.length} 项重点（超期 / 临期 / 核心 / 模糊）`
+              ? t("cmd.triageHeader", { count: hits.length })
               : isCommandOnly
-                ? `快捷指令 · ${matchedCommands.length} 项`
+                ? t("cmd.commandsHeader", { count: matchedCommands.length })
                 : loading
-                  ? "搜索中…"
-                  : `命中 ${matchedBoards.length} 盘 · ${hits.length} 张卡片`}
+                  ? t("cmd.searching")
+                  : t("cmd.hitsHeader", { boards: matchedBoards.length, cards: hits.length })}
           </span>
-          <span className="df-cmd-hint">↑↓ 选择 · Enter 直达 · Shift+Enter 置入传送门 · &gt; 指令</span>
+          <span className="df-cmd-hint">{t("cmd.hint")}</span>
         </div>
 
         <div className="df-cmd-list">
           {entries.length === 0 && !loading ? (
-            <div className="df-cmd-empty">
-              {isTriage
-                ? "所有活跃盘面当前均无临期、核心或待澄清事项，保持轻盈。"
-                : "没有找到匹配的盘面、指令或卡片，换个关键词试试。"}
-            </div>
+            <div className="df-cmd-empty">{isTriage ? t("cmd.triageEmpty") : t("cmd.searchEmpty")}</div>
           ) : (
             entries.map((entry, idx) => {
               const isSel = idx === activeIdx;
               if (entry.kind === "board") {
                 const b = entry.board;
+                const [swPre, swSuf] = t("cmd.switchBoard", { name: "\u0000" }).split("\u0000");
                 return (
                   <button
                     key={`board:${b.id}`}
@@ -346,11 +341,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     </span>
                     <span className="df-cmd-main">
                       <span className="df-cmd-title">
-                        切换到盘面「{renderHighlighted(b.name, queryTokens)}」{b.id === activeBoardId ? "（当前）" : ""}
+                        {swPre}{renderHighlighted(b.name, queryTokens)}{swSuf}
+                        {b.id === activeBoardId ? t("cmd.currentSuffix") : ""}
                       </span>
                       <span className="df-cmd-scope">
-                        <span>{b.cardCount} 张卡片</span>
-                        {b.archived && <span className="df-cmd-arch">已归档</span>}
+                        <span>{t("common.cardCount", { count: b.cardCount })}</span>
+                        {b.archived && <span className="df-cmd-arch">{t("common.archived")}</span>}
                       </span>
                     </span>
                     {onInsertPortal && b.id !== activeBoardId && (
@@ -359,7 +355,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                         tabIndex={-1}
                         className="df-cmd-portal-btn"
                         data-testid="cmd-insert-portal-row"
-                        title="作为活传送门置入当前画布（Shift+Enter）"
+                        title={t("cmd.insertBoardPortalTip")}
                         onClick={(e) => {
                           e.stopPropagation();
                           onInsertPortal({ boardId: b.id, fallbackTitle: b.name });
@@ -405,14 +401,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                       <Sparkles size={13} strokeWidth={2} />
                     </span>
                     <span className="df-cmd-main">
-                      <span className="df-cmd-title">用 AI 生成新画布「{entry.prompt}」</span>
+                      <span className="df-cmd-title">{t("cmd.aiGeneratePrompt", { prompt: entry.prompt })}</span>
                     </span>
                   </button>
                 );
               }
 
               const hit = entry.hit;
-              const due = resolveCardDeadlineView(hit.deadline, hit.done);
+              const due = resolveCardDeadlineView(hit.deadline, hit.done, undefined, locale);
               const scope =
                 hit.trail.length > 0
                   ? `${hit.boardName} / ${hit.trail.join(" / ")}`
@@ -428,7 +424,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   <button
                     type="button"
                     className={`df-cmd-check${hit.done ? " checked" : ""}`}
-                    title={hit.done ? "取消已了结" : "原地标记已了结"}
+                    title={hit.done ? t("cmd.unmarkDone") : t("cmd.markDone")}
                     disabled={busyId === key}
                     onClick={(e) => void handleToggleDoneClick(e, hit)}
                   >
@@ -455,7 +451,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                           {due.text}
                         </span>
                       )}
-                      {hit.archived && <span className="df-cmd-arch">已归档</span>}
+                      {hit.archived && <span className="df-cmd-arch">{t("common.archived")}</span>}
                     </div>
                     <div className="df-cmd-scope">
                       <CornerDownRight size={10} strokeWidth={1.8} />
@@ -470,7 +466,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                       type="button"
                       className="df-cmd-portal-btn"
                       data-testid="cmd-insert-portal-row"
-                      title="置入当前画布为跨盘卡片代理（Shift+Enter）"
+                      title={t("cmd.insertCardPortalTip")}
                       onClick={(e) => {
                         e.stopPropagation();
                         onInsertPortal({

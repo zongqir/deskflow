@@ -1,3 +1,5 @@
+import { getLocale, t, type Locale } from "../../shared/i18n/index.js";
+
 export type ThemeId = "day" | "night";
 
 export const THEME_STORAGE_KEY = "deskflow-theme";
@@ -7,9 +9,16 @@ export const THEME_META_COLORS: Record<ThemeId, string> = {
   night: "#111215",
 };
 
+export function getThemes(locale: Locale = getLocale()): Array<{ id: ThemeId; name: string; label: string }> {
+  return [
+    { id: "day", name: t("theme.day.name", undefined, locale), label: t("theme.day.label", undefined, locale) },
+    { id: "night", name: t("theme.night.name", undefined, locale), label: t("theme.night.label", undefined, locale) },
+  ];
+}
+
 export const THEMES: Array<{ id: ThemeId; name: string; label: string }> = [
-  { id: "day", name: "白天", label: "浅灰" },
-  { id: "night", name: "黑夜", label: "石墨" },
+  { id: "day", name: "Light", label: "Paper" },
+  { id: "night", name: "Dark", label: "Graphite" },
 ];
 
 const LEGACY_NIGHT_IDS = new Set(["night", "dark", "graphite", "midnight"]);

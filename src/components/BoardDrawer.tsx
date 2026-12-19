@@ -6,6 +6,7 @@ import { isStandaloneDemo, PUBLIC_REPO_URL } from "../api/demoState.js";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { usePresenceExiting } from "../hooks/useAnimatedMount.js";
 import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { BoardDrawerRow } from "./BoardDrawerRow.js";
 import { BoardDrawerTrash } from "./BoardDrawerTrash.js";
 
@@ -68,6 +69,7 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
   onOpenTokens,
   onLogout,
 }) => {
+  const { t } = useI18n();
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameVal, setRenameVal] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -234,7 +236,7 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
         data-testid="board-drawer"
         role="dialog"
         aria-modal="true"
-        aria-label="盘面抽屉"
+        aria-label={t("drawer.aria")}
         tabIndex={-1}
         {...drawerSwipeProps}
         onPointerDown={(e) => {
@@ -251,7 +253,7 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
         <div className="df-drawer-head">
           <div className="df-drawer-brand">
             <span className="df-drawer-title">DeskFlow</span>
-            <span className="df-drawer-sub">{isDemo ? (isStandaloneDemo() ? "本地" : "沙盒") : "盘面"}</span>
+            <span className="df-drawer-sub">{isDemo ? (isStandaloneDemo() ? t("drawer.subLocal") : t("drawer.subSandbox")) : t("drawer.subBoards")}</span>
           </div>
           <div className="df-drawer-head-acts">
             {!isOffline && !isDemo && onExportWorkspaceZip && (
@@ -259,8 +261,8 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
                 type="button"
                 className="df-icon-btn df-drawer-close"
                 data-testid="drawer-export-all-btn"
-                title="打包导出全部盘面 (ZIP)"
-                aria-label="打包导出全部盘面"
+                title={t("drawer.exportAllTip")}
+                aria-label={t("drawer.exportAllTip")}
                 onClick={onExportWorkspaceZip}
               >
                 <Download size={13.5} strokeWidth={1.85} />
@@ -287,15 +289,15 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
                   type="button"
                   className="df-icon-btn df-drawer-close"
                   data-testid="drawer-import-btn"
-                  title={isDemo ? "导入 JSON 盘面" : "导入 JSON 盘面或全库 ZIP 备份"}
-                  aria-label={isDemo ? "导入 JSON 盘面" : "导入 JSON 盘面或全库 ZIP 备份"}
+                  title={isDemo ? t("drawer.importDemoTip") : t("drawer.importFullTip")}
+                  aria-label={isDemo ? t("drawer.importDemoTip") : t("drawer.importFullTip")}
                   onClick={() => importInputRef.current?.click()}
                 >
                   <Upload size={13.5} strokeWidth={1.85} />
                 </button>
               </>
             )}
-            <button type="button" className="df-icon-btn df-drawer-close" aria-label="关闭抽屉" onClick={onClose}>
+            <button type="button" className="df-icon-btn df-drawer-close" aria-label={t("drawer.closeAria")} onClick={onClose}>
               <X size={14} strokeWidth={1.85} />
             </button>
           </div>
@@ -311,7 +313,7 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
             }}
           >
             <Plus size={14} strokeWidth={1.9} />
-            <span>{onOpenAiCompose ? "新建" : "新建盘面"}</span>
+            <span>{onOpenAiCompose ? t("drawer.newShort") : t("drawer.newBoard")}</span>
           </button>
           {onOpenAiCompose && (
             <button
@@ -324,7 +326,7 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
               }}
             >
               <Sparkles size={13.5} strokeWidth={1.9} />
-              <span>AI 画新盘</span>
+              <span>{t("drawer.aiNewBoard")}</span>
             </button>
           )}
         </div>
@@ -338,14 +340,14 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
               data-testid="drawer-board-filter"
               value={boardFilter}
               onChange={(e) => setBoardFilter(e.target.value)}
-              placeholder="筛选盘面…"
-              aria-label="筛选盘面"
+              placeholder={t("drawer.filterPlaceholder")}
+              aria-label={t("drawer.filterAria")}
             />
             {boardFilter && (
               <button
                 type="button"
                 className="df-drawer-filter-clear"
-                aria-label="清空筛选"
+                aria-label={t("drawer.clearFilter")}
                 onClick={() => setBoardFilter("")}
               >
                 <X size={11.5} />
@@ -355,13 +357,13 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
         )}
 
         <div className="df-drawer-list">
-          <div className="df-drawer-sec">使用中 ({activeBoards.length})</div>
+          <div className="df-drawer-sec">{t("drawer.activeSection", { count: activeBoards.length })}</div>
           {activeBoards.map(renderRow)}
 
           {archivedBoards.length > 0 && (
             <>
               <div className="df-drawer-sec" style={{ marginTop: 10 }}>
-                已静默归档 ({archivedBoards.length})
+                {t("drawer.archivedSection", { count: archivedBoards.length })}
               </div>
               {archivedBoards.map(renderRow)}
             </>
@@ -400,8 +402,8 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
                       type="button"
                       className="df-drawer-foot-icon"
                       data-testid="drawer-demo-reset-btn"
-                      title="恢复初始示例盘"
-                      aria-label="恢复初始示例盘"
+                      title={t("demo.resetTip")}
+                      aria-label={t("demo.resetTip")}
                       onClick={() => {
                         onClose();
                         onResetDemo();
@@ -415,8 +417,8 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
                       type="button"
                       className="df-drawer-foot-icon"
                       data-testid="drawer-tokens-btn"
-                      title="API 密钥 (desk-cli)"
-                      aria-label="API 密钥"
+                      title={t("drawer.apiTokensTip")}
+                      aria-label={t("drawer.apiTokensAria")}
                       onClick={() => {
                         onClose();
                         onOpenTokens();
@@ -430,8 +432,8 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
                       type="button"
                       className="df-drawer-foot-icon"
                       data-testid="drawer-shortcuts-btn"
-                      title="快捷键与手势速查 (?)"
-                      aria-label="快捷键速查"
+                      title={t("drawer.shortcutsTip")}
+                      aria-label={t("drawer.shortcutsAria")}
                       onClick={() => {
                         onClose();
                         onOpenShortcuts();
@@ -448,9 +450,9 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
                       href={PUBLIC_REPO_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      title="GitHub 开源自托管"
+                      title={t("drawer.selfHostTip")}
                     >
-                      <span>自托管</span>
+                      <span>{t("demo.selfHost")}</span>
                       <ExternalLink size={12.5} strokeWidth={1.85} />
                     </a>
                   ) : (
@@ -458,15 +460,15 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
                       type="button"
                       className="df-logout-btn"
                       data-testid="drawer-logout-btn"
-                      title={isDemo ? "返回账号登录" : "退出登录"}
-                      aria-label={isDemo ? "返回账号登录" : "退出登录"}
+                      title={isDemo ? t("demo.loginTip") : t("drawer.signOutTip")}
+                      aria-label={isDemo ? t("demo.loginTip") : t("drawer.signOutTip")}
                       onClick={() => {
                         onClose();
                         onLogout();
                       }}
                     >
                       {isDemo ? <LogIn size={13} strokeWidth={1.85} /> : <LogOut size={13} strokeWidth={1.85} />}
-                      <span>{isDemo ? "登录" : "退出"}</span>
+                      <span>{isDemo ? t("demo.login") : t("drawer.signOut")}</span>
                     </button>
                   )}
                 </div>
@@ -476,7 +478,7 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
                 type="button"
                 className="df-drawer-help-btn"
                 data-testid="drawer-shortcuts-btn"
-                title="查看快捷键与手势速查 (?)"
+                title={t("drawer.shortcutsTip")}
                 onClick={() => {
                   onClose();
                   onOpenShortcuts();
@@ -484,7 +486,7 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
               >
                 <span className="df-drawer-help-left">
                   <HelpCircle size={13.5} strokeWidth={1.85} />
-                  <span>快捷键与手势</span>
+                  <span>{t("drawer.shortcutsLabel")}</span>
                 </span>
                 <kbd className="df-kbd">?</kbd>
               </button>

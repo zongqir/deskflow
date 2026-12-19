@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowUpLeft, CheckCheck, Clock, Eye, FileText, Image as ImageIcon, LayoutGrid, LayoutList, Link2, Loader2, LocateFixed, Menu,
+  ArrowLeft, ArrowUpLeft, CheckCheck, Clock, Eye, FileText, Globe, Image as ImageIcon, LayoutGrid, LayoutList, Link2, Loader2, LocateFixed, Menu,
   Moon, MoreHorizontal, Network, Redo2, Search, Sparkles, Sun, Undo2,
 } from "lucide-react";
 import type { BoardBacklink } from "../../shared/contracts.js";
+import { LOCALE_OPTIONS } from "../../shared/i18n/index.js";
 import type { LayerBreadcrumb } from "../domain/layerTree.js";
 import type { PortalReturnEntry } from "../domain/index.js";
-import { THEMES, type ThemeId } from "../hooks/themeDefs.js";
+import { getThemes, type ThemeId } from "../hooks/themeDefs.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { useSegmentedThumb } from "../hooks/useSegmentedThumb.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import { useBoardPrefsStore, useShowCardTime } from "../store/useBoardPrefsStore.js";
@@ -84,11 +86,14 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
   backlinks = [],
   onJumpBacklink,
 }) => {
+  const { locale, setLocale, t } = useI18n();
   const [moreOpen, setMoreOpen] = useState(false);
   const showCardTime = useShowCardTime();
   const moreWrapRef = useRef<HTMLDivElement>(null);
-  const viewSeg = useSegmentedThumb(mobileView);
-  const themeSeg = useSegmentedThumb(theme, moreOpen ? 1 : 0);
+  const viewSeg = useSegmentedThumb(`${mobileView}:${locale}`);
+  const themeSeg = useSegmentedThumb(`${theme}:${locale}`, moreOpen ? 1 : 0);
+  const localeSeg = useSegmentedThumb(locale, moreOpen ? 1 : 0);
+  const themes = getThemes(locale);
 
   useEffect(() => {
     const store = useUiTransientStore.getState();
@@ -127,8 +132,8 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
             type="button"
             className="df-mh-btn"
             data-testid="mobile-back-btn"
-            title="返回上一层"
-            aria-label="返回上一层"
+            title={t("mobile.backUp")}
+            aria-label={t("mobile.backUp")}
             onClick={() => onJumpDepth(crumbs.length - 2)}
           >
             <ArrowLeft size={17} strokeWidth={2} />
@@ -138,8 +143,8 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
             type="button"
             className="df-mh-btn"
             data-testid="mobile-drawer-btn"
-            title="盘面抽屉"
-            aria-label="打开盘面抽屉"
+            title={t("topbar.drawer")}
+            aria-label={t("mobile.openDrawer")}
             onClick={onToggleDrawer}
           >
             <Menu size={17} strokeWidth={1.9} />
@@ -150,30 +155,30 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
             type="button"
             className="df-mh-portal-ret"
             data-testid="mobile-portal-return"
-            title={`返回「${portalReturn.boardName}」`}
-            aria-label={`返回「${portalReturn.boardName}」`}
+            title={t("mobile.returnBoard", { name: portalReturn.boardName })}
+            aria-label={t("mobile.returnBoard", { name: portalReturn.boardName })}
             onClick={onReturnPortalSource}
           >
             <ArrowUpLeft size={13} strokeWidth={2.2} />
-            <span>返回</span>
+            <span>{t("common.back")}</span>
           </button>
         )}
         <span className={`df-mh-title${showCompactTitle ? " visible" : ""}`}>
           {current?.title ?? "DeskFlow"}
         </span>
         {isOffline ? (
-          <span className="df-offline-pill" title="离线缓存模式，联网后自动同步">
-            离线
+          <span className="df-offline-pill" title={t("mobile.offlineTip")}>
+            {t("mobile.offline")}
           </span>
         ) : saveState !== "saved" ? (
           <span
             className={`df-save-dot ${saveState}`}
-            aria-label={saveState === "saving" ? "同步中" : "同步异常"}
+            aria-label={saveState === "saving" ? t("mobile.syncing") : t("mobile.syncError")}
           />
         ) : null}
       </div>
 
-      <div ref={viewSeg.containerRef} className="df-mh-seg" role="tablist" aria-label="视图切换">
+      <div ref={viewSeg.containerRef} className="df-mh-seg" role="tablist" aria-label={t("mobile.viewSwitchAria")}>
         <span ref={viewSeg.thumbRef} className="df-seg-thumb" aria-hidden="true" />
         <button
           type="button"
@@ -185,7 +190,7 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
           onClick={() => onChangeMobileView?.("list")}
         >
           <LayoutList size={12.5} strokeWidth={2} />
-          <span>清单</span>
+          <span>{t("mobile.viewList")}</span>
         </button>
         <button
           type="button"
@@ -197,7 +202,7 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
           onClick={() => onChangeMobileView?.("canvas")}
         >
           <Network size={12.5} strokeWidth={2} />
-          <span>画布</span>
+          <span>{t("mobile.viewCanvas")}</span>
         </button>
       </div>
 
@@ -205,8 +210,8 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
         <button
           type="button"
           className="df-mh-btn"
-          title="全局搜索与今日分诊"
-          aria-label="搜索"
+          title={t("mobile.searchTip")}
+          aria-label={t("common.search")}
           onClick={onOpenCommandPalette}
         >
           <Search size={16} strokeWidth={1.9} />
@@ -216,20 +221,21 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
           <button
             type="button"
             className="df-mh-btn"
-            title="更多操作与主题"
-            aria-label="更多"
+            data-testid="mobile-more-btn"
+            title={t("mobile.moreTip")}
+            aria-label={t("common.more")}
             onClick={() => setMoreOpen((v) => !v)}
           >
             <MoreHorizontal size={17} strokeWidth={1.9} />
           </button>
           {moreOpen && (
-            <div className="df-mobile-more-menu">
+            <div className="df-mobile-more-menu" data-testid="mobile-more-menu">
               <div className="df-mobile-more-row">
                 <button type="button" className="df-mobile-more-act" disabled={!canUndo} onClick={() => { onUndo(); setMoreOpen(false); }}>
-                  <Undo2 size={14} /><span>撤销</span>
+                  <Undo2 size={14} /><span>{t("common.undo")}</span>
                 </button>
                 <button type="button" className="df-mobile-more-act" disabled={!canRedo} onClick={() => { onRedo(); setMoreOpen(false); }}>
-                  <Redo2 size={14} /><span>重做</span>
+                  <Redo2 size={14} /><span>{t("common.redo")}</span>
                 </button>
               </div>
 
@@ -244,7 +250,7 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
                 }}
               >
                 <Clock size={14} />
-                <span>{showCardTime ? "隐藏卡片时间" : "显示卡片时间"}</span>
+                <span>{showCardTime ? t("topbar.hideCardTime") : t("topbar.showCardTime")}</span>
               </button>
 
               {onOpenAiCompose && (
@@ -261,7 +267,7 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
                 >
                   {aiBusy ? <Loader2 size={14} className="df-ai-spin" /> : <Sparkles size={14} />}
                   <span>
-                    {aiBusy ? "取消 AI 推演" : hasCanvasContent ? "AI 融入 / 画盘" : "AI 画新盘"}
+                    {aiBusy ? t("mobile.aiCancel") : hasCanvasContent ? t("mobile.aiMergeOrNew") : t("mobile.aiNew")}
                   </span>
                 </button>
               )}
@@ -273,20 +279,20 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
                   data-testid="mobile-more-sources"
                   onClick={() => { onOpenSources(); setMoreOpen(false); }}
                 >
-                  <FileText size={14} /><span>原文溯源 ({sourcesCount})</span>
+                  <FileText size={14} /><span>{t("mobile.sourcesCount", { count: sourcesCount })}</span>
                 </button>
               )}
 
               {mobileView === "canvas" && (
                 <>
                   <button type="button" className="df-mobile-more-item" onClick={() => { onToggleFocusOnly(); setMoreOpen(false); }}>
-                    <Eye size={14} /><span>{focusOnly ? "显示全部卡片" : "只看重点卡片"}</span>
+                    <Eye size={14} /><span>{focusOnly ? t("mobile.showAllCards") : t("mobile.focusKeyCards")}</span>
                   </button>
                   <button type="button" className="df-mobile-more-item" onClick={() => { onResetZoom(); setMoreOpen(false); }}>
-                    <LocateFixed size={14} /><span>一键复位居中 ({zoomPct}%)</span>
+                    <LocateFixed size={14} /><span>{t("mobile.fitCenterPct", { pct: zoomPct })}</span>
                   </button>
                   <button type="button" className="df-mobile-more-item" onClick={() => { onAutoLayout(); setMoreOpen(false); }}>
-                    <LayoutGrid size={14} /><span>一键自动重排</span>
+                    <LayoutGrid size={14} /><span>{t("mobile.autoLayout")}</span>
                   </button>
                   {onExportImage && (
                     <button
@@ -300,7 +306,7 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
                       }}
                     >
                       <ImageIcon size={14} />
-                      <span>{exportingImage ? "正在生成图片…" : "复制画布图片"}</span>
+                      <span>{exportingImage ? t("topbar.exportingImage") : t("topbar.copyCanvasImage")}</span>
                     </button>
                   )}
                 </>
@@ -316,7 +322,7 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
                   }}
                 >
                   <Menu size={14} />
-                  <span>切换盘面抽屉</span>
+                  <span>{t("mobile.switchDrawer")}</span>
                 </button>
               )}
 
@@ -330,14 +336,14 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
                   }}
                 >
                   <CheckCheck size={14} />
-                  <span>扫除本层已完成</span>
+                  <span>{t("mobile.sweepLayerDone")}</span>
                 </button>
               )}
 
               {backlinks.length > 0 && onJumpBacklink && (
                 <>
                   <div className="df-mobile-more-sep" />
-                  <div className="df-mobile-more-label">被 {backlinks.length} 处引用</div>
+                  <div className="df-mobile-more-label">{t("mobile.referencedCount", { count: backlinks.length })}</div>
                   {backlinks.slice(0, 5).map((bl) => (
                     <button
                       key={`${bl.fromBoardId}:${bl.fromNodeId}`}
@@ -357,27 +363,54 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
               )}
 
               <div className="df-mobile-more-sep" />
-              <div ref={themeSeg.containerRef} className="df-mobile-theme-seg" role="group" aria-label="昼夜主题切换">
+              <div ref={themeSeg.containerRef} className="df-mobile-theme-seg" role="group" aria-label={t("theme.switchAria")}>
                 <span ref={themeSeg.thumbRef} className="df-seg-thumb" aria-hidden="true" />
-                {THEMES.map((t) => (
+                {themes.map((item) => (
                   <button
-                    key={t.id}
+                    key={item.id}
                     type="button"
-                    data-testid={`mobile-theme-${t.id}`}
-                    data-seg-active={t.id === theme ? "true" : undefined}
-                    aria-pressed={t.id === theme}
-                    className={`df-mobile-theme-btn${t.id === theme ? " active" : ""}`}
+                    data-testid={`mobile-theme-${item.id}`}
+                    data-seg-active={item.id === theme ? "true" : undefined}
+                    aria-pressed={item.id === theme}
+                    className={`df-mobile-theme-btn${item.id === theme ? " active" : ""}`}
                     onClick={() => {
-                      onSelectTheme(t.id);
+                      onSelectTheme(item.id);
                       setMoreOpen(false);
                     }}
                   >
-                    {t.id === "day" ? (
+                    {item.id === "day" ? (
                       <Sun size={13} strokeWidth={1.9} />
                     ) : (
                       <Moon size={13} strokeWidth={1.9} />
                     )}
-                    <span>{t.name}</span>
+                    <span>{item.name}</span>
+                  </button>
+                ))}
+              </div>
+              <div
+                ref={localeSeg.containerRef}
+                className="df-mobile-theme-seg df-mobile-locale-seg"
+                role="group"
+                aria-label={t("locale.switchAria")}
+                data-testid="mobile-locale-seg"
+                data-locale={locale}
+              >
+                <span ref={localeSeg.thumbRef} className="df-seg-thumb" aria-hidden="true" />
+                {LOCALE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`mobile-locale-${opt.id}`}
+                    data-seg-active={opt.id === locale ? "true" : undefined}
+                    aria-pressed={opt.id === locale}
+                    className={`df-mobile-theme-btn${opt.id === locale ? " active" : ""}`}
+                    onClick={() => {
+                      setLocale(opt.id);
+                      setMoreOpen(false);
+                    }}
+                  >
+                    {opt.id === "en" && <Globe size={12.5} strokeWidth={1.9} aria-hidden="true" />}
+                    <span>{opt.shortLabel}</span>
                   </button>
                 ))}
               </div>

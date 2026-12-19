@@ -1,4 +1,5 @@
 import type { Board, SaveBoardPayload } from "../../shared/types.js";
+import { getLocale, t } from "../../shared/i18n/index.js";
 import { isDemoMode } from "./demoState.js";
 
 const loadDemoApi = () => import("./demoSandbox.js").then((m) => m.demoApi);
@@ -73,6 +74,7 @@ async function reqJson<T>(url: string, init?: RequestInit & { timeoutMs?: number
       signal: controller?.signal ?? fetchInit.signal,
       headers: {
         "Content-Type": "application/json",
+        "X-DeskFlow-Locale": getLocale(),
         ...(fetchInit.headers ?? {}),
       },
     });
@@ -132,14 +134,14 @@ export const api = {
     return reqJson("/api/auth/tokens");
   },
   createToken(label?: string): Promise<CreateTokenResponse> {
-    if (isDemoMode()) return Promise.reject(new ApiError(403, "体验沙盒不支持 API 密钥"));
+    if (isDemoMode()) return Promise.reject(new ApiError(403, t("api.demoNoTokens")));
     return reqJson("/api/auth/tokens", {
       method: "POST",
       body: JSON.stringify({ label: label ?? "" }),
     });
   },
   revokeToken(id: string): Promise<OkResponse> {
-    if (isDemoMode()) return Promise.reject(new ApiError(403, "体验沙盒不支持 API 密钥"));
+    if (isDemoMode()) return Promise.reject(new ApiError(403, t("api.demoNoTokens")));
     return reqJson(`/api/auth/tokens/${encodeURIComponent(id)}`, {
       method: "DELETE",
     });
@@ -300,7 +302,7 @@ export const api = {
     boardId: string,
     payload: TransferCardsRequest
   ): Promise<TransferCardsResponse> {
-    if (isDemoMode()) return Promise.reject(new ApiError(403, "体验沙盒暂不支持跨盘搬移"));
+    if (isDemoMode()) return Promise.reject(new ApiError(403, t("api.demoNoTransfer")));
     return reqJson(`/api/boards/${encodeURIComponent(boardId)}/transfer`, {
       method: "POST",
       body: JSON.stringify(payload),
@@ -317,7 +319,10 @@ export const api = {
     const res = await fetch("/api/boards/import-zip", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/zip" },
+      headers: {
+        "Content-Type": "application/zip",
+        "X-DeskFlow-Locale": getLocale(),
+      },
       body: file,
     });
     const text = await res.text();
@@ -330,14 +335,17 @@ export const api = {
       }
     }
     if (!res.ok) {
-      throw new ApiError(res.status, String(parsed.error || `导入全库 ZIP 失败 (${res.status})`));
+      throw new ApiError(res.status, String(parsed.error || t("api.importZipFailed", { status: res.status })));
     }
     return parsed as unknown as ImportWorkspaceZipResponse;
   },
   async exportWorkspaceZip(): Promise<Blob> {
-    const res = await fetch("/api/export.zip", { credentials: "same-origin" });
+    const res = await fetch("/api/export.zip", {
+      credentials: "same-origin",
+      headers: { "X-DeskFlow-Locale": getLocale() },
+    });
     if (!res.ok) {
-      throw new ApiError(res.status, `导出全库失败 (${res.status})`);
+      throw new ApiError(res.status, t("api.exportZipFailed", { status: res.status }));
     }
     return res.blob();
   },

@@ -1,6 +1,10 @@
 import type { AuthUserInfo } from "../../shared/contracts.js";
+import { t } from "../../shared/i18n/index.js";
 
-export const DEMO_USER: AuthUserInfo = { id: "demo", label: "体验沙盒" };
+export const DEMO_USER: AuthUserInfo = { id: "demo", label: "Sandbox" };
+export function getDemoUser(): AuthUserInfo {
+  return { id: "demo", label: t("demo.userLabel") };
+}
 export const STANDALONE_DEMO = import.meta.env.VITE_STANDALONE_DEMO === "1";
 export const PUBLIC_REPO_URL =
   (import.meta.env.VITE_PUBLIC_REPO_URL as string | undefined)?.trim() ||

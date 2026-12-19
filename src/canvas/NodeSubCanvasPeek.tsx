@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { CardNode } from "../../shared/types.js";
 import { resolveCardDeadlineView } from "../../shared/deadline.js";
 import { useFloatingAnchor, type AnchorBox } from "../hooks/useFloatingAnchor.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 export interface NodeSubCanvasPeekProps {
   anchor: AnchorBox;
@@ -16,6 +17,7 @@ export const NodeSubCanvasPeek: React.FC<NodeSubCanvasPeekProps> = ({
   node,
   todayDate,
 }) => {
+  const { locale, t } = useI18n();
   const { floatingRef, style } = useFloatingAnchor<HTMLDivElement>({
     anchor,
     placement: "bottom-start",
@@ -39,12 +41,12 @@ export const NodeSubCanvasPeek: React.FC<NodeSubCanvasPeekProps> = ({
   return createPortal(
     <div ref={floatingRef} className="df-peek-card" style={style}>
       <div className="df-peek-head">
-        <span>下钻第一层</span>
-        <span>{node.children.nodes.length} 项 · 点击进入</span>
+        <span>{t("peek.header")}</span>
+        <span>{t("peek.countClick", { count: node.children.nodes.length })}</span>
       </div>
       <div className="df-peek-list">
         {firstLayerPreview.map((child) => {
-          const cDue = resolveCardDeadlineView(child.deadline, child.done, todayDate);
+          const cDue = resolveCardDeadlineView(child.deadline, child.done, todayDate, locale);
           return (
             <div
               key={child.id}
@@ -59,7 +61,7 @@ export const NodeSubCanvasPeek: React.FC<NodeSubCanvasPeekProps> = ({
               ) : child.flow === "waiting" ? (
                 <span className="df-glyph df-glyph-waiting" style={{ marginTop: 0 }} />
               ) : null}
-              <span className="df-peek-title">{child.title || "空白卡片"}</span>
+              <span className="df-peek-title">{child.title || t("common.blankCard")}</span>
               {cDue && (
                 <span
                   className={`df-peek-due${cDue.urgency === "overdue" ? " overdue" : cDue.urgency === "urgent" ? " urgent" : ""}`}
@@ -73,7 +75,7 @@ export const NodeSubCanvasPeek: React.FC<NodeSubCanvasPeekProps> = ({
       </div>
       {node.children.nodes.length > firstLayerPreview.length && (
         <div className="df-peek-more">
-          还有 {node.children.nodes.length - firstLayerPreview.length} 项…
+          {t("peek.moreItems", { count: node.children.nodes.length - firstLayerPreview.length })}
         </div>
       )}
     </div>,

@@ -23,6 +23,7 @@ import { useCanvasViewportGestures, type PinchGestureState } from "./useCanvasVi
 import { useNodeDragSnap } from "./useNodeDragSnap.js";
 import { useNodeResize } from "./useNodeResize.js";
 import { useEdgeAndFrameDrag } from "./useEdgeAndFrameDrag.js";
+import { t } from "../../shared/i18n/index.js";
 import {
   computeLiveLinkOverlay,
   computeMultiBarAnchor,
@@ -359,7 +360,7 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
       <div ref={backdrop.offscreenGlowRef} className="df-stage-offscreen-glow" aria-hidden="true" />
       <div ref={backdrop.ambientRef} className="df-stage-ambient" data-testid="canvas-ambient" aria-hidden="true" />
       {!emptySlot && layer.nodes.length === 0 && (layer.frames?.length ?? 0) === 0 && (
-        <div className="df-empty-hint">{isMobile ? "空画布" : "双击画布落字"}</div>
+        <div className="df-empty-hint">{isMobile ? t("canvas.emptyMobile") : t("canvas.emptyDesktop")}</div>
       )}
 
       <div className="df-stage-scene">

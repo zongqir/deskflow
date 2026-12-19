@@ -1,9 +1,11 @@
 import React, { useEffect } from "react";
 import { createPortal } from "react-dom";
-import { CheckCheck, FileText, Image as ImageIcon, Moon, Redo2, SquareDashed, Sun, Undo2 } from "lucide-react";
-import { THEMES, type ThemeId } from "../hooks/themeDefs.js";
+import { CheckCheck, FileText, Globe, Image as ImageIcon, Moon, Redo2, SquareDashed, Sun, Undo2 } from "lucide-react";
+import { LOCALE_OPTIONS } from "../../shared/i18n/index.js";
+import { getThemes, type ThemeId } from "../hooks/themeDefs.js";
 import { useFloatingAnchor, type AnchorBox } from "../hooks/useFloatingAnchor.js";
 import { useAnimatedValue } from "../hooks/useAnimatedMount.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { useSegmentedThumb } from "../hooks/useSegmentedThumb.js";
 
 export interface TopBarOverflowMenuProps {
@@ -45,6 +47,7 @@ export const TopBarOverflowMenu: React.FC<TopBarOverflowMenuProps> = ({
   onSelectTheme,
   onClose,
 }) => {
+  const { locale, setLocale, t } = useI18n();
   const open = anchor !== null;
   const presence = useAnimatedValue(anchor, 95);
   const { floatingRef, style } = useFloatingAnchor<HTMLDivElement>({
@@ -54,7 +57,9 @@ export const TopBarOverflowMenu: React.FC<TopBarOverflowMenuProps> = ({
     offsetPx: 8,
     padding: { top: 12, bottom: 20, left: 12, right: 12 },
   });
-  const themeSeg = useSegmentedThumb(theme, open ? 1 : 0);
+  const themeSeg = useSegmentedThumb(`${theme}:${locale}`, open ? 1 : 0);
+  const localeSeg = useSegmentedThumb(locale, open ? 1 : 0);
+  const themes = getThemes(locale);
 
   useEffect(() => {
     if (!open) return;
@@ -88,7 +93,7 @@ export const TopBarOverflowMenu: React.FC<TopBarOverflowMenuProps> = ({
       ref={floatingRef}
       className={`df-nab-more-pop df-topbar-more-pop${presence.exiting ? " is-exiting" : ""}`}
       role="menu"
-      aria-label="更多画布操作"
+      aria-label={t("topbar.moreAria")}
       aria-hidden={presence.exiting || undefined}
       data-testid="topbar-more-menu"
       style={style}
@@ -105,7 +110,7 @@ export const TopBarOverflowMenu: React.FC<TopBarOverflowMenuProps> = ({
           onClick={onUndo}
         >
           <Undo2 size={13.5} strokeWidth={1.85} />
-          <span>撤销</span>
+          <span>{t("common.undo")}</span>
         </button>
         <button
           type="button"
@@ -116,7 +121,7 @@ export const TopBarOverflowMenu: React.FC<TopBarOverflowMenuProps> = ({
           onClick={onRedo}
         >
           <Redo2 size={13.5} strokeWidth={1.85} />
-          <span>重做</span>
+          <span>{t("common.redo")}</span>
         </button>
       </div>
 
@@ -135,7 +140,7 @@ export const TopBarOverflowMenu: React.FC<TopBarOverflowMenuProps> = ({
         >
           <span className="df-nab-more-row-left">
             <SquareDashed size={14} strokeWidth={1.8} />
-            <span>新建阶段底框</span>
+            <span>{t("topbar.newFrame")}</span>
           </span>
           <kbd className="df-nab-more-kbd">G</kbd>
         </button>
@@ -154,7 +159,7 @@ export const TopBarOverflowMenu: React.FC<TopBarOverflowMenuProps> = ({
         >
           <span className="df-nab-more-row-left">
             <CheckCheck size={14} strokeWidth={1.8} />
-            <span>扫除已完成</span>
+            <span>{t("topbar.sweepDone")}</span>
           </span>
         </button>
       )}
@@ -172,7 +177,7 @@ export const TopBarOverflowMenu: React.FC<TopBarOverflowMenuProps> = ({
         >
           <span className="df-nab-more-row-left">
             <FileText size={14} strokeWidth={1.8} />
-            <span>原文溯源</span>
+            <span>{t("topbar.sources")}</span>
           </span>
           <span className="df-nab-more-val df-chip-count">{sourcesCount}</span>
         </button>
@@ -192,7 +197,7 @@ export const TopBarOverflowMenu: React.FC<TopBarOverflowMenuProps> = ({
         >
           <span className="df-nab-more-row-left">
             <ImageIcon size={14} strokeWidth={1.8} />
-            <span>{exportingImage ? "生成图片中…" : "复制画布图片"}</span>
+            <span>{exportingImage ? t("topbar.exportingImage") : t("topbar.copyCanvasImage")}</span>
           </span>
         </button>
       )}
@@ -203,25 +208,53 @@ export const TopBarOverflowMenu: React.FC<TopBarOverflowMenuProps> = ({
         ref={themeSeg.containerRef}
         className="df-tb-theme-seg"
         role="group"
-        aria-label="昼夜主题切换"
+        aria-label={t("theme.switchAria")}
         data-testid="topbar-theme-seg"
         data-theme={theme}
       >
         <span ref={themeSeg.thumbRef} className="df-seg-thumb" aria-hidden="true" />
-        {THEMES.map((t) => {
-          const active = t.id === theme;
+        {themes.map((item) => {
+          const active = item.id === theme;
           return (
             <button
-              key={t.id}
+              key={item.id}
               type="button"
-              data-testid={`topbar-theme-${t.id}`}
+              data-testid={`topbar-theme-${item.id}`}
               data-seg-active={active ? "true" : undefined}
               aria-pressed={active}
               className={`df-shape-opt${active ? " active" : ""}`}
-              onClick={() => onSelectTheme(t.id)}
+              onClick={() => onSelectTheme(item.id)}
             >
-              {t.id === "day" ? <Sun size={13} strokeWidth={1.85} /> : <Moon size={13} strokeWidth={1.85} />}
-              <span>{t.name}</span>
+              {item.id === "day" ? <Sun size={13} strokeWidth={1.85} /> : <Moon size={13} strokeWidth={1.85} />}
+              <span>{item.name}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        ref={localeSeg.containerRef}
+        className="df-tb-theme-seg df-tb-locale-seg"
+        role="group"
+        aria-label={t("locale.switchAria")}
+        data-testid="topbar-locale-seg"
+        data-locale={locale}
+      >
+        <span ref={localeSeg.thumbRef} className="df-seg-thumb" aria-hidden="true" />
+        {LOCALE_OPTIONS.map((opt) => {
+          const active = opt.id === locale;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              data-testid={`topbar-locale-${opt.id}`}
+              data-seg-active={active ? "true" : undefined}
+              aria-pressed={active}
+              className={`df-shape-opt${active ? " active" : ""}`}
+              onClick={() => setLocale(opt.id)}
+            >
+              {opt.id === "en" && <Globe size={12.5} strokeWidth={1.85} aria-hidden="true" />}
+              <span>{opt.shortLabel}</span>
             </button>
           );
         })}

@@ -55,6 +55,7 @@ type JobSnapshot struct {
 
 type managedJob struct {
 	userID       string
+	locale       string
 	sourcePrompt string
 	usageDay     string
 	refunded     bool
@@ -296,6 +297,7 @@ func (m *JobManager) Start(userID string, input GenerateInput) (*JobSnapshot, er
 	}
 	mj := &managedJob{
 		userID:       userID,
+		locale:       input.Locale,
 		sourcePrompt: input.Prompt,
 		usageDay:     day,
 		snapshot:     snap,
@@ -330,7 +332,7 @@ func (m *JobManager) runJob(ctx context.Context, cancel context.CancelFunc, user
 				mj.updatedAt = now
 				mj.snapshot.UpdatedAt = now.UTC().Format(time.RFC3339)
 				mj.snapshot.Status = "error"
-				mj.snapshot.Error = "AI 生成任务内部异常，请稍后重试"
+				mj.snapshot.Error = aiMsg(mj.locale, "Internal AI job error—please try again", "AI 生成任务内部异常，请稍后重试")
 				mj.snapshot.QuotaRemaining = m.remainingLocked(userID, now)
 			}
 		}
@@ -372,7 +374,7 @@ func (m *JobManager) runJob(ctx context.Context, cancel context.CancelFunc, user
 		mj.snapshot.QuotaRemaining = m.remainingLocked(userID, now)
 		if errors.Is(ctx.Err(), context.Canceled) {
 			mj.snapshot.Status = "canceled"
-			mj.snapshot.Error = "已取消生成"
+			mj.snapshot.Error = aiMsg(mj.locale, "Generation cancelled", "已取消生成")
 			finalStatus = "canceled"
 		} else {
 			mj.snapshot.Status = "error"
@@ -442,7 +444,7 @@ func (m *JobManager) Cancel(userID, jobID string) bool {
 	if mj.snapshot.Status == "pending" || mj.snapshot.Status == "running" {
 		m.refundQuotaLocked(mj)
 		mj.snapshot.Status = "canceled"
-		mj.snapshot.Error = "已取消生成"
+		mj.snapshot.Error = aiMsg(mj.locale, "Generation cancelled", "已取消生成")
 		now := m.nowFn()
 		mj.updatedAt = now
 		mj.snapshot.UpdatedAt = now.UTC().Format(time.RFC3339)

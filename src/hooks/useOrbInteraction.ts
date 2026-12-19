@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Board, CanvasLayer, OrbKind } from "../../shared/types.js";
 import { applyOrbMutation, nodeHasOrb, toggleOrbOnNodes, updateLayerAtPath } from "../domain/index.js";
-import { ORB_LABELS } from "../../shared/orbSpecs.js";
+import { getOrbLabel } from "../../shared/orbSpecs.js";
+import { t } from "../../shared/i18n/index.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 
 export interface UseOrbInteractionParams {
@@ -33,7 +34,7 @@ export function useOrbInteraction({
         .filter((n) => set.has(n.id) && !n.portal)
         .map((n) => n.id);
       if (nonPortalIds.length === 0) {
-        showToast("传送门状态由目标画布实时同步，请前往源画布修改");
+        showToast(t("toast.portalReadOnly"));
         return;
       }
       const allowedSet = new Set(nonPortalIds);
@@ -79,7 +80,7 @@ export function useOrbInteraction({
         .filter((n) => set.has(n.id) && !n.portal)
         .map((n) => n.id);
       if (nonPortalIds.length === 0) {
-        showToast("传送门状态由目标画布实时同步，请前往源画布修改");
+        showToast(t("toast.portalReadOnly"));
         return;
       }
       const allowedSet = new Set(nonPortalIds);
@@ -103,7 +104,7 @@ export function useOrbInteraction({
           if (parentNode) applyOrbMutation(parentNode, kind);
         })
       );
-      showToast(`当前画布已附着：${ORB_LABELS[kind]}`);
+      showToast(t("toast.crumbOrbAttached", { orb: getOrbLabel(kind) }));
     },
     [mutateBoard, path, showToast]
   );

@@ -1,4 +1,5 @@
 import type { CardNode } from "./types.js";
+import { getLocale, t, type Locale } from "./i18n/index.js";
 
 /** Dispatched when the user clicks an inline `#tag` token inside any card surface */
 export const INLINE_TAG_SEARCH_EVENT = "deskflow:inline-tag-search";
@@ -113,7 +114,8 @@ export function findInlineTagSpans(text: string): InlineTagSpan[] {
  */
 export function formatCardCreatedAt(
   iso: string | undefined,
-  now = new Date()
+  now = new Date(),
+  locale: Locale = getLocale()
 ): CardCreatedAtView | null {
   if (!iso || typeof iso !== "string") return null;
   const trimmed = iso.trim();
@@ -134,9 +136,9 @@ export function formatCardCreatedAt(
 
   let shortText: string;
   if (diffDays === 0) {
-    shortText = `今天 ${hh}:${mm}`;
+    shortText = t("time.todayAt", { time: `${hh}:${mm}` }, locale);
   } else if (diffDays === 1) {
-    shortText = "昨天";
+    shortText = t("time.yesterday", undefined, locale);
   } else if (y === now.getFullYear()) {
     shortText = `${pad2(m)}/${pad2(d)}`;
   } else {

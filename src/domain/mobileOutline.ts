@@ -1,5 +1,6 @@
 import type { CanvasLayer, CardNode, EdgeItem, FrameTint } from "../../shared/types.js";
 import { isDeadlineUrgent } from "../../shared/deadline.js";
+import { t } from "../../shared/i18n/index.js";
 import { estimateCardBox } from "./cardBox.js";
 import { summarizeUntitledStageFrame } from "./frameTree.js";
 import { collectAllLayerEdges, resolveLayerGeometry } from "./layerGeometry.js";
@@ -117,7 +118,7 @@ function makeFlatRow(node: CardNode, ancestorTrail: string[] = []): OutlineRow {
 }
 
 function flattenTree(
-  t: InternalTreeNode,
+  treeNode: InternalTreeNode,
   depth: number,
   ancestorHasMore: boolean[],
   isLastChild: boolean,
@@ -125,21 +126,21 @@ function flattenTree(
   out: OutlineRow[]
 ): void {
   out.push({
-    node: t.node,
+    node: treeNode.node,
     depth,
-    parentId: t.parentId,
-    edgeLabel: t.edgeLabel,
-    edgeDashed: t.edgeDashed,
-    childCount: t.children.length,
-    descendantCount: t.descendantCount,
-    extraUpstream: t.extraUpstream,
+    parentId: treeNode.parentId,
+    edgeLabel: treeNode.edgeLabel,
+    edgeDashed: treeNode.edgeDashed,
+    childCount: treeNode.children.length,
+    descendantCount: treeNode.descendantCount,
+    extraUpstream: treeNode.extraUpstream,
     ancestorTrail,
     ancestorHasMore,
     isLastChild,
   });
-  const nextTrail = [...ancestorTrail, t.node.title || "未命名"];
-  t.children.forEach((child, idx) => {
-    const childIsLast = idx === t.children.length - 1;
+  const nextTrail = [...ancestorTrail, treeNode.node.title || t("common.untitled")];
+  treeNode.children.forEach((child, idx) => {
+    const childIsLast = idx === treeNode.children.length - 1;
     const nextGuides = depth === 0 ? [] : [...ancestorHasMore, !isLastChild];
     flattenTree(child, depth + 1, nextGuides, childIsLast, nextTrail, out);
   });
@@ -228,7 +229,7 @@ function buildForestForSubset(subsetNodes: CardNode[], edges: EdgeItem[]) {
       if (inEdge.from === parentId || seenUp.has(inEdge.from)) continue;
       seenUp.add(inEdge.from);
       const src = nodeMap.get(inEdge.from);
-      if (src) extraUpstream.push({ id: src.id, title: src.title || "未命名", label: inEdge.label });
+      if (src) extraUpstream.push({ id: src.id, title: src.title || t("common.untitled"), label: inEdge.label });
     }
     const descendantCount = children.reduce((acc, c) => acc + 1 + c.descendantCount, 0);
     return {
@@ -373,11 +374,11 @@ export function buildMobileOutline(
     const focusNodes = activeNodes.filter((n) => isFocusNode(n, now));
     const groups = buildBuckets(
       [
-        { id: "focus-active", title: "此刻在推", nodes: focusNodes.filter((n) => n.flow === "active").sort(byPriorityOrder) },
-        { id: "focus-core", title: "核心推进", nodes: focusNodes.filter((n) => n.flow !== "active" && n.weight === 1).sort(bySpatialOrder) },
-        { id: "focus-fuzzy", title: "模糊待清", nodes: focusNodes.filter((n) => n.flow === "fuzzy" && n.weight !== 1).sort(bySpatialOrder) },
-        { id: "focus-waiting", title: "阻塞卡点", nodes: focusNodes.filter((n) => n.flow === "waiting" && n.weight !== 1).sort(bySpatialOrder) },
-        { id: "focus-urgent", title: "临期提醒", nodes: focusNodes.filter((n) => n.weight !== 1 && n.flow === "none").sort(bySpatialOrder) },
+        { id: "focus-active", title: t("outline.groupActive"), nodes: focusNodes.filter((n) => n.flow === "active").sort(byPriorityOrder) },
+        { id: "focus-core", title: t("outline.groupCore"), nodes: focusNodes.filter((n) => n.flow !== "active" && n.weight === 1).sort(bySpatialOrder) },
+        { id: "focus-fuzzy", title: t("outline.groupFuzzy"), nodes: focusNodes.filter((n) => n.flow === "fuzzy" && n.weight !== 1).sort(bySpatialOrder) },
+        { id: "focus-waiting", title: t("outline.groupWaiting"), nodes: focusNodes.filter((n) => n.flow === "waiting" && n.weight !== 1).sort(bySpatialOrder) },
+        { id: "focus-urgent", title: t("outline.groupUrgent"), nodes: focusNodes.filter((n) => n.weight !== 1 && n.flow === "none").sort(bySpatialOrder) },
       ],
       fullForest.ancestorTrailById
     );
@@ -421,7 +422,7 @@ export function buildMobileOutline(
       }
     }
     const ungrouped = activeNodes.filter((n) => !assigned.has(n.id));
-    if (ungrouped.length > 0) groups.push(projectStageGroup("stage-ungrouped", "未入阶段框", ungrouped, allEdges));
+    if (ungrouped.length > 0) groups.push(projectStageGroup("stage-ungrouped", t("outline.groupUngrouped"), ungrouped, allEdges));
     return { summary, groups, doneNodes };
   }
 
@@ -435,11 +436,11 @@ export function buildMobileOutline(
     const hasTop = inProgress.length + coreNodes.length + fuzzyNodes.length + waitingNodes.length > 0;
     const groups = buildBuckets(
       [
-        { id: "flat-active", title: "此刻在推", nodes: inProgress },
-        { id: "flat-core", title: "核心推进", nodes: coreNodes },
-        { id: "flat-fuzzy", title: "模糊待清", nodes: fuzzyNodes },
-        { id: "flat-waiting", title: "阻塞卡点", nodes: waitingNodes },
-        { id: "flat-rest", title: hasTop ? "其余事项" : "桌面事项", nodes: restNodes },
+        { id: "flat-active", title: t("outline.groupActive"), nodes: inProgress },
+        { id: "flat-core", title: t("outline.groupCore"), nodes: coreNodes },
+        { id: "flat-fuzzy", title: t("outline.groupFuzzy"), nodes: fuzzyNodes },
+        { id: "flat-waiting", title: t("outline.groupWaiting"), nodes: waitingNodes },
+        { id: "flat-rest", title: hasTop ? t("outline.groupRest") : t("outline.groupDesk"), nodes: restNodes },
       ],
       fullForest.ancestorTrailById
     );
@@ -463,7 +464,7 @@ export function buildMobileOutline(
     groups.push({
       id: "outline-standalone",
       kind: "standalone",
-      title: "其余事项",
+      title: t("outline.groupRest"),
       rows: standaloneRest.map((n) => makeFlatRow(n)),
     });
   }

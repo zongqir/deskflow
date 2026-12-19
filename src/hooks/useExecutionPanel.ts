@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Board, SearchHit, ViewportState } from "../../shared/types.js";
+import { t } from "../../shared/i18n/index.js";
 import { api } from "../api/client.js";
 import type { RightPanelMode } from "../domain/boardOutline.js";
 import type { BoardExecutionPlan, ExecutionItem } from "../domain/boardExecution.js";
@@ -351,17 +352,17 @@ export function useExecutionPanel({
   const handleToggleDoneByNode = useCallback(
     (targetPath: string[], nodeId: string) => {
       let nextDone = true;
-      let targetTitle = "未命名卡片";
+      let targetTitle = t("common.untitledCard");
       mutateBoard((prev) =>
         updateLayerAtPath(prev, targetPath, (layer) => {
           const target = layer.nodes.find((n) => n.id === nodeId);
           if (!target) return;
           target.done = !target.done;
           nextDone = target.done;
-          targetTitle = target.title.trim() || "未命名卡片";
+          targetTitle = target.title.trim() || t("common.untitledCard");
         })
       );
-      showToast(nextDone ? `已了结「${targetTitle}」` : `已重开「${targetTitle}」`, { undo: true });
+      showToast(nextDone ? t("toast.markedDone", { title: targetTitle }) : t("toast.reopenedCard", { title: targetTitle }), { undo: true });
     },
     [mutateBoard, showToast]
   );
@@ -397,13 +398,13 @@ export function useExecutionPanel({
             };
           });
         }
-        showToast(nextDone ? `已了结「${item.title}」` : `已重开「${item.title}」`, { undo: true });
+        showToast(nextDone ? t("toast.markedDone", { title: item.title }) : t("toast.reopenedCard", { title: item.title }), { undo: true });
         return;
       }
 
       void onQuickToggleDoneRemote(toSearchHit(item))
         .then(() => refreshWorkspaceTriage())
-        .catch(() => showToast("跨盘了结失败，请稍后重试"));
+        .catch(() => showToast(t("toast.crossDoneFailed")));
     },
     [boardRef, execScope, mutateBoard, onQuickToggleDoneRemote, refreshWorkspaceTriage, showToast]
   );

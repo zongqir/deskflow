@@ -1,5 +1,6 @@
 import type { Board, CanvasLayer, CardNode, EdgeItem, NestedRadar } from "../../shared/types.js";
 import { isDeadlineUrgent } from "../../shared/deadline.js";
+import { t } from "../../shared/i18n/index.js";
 import { findNonOverlappingGroupOffset } from "./coordinates.js";
 import { collectPlacementObstacles } from "./spatialSeparation.js";
 import {
@@ -23,7 +24,7 @@ export function cloneBoard(board: Board): Board {
 /** Walk path of node IDs from root to get full breadcrumb chain */
 export function resolveLayerChain(board: Board, path: string[]): LayerBreadcrumb[] {
   const chain: LayerBreadcrumb[] = [
-    { id: null, title: board.name || "总盘面", node: null, layer: board.root },
+    { id: null, title: board.name || t("common.rootBoard"), node: null, layer: board.root },
   ];
   let cur = board.root;
   for (const id of path) {
@@ -32,7 +33,7 @@ export function resolveLayerChain(board: Board, path: string[]): LayerBreadcrumb
     if (!found.children) found.children = { nodes: [], edges: [] };
     chain.push({
       id: found.id,
-      title: found.title || "未命名",
+      title: found.title || t("common.untitled"),
       node: found,
       layer: found.children,
     });

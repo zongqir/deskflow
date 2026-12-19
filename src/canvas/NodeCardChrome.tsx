@@ -1,6 +1,7 @@
 import React from "react";
 import { Plus } from "lucide-react";
 import type { CardNode, PortSide } from "../../shared/types.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 export const DecisionShapeBackdrop: React.FC<{
   node: CardNode;
@@ -64,6 +65,7 @@ export const NodeLinkPorts: React.FC<{
   linkSourceSide?: PortSide | null;
   onLinkPortDown: (e: React.PointerEvent, node: CardNode, side: PortSide) => void;
 }> = ({ node, isMobile, dropTarget, dropSide, linkSourceSide, onLinkPortDown }) => {
+  const { t } = useI18n();
   const sides: readonly PortSide[] = dropTarget
     ? ["left", "right", "top", "bottom"]
     : linkSourceSide === "top" || linkSourceSide === "bottom"
@@ -77,22 +79,22 @@ export const NodeLinkPorts: React.FC<{
         const label =
           side === "left"
             ? isMobile
-              ? "向左侧新增子卡"
-              : "左侧连线与生子端口"
+              ? t("node.portLeftBranch")
+              : t("node.portLeftConnect")
             : side === "right"
               ? isMobile
-                ? "向右侧新增子卡"
-                : "右侧连线与生子端口"
+                ? t("node.portRightBranch")
+                : t("node.portRightConnect")
               : side === "top"
-                ? "顶部连线吸附端口"
-                : "底部连线吸附端口";
+                ? t("node.portTop")
+                : t("node.portBottom");
         return (
           <div
             key={side}
             data-testid={`node-port-${side}`}
             className={`df-edge-ctrl df-port-link${isMobile && !isVertical ? " df-port-mobile" : ""} df-port-${side}${dropTarget && dropSide === side ? " is-snap-target" : ""}${linkSourceSide === side ? " is-link-source" : ""}`}
             aria-label={label}
-            title={!isMobile && !isVertical ? "点生子 · 拖连线" : undefined}
+            title={!isMobile && !isVertical ? t("node.portTip") : undefined}
             onDoubleClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => onLinkPortDown(e, node, side)}
           >

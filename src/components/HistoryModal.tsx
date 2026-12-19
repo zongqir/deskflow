@@ -2,7 +2,9 @@ import React, { useEffect, useState } from "react";
 import { ChevronDown, ChevronUp, History, RotateCcw, X } from "lucide-react";
 import type { Board, BoardSummary } from "../../shared/types.js";
 import { api, type BoardSnapshotMeta } from "../api/client.js";
+import { t as translate, type MessageKey } from "../../shared/i18n/index.js";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { usePresenceExiting } from "../hooks/useAnimatedMount.js";
 
 export interface HistoryModalProps {
@@ -25,11 +27,11 @@ interface SnapshotDiffSummary {
   rows: SnapshotDiffEntry[];
 }
 
-const REASON_LABELS: Record<string, string> = {
-  auto: "定时留存",
-  force_overwrite: "覆盖前备份",
-  pre_restore: "恢复前备份",
-  pre_delete: "删除前备份",
+const REASON_KEYS: Record<string, MessageKey> = {
+  auto: "history.reasonAuto",
+  force_overwrite: "history.reasonOverwrite",
+  pre_restore: "history.reasonRestore",
+  pre_delete: "history.reasonDelete",
 };
 
 function formatSnapshotTime(iso: string): string {
@@ -53,7 +55,7 @@ async function computeRestoreDiff(liveBoard: Board, snapBoard: Board): Promise<S
       restoreCount += 1;
       rows.push({
         key: `a:${entry.nodeId}:${rows.length}`,
-        tag: "将找回",
+        tag: translate("history.tagRestore"),
         kind: "added",
         text: entry.detail.replace(/^added \[[^\]]+\]\s*\([^)]*\):\s*/, ""),
       });
@@ -61,7 +63,7 @@ async function computeRestoreDiff(liveBoard: Board, snapBoard: Board): Promise<S
       removeCount += 1;
       rows.push({
         key: `d:${entry.nodeId}:${rows.length}`,
-        tag: "将移除",
+        tag: translate("history.tagRemove"),
         kind: "deleted",
         text: entry.detail.replace(/^deleted \[[^\]]+\]\s*\((.*)\)$/, "$1"),
       });
@@ -69,7 +71,7 @@ async function computeRestoreDiff(liveBoard: Board, snapBoard: Board): Promise<S
       editCount += 1;
       rows.push({
         key: `m:${entry.nodeId}:${rows.length}`,
-        tag: "层级回退",
+        tag: translate("history.tagMoveBack"),
         kind: "moved",
         text: curSnap.nodes[entry.nodeId]?.title || entry.nodeId,
       });
@@ -77,7 +79,7 @@ async function computeRestoreDiff(liveBoard: Board, snapBoard: Board): Promise<S
       editCount += 1;
       rows.push({
         key: `e:${entry.nodeId}:${rows.length}`,
-        tag: "内容回退",
+        tag: translate("history.tagRevert"),
         kind: "edited",
         text: curSnap.nodes[entry.nodeId]?.title || entry.detail,
       });
@@ -85,14 +87,17 @@ async function computeRestoreDiff(liveBoard: Board, snapBoard: Board): Promise<S
   }
 
   const parts: string[] = [];
-  if (restoreCount > 0) parts.push(`找回 ${restoreCount}`);
-  if (editCount > 0) parts.push(`回退 ${editCount}`);
-  if (removeCount > 0) parts.push(`移除 ${removeCount}`);
-  if (diff.edgeChanges.length > 0) parts.push(`连线 ${diff.edgeChanges.length}`);
-  if (liveBoard.name !== snapBoard.name) parts.push(`盘名→「${snapBoard.name}」`);
+  if (restoreCount > 0) parts.push(translate("history.statRestore", { count: restoreCount }));
+  if (editCount > 0) parts.push(translate("history.statRevert", { count: editCount }));
+  if (removeCount > 0) parts.push(translate("history.statRemove", { count: removeCount }));
+  if (diff.edgeChanges.length > 0) parts.push(translate("history.statEdges", { count: diff.edgeChanges.length }));
+  if (liveBoard.name !== snapBoard.name) parts.push(translate("history.statRename", { name: snapBoard.name }));
 
   return {
-    headline: parts.length > 0 ? `恢复将变更：${parts.join(" · ")}` : "与当前盘面无实质内容差异",
+    headline:
+      parts.length > 0
+        ? translate("history.diffHeadline", { parts: parts.join(" · ") })
+        : translate("history.diffNone"),
     rows,
   };
 }
@@ -104,6 +109,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
   onClose,
   onRestored,
 }) => {
+  const { t } = useI18n();
   const [snapshots, setSnapshots] = useState<BoardSnapshotMeta[]>([]);
   const [loading, setLoading] = useState(true);
   const [restoringId, setRestoringId] = useState<string | null>(null);
@@ -132,7 +138,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
         if (!cancelled) setSnapshots(res.snapshots ?? []);
       })
       .catch(() => {
-        if (!cancelled) setError("读取历史快照失败");
+        if (!cancelled) setError(translate("history.errLoad"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -171,7 +177,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
       const summary = await computeRestoreDiff(live, snapBoard);
       setDiffBySnap((prev) => ({ ...prev, [snap.id]: summary }));
     } catch {
-      setError("加载历史版本对比失败");
+      setError(t("history.errDiff"));
       setExpandedSnapId(null);
     } finally {
       setDiffLoadingId(null);
@@ -187,7 +193,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
       onRestored(res.board, res.summary, snap.rev);
       onClose();
     } catch {
-      setError("恢复历史快照失败，请稍后重试");
+      setError(t("history.errRestore"));
     } finally {
       setRestoringId(null);
     }
@@ -205,19 +211,19 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
         data-testid="history-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="历史快照"
+        aria-label={t("history.aria")}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="df-help-head">
           <div className="df-history-title-wrap">
             <History size={15} strokeWidth={2} />
-            <span className="df-help-title">历史快照 · {boardName}</span>
+            <span className="df-help-title">{t("history.title", { name: boardName })}</span>
           </div>
           <button
             type="button"
             className="df-icon-btn"
-            aria-label="关闭历史快照"
+            aria-label={t("history.closeAria")}
             onClick={onClose}
           >
             <X size={14} strokeWidth={1.85} />
@@ -227,10 +233,10 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
         <div className="df-history-body">
           {error && <div className="df-history-error">{error}</div>}
           {loading ? (
-            <div className="df-history-empty">加载中…</div>
+            <div className="df-history-empty">{t("common.loading")}</div>
           ) : snapshots.length === 0 ? (
             <div className="df-history-empty" data-testid="history-empty">
-              暂无历史快照（编辑满 10 分钟或覆盖前自动留存）
+              {t("history.empty")}
             </div>
           ) : (
             <div className="df-history-list">
@@ -238,6 +244,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                 const isOpen = expandedSnapId === snap.id;
                 const diff = diffBySnap[snap.id];
                 const isDiffLoading = diffLoadingId === snap.id;
+                const reasonKey = REASON_KEYS[snap.reason];
                 return (
                   <div key={snap.id} className="df-history-item" data-testid="history-snapshot-row">
                     <div className="df-history-row">
@@ -246,11 +253,11 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                           <span className="df-history-time">{formatSnapshotTime(snap.createdAt)}</span>
                           <span className="df-history-rev">v{snap.rev}</span>
                           <span className="df-history-reason">
-                            {REASON_LABELS[snap.reason] ?? snap.reason}
+                            {reasonKey ? t(reasonKey) : snap.reason}
                           </span>
                         </div>
                         <div className="df-history-sub">
-                          {snap.name} · {snap.cardCount} 张卡片
+                          {t("history.rowSub", { name: snap.name, count: snap.cardCount })}
                         </div>
                       </div>
                       <div className="df-history-actions">
@@ -262,7 +269,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                           disabled={Boolean(restoringId)}
                           onClick={() => void handleToggleDiff(snap)}
                         >
-                          <span>对比</span>
+                          <span>{t("history.compare")}</span>
                           {isOpen ? <ChevronUp size={11.5} /> : <ChevronDown size={11.5} />}
                         </button>
                         <button
@@ -273,14 +280,14 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                           onClick={() => void handleRestore(snap)}
                         >
                           <RotateCcw size={12} strokeWidth={2} />
-                          <span>{restoringId === snap.id ? "恢复中…" : "恢复"}</span>
+                          <span>{restoringId === snap.id ? t("history.restoring") : t("common.restore")}</span>
                         </button>
                       </div>
                     </div>
                     {isOpen && (
                       <div className="df-history-diff" data-testid="snapshot-diff-panel">
                         {isDiffLoading ? (
-                          <div className="df-conflict-diff-more">正在对比差异…</div>
+                          <div className="df-conflict-diff-more">{t("history.comparing")}</div>
                         ) : diff ? (
                           <>
                             <div className="df-history-diff-head">{diff.headline}</div>
@@ -292,7 +299,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                             ))}
                             {diff.rows.length > 10 && (
                               <div className="df-conflict-diff-more">
-                                还有 {diff.rows.length - 10} 处变更…
+                                {t("history.moreChanges", { count: diff.rows.length - 10 })}
                               </div>
                             )}
                           </>

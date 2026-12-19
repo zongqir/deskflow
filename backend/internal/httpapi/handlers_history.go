@@ -148,7 +148,7 @@ func (a *App) handleDuplicateBoard(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, r, status, map[string]string{"error": msg})
 		return
 	}
-	duplicated, err := store.DuplicateBoard(id, body.AsTemplate)
+	duplicated, err := store.DuplicateBoardForLocale(id, body.AsTemplate, requestLocale(r))
 	if err != nil {
 		a.writeStorageError(w, r, err)
 		return
@@ -168,7 +168,9 @@ func (a *App) handleImportBoard(w http.ResponseWriter, r *http.Request) {
 	release, ok := a.heavyGate.TryAcquire(userKey)
 	if !ok {
 		w.Header().Set("Retry-After", "2")
-		writeJSON(w, r, http.StatusTooManyRequests, map[string]string{"error": "正在处理导入或打包任务，请稍后重试"})
+		writeJSON(w, r, http.StatusTooManyRequests, map[string]string{
+			"error": localizedMsg(r, "Another import or export is in progress—please retry shortly", "正在处理导入或打包任务，请稍后重试"),
+		})
 		return
 	}
 	defer release()
@@ -177,7 +179,7 @@ func (a *App) handleImportBoard(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, r, status, map[string]string{"error": msg})
 		return
 	}
-	imported, err := store.ImportBoard(body)
+	imported, err := store.ImportBoardForLocale(body, requestLocale(r))
 	if err != nil {
 		a.writeStorageError(w, r, err)
 		return
@@ -197,7 +199,9 @@ func (a *App) handleImportWorkspaceZip(w http.ResponseWriter, r *http.Request) {
 	release, ok := a.heavyGate.TryAcquire(userKey)
 	if !ok {
 		w.Header().Set("Retry-After", "2")
-		writeJSON(w, r, http.StatusTooManyRequests, map[string]string{"error": "正在处理导入或打包任务，请稍后重试"})
+		writeJSON(w, r, http.StatusTooManyRequests, map[string]string{
+			"error": localizedMsg(r, "Another import or export is in progress—please retry shortly", "正在处理导入或打包任务，请稍后重试"),
+		})
 		return
 	}
 	defer release()
@@ -207,10 +211,14 @@ func (a *App) handleImportWorkspaceZip(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
-			writeJSON(w, r, http.StatusRequestEntityTooLarge, map[string]string{"error": "ZIP 备份文件超过 8MB 上限"})
+			writeJSON(w, r, http.StatusRequestEntityTooLarge, map[string]string{
+				"error": localizedMsg(r, "ZIP backup file exceeds the 8MB limit", "ZIP 备份文件超过 8MB 上限"),
+			})
 			return
 		}
-		writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": "读取 ZIP 上传内容失败"})
+		writeJSON(w, r, http.StatusBadRequest, map[string]string{
+			"error": localizedMsg(r, "Failed to read uploaded ZIP content", "读取 ZIP 上传内容失败"),
+		})
 		return
 	}
 	res, err := store.ImportWorkspaceZip(raw)
@@ -235,14 +243,18 @@ func (a *App) handleExportWorkspaceZip(w http.ResponseWriter, r *http.Request) {
 	release, ok := a.heavyGate.TryAcquire(userKey)
 	if !ok {
 		w.Header().Set("Retry-After", "2")
-		writeJSON(w, r, http.StatusTooManyRequests, map[string]string{"error": "正在打包导出中，请稍后重试"})
+		writeJSON(w, r, http.StatusTooManyRequests, map[string]string{
+			"error": localizedMsg(r, "Workspace export is already in progress—please retry shortly", "正在打包导出中，请稍后重试"),
+		})
 		return
 	}
 	defer release()
 
 	tmp, err := os.CreateTemp("", "deskflow-export-*.zip")
 	if err != nil {
-		writeJSON(w, r, http.StatusInternalServerError, map[string]string{"error": "创建临时导出文件失败"})
+		writeJSON(w, r, http.StatusInternalServerError, map[string]string{
+			"error": localizedMsg(r, "Failed to create temporary export file", "创建临时导出文件失败"),
+		})
 		return
 	}
 	tmpPath := tmp.Name()
@@ -257,11 +269,15 @@ func (a *App) handleExportWorkspaceZip(w http.ResponseWriter, r *http.Request) {
 	}
 	info, err := tmp.Stat()
 	if err != nil {
-		writeJSON(w, r, http.StatusInternalServerError, map[string]string{"error": "读取导出文件元信息失败"})
+		writeJSON(w, r, http.StatusInternalServerError, map[string]string{
+			"error": localizedMsg(r, "Failed to read export file metadata", "读取导出文件元信息失败"),
+		})
 		return
 	}
 	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
-		writeJSON(w, r, http.StatusInternalServerError, map[string]string{"error": "重置导出文件流失败"})
+		writeJSON(w, r, http.StatusInternalServerError, map[string]string{
+			"error": localizedMsg(r, "Failed to reset export file stream", "重置导出文件流失败"),
+		})
 		return
 	}
 

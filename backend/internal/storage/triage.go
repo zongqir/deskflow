@@ -24,14 +24,17 @@ func deadlineDiffDays(iso string, now time.Time) (int, bool) {
 	return diff, true
 }
 
-func triageCardTitle(n model.CardNode) string {
+func triageCardTitle(n model.CardNode, locale string) string {
 	if t := strings.TrimSpace(n.Title); t != "" {
 		return t
 	}
 	if t := strings.TrimSpace(markdown.ExtractTitleFromHTML(n.HTML, "")); t != "" {
 		return t
 	}
-	return "未命名卡片"
+	if isZhLocale(locale) {
+		return "未命名卡片"
+	}
+	return "Untitled card"
 }
 
 func isHighSignalWorkspaceItem(item model.WorkspaceTriageItem) bool {
@@ -66,6 +69,11 @@ func compareOptionalIntPtr(a, b *int) int {
 // RunWorkspaceTriage computes the cross-board Plan 3-A + Valve 3-V1 execution slice.
 // Mirrors src/domain/boardExecution.ts (buildWorkspaceExecutionPlan) for strict Go/TS parity.
 func RunWorkspaceTriage(boards []model.Board, now time.Time) model.WorkspaceTriage {
+	return RunWorkspaceTriageForLocale(boards, now, "en")
+}
+
+// RunWorkspaceTriageForLocale computes the cross-board execution slice with localized fallback labels.
+func RunWorkspaceTriageForLocale(boards []model.Board, now time.Time, locale string) model.WorkspaceTriage {
 	if now.IsZero() {
 		now = time.Now()
 	}
@@ -109,7 +117,7 @@ func RunWorkspaceTriage(boards []model.Board, now time.Time) model.WorkspaceTria
 			ownBlockerTitles := make([]string, 0, len(info.blockerIDs))
 			for _, bid := range info.blockerIDs {
 				if bn, ok := nodeByID[bid]; ok {
-					ownBlockerTitles = append(ownBlockerTitles, triageCardTitle(bn))
+					ownBlockerTitles = append(ownBlockerTitles, triageCardTitle(bn, locale))
 				}
 			}
 			isOwnBlocked := len(info.blockerIDs) > 0
@@ -119,14 +127,14 @@ func RunWorkspaceTriage(boards []model.Board, now time.Time) model.WorkspaceTria
 				if len(ownBlockerTitles) > 0 {
 					nextAncestorBlocker = ownBlockerTitles[0]
 				} else {
-					nextAncestorBlocker = triageCardTitle(n)
+					nextAncestorBlocker = triageCardTitle(n, locale)
 				}
 			}
 
 			activeSubCount := 0
 			if len(n.Children.Nodes) > 0 {
 				nextPath := append(append([]string(nil), path...), n.ID)
-				nextTrail := append(append([]string(nil), trail...), triageCardTitle(n))
+				nextTrail := append(append([]string(nil), trail...), triageCardTitle(n, locale))
 				activeSubCount = walkLayer(board, n.Children, nextPath, nextTrail, effectiveBlocked, nextAncestorBlocker)
 			}
 
@@ -165,7 +173,11 @@ func RunWorkspaceTriage(boards []model.Board, now time.Time) model.WorkspaceTria
 			} else if ancestorBlocked && ancestorBlockerTitle != "" {
 				blockerTitles = []string{ancestorBlockerTitle}
 			} else if isWaiting {
-				blockerTitles = []string{"外部阻塞"}
+				if isZhLocale(locale) {
+					blockerTitles = []string{"外部阻塞"}
+				} else {
+					blockerTitles = []string{"External blocker"}
+				}
 			}
 
 			pathCopy := append([]string{}, path...)
@@ -176,7 +188,7 @@ func RunWorkspaceTriage(boards []model.Board, now time.Time) model.WorkspaceTria
 				NodeID:            n.ID,
 				Path:              pathCopy,
 				Trail:             trailCopy,
-				Title:             triageCardTitle(n),
+				Title:             triageCardTitle(n, locale),
 				Bucket:            bucket,
 				Weight:            n.Weight,
 				Flow:              n.Flow,
@@ -295,6 +307,10 @@ func RunWorkspaceTriage(boards []model.Board, now time.Time) model.WorkspaceTria
 }
 
 func (s *BoardStorage) ComputeWorkspaceTriage(now time.Time) (model.WorkspaceTriage, error) {
+	return s.ComputeWorkspaceTriageForLocale(now, "en")
+}
+
+func (s *BoardStorage) ComputeWorkspaceTriageForLocale(now time.Time, locale string) (model.WorkspaceTriage, error) {
 	s.mu.RLock()
 	_, entries, hit, err := s.tryLoadOrderedCachedEntriesRLocked()
 	if hit && err == nil {
@@ -302,7 +318,7 @@ func (s *BoardStorage) ComputeWorkspaceTriage(now time.Time) (model.WorkspaceTri
 		for i, ce := range entries {
 			boards[i] = ce.board
 		}
-		res := RunWorkspaceTriage(boards, now)
+		res := RunWorkspaceTriageForLocale(boards, now, locale)
 		s.mu.RUnlock()
 		return res, nil
 	}
@@ -318,5 +334,5 @@ func (s *BoardStorage) ComputeWorkspaceTriage(now time.Time) (model.WorkspaceTri
 	for i, ce := range entries {
 		boards[i] = ce.board
 	}
-	return RunWorkspaceTriage(boards, now), nil
+	return RunWorkspaceTriageForLocale(boards, now, locale), nil
 }

@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { Check, Copy, FileText, Trash2, X } from "lucide-react";
 import type { BoardSourceRecord } from "../api/client.js";
+import type { Locale, MessageKey } from "../../shared/i18n/index.js";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { usePresenceExiting } from "../hooks/useAnimatedMount.js";
 
 interface SourcesModalProps {
@@ -13,17 +15,17 @@ interface SourcesModalProps {
   onDelete: (sourceId: string) => void;
 }
 
-const MODE_LABELS: Record<BoardSourceRecord["mode"], string> = {
-  board: "全盘生成",
-  expand_node: "子画布拆解",
-  patch_layer: "增量融入",
-  note: "原文材料",
+const MODE_KEYS: Record<BoardSourceRecord["mode"], MessageKey> = {
+  board: "sources.kindBoard",
+  expand_node: "sources.kindExpand",
+  patch_layer: "sources.kindPatch",
+  note: "sources.kindNote",
 };
 
-function formatTime(iso: string): string {
+function formatTime(iso: string, locale: Locale): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("zh-CN", {
+  return d.toLocaleString(locale === "zh-CN" ? "zh-CN" : "en-US", {
     month: "numeric",
     day: "numeric",
     hour: "2-digit",
@@ -40,6 +42,7 @@ export const SourcesModal: React.FC<SourcesModalProps> = ({
   onClose,
   onDelete,
 }) => {
+  const { locale, t } = useI18n();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const exiting = usePresenceExiting();
@@ -88,27 +91,27 @@ export const SourcesModal: React.FC<SourcesModalProps> = ({
         className="df-sources-panel"
         role="dialog"
         aria-modal="true"
-        aria-label="本盘原文溯源"
+        aria-label={t("sources.aria")}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="df-sources-head">
           <div className="df-sources-title">
             <FileText size={14} strokeWidth={1.9} />
-            <span>{boardName ? `「${boardName}」原文溯源` : "原文溯源"}</span>
+            <span>{boardName ? t("sources.titleNamed", { name: boardName }) : t("sources.titleDefault")}</span>
           </div>
-          <button type="button" className="df-icon-btn" aria-label="关闭" onClick={onClose}>
+          <button type="button" className="df-icon-btn" aria-label={t("common.close")} onClick={onClose}>
             <X size={14} strokeWidth={1.9} />
           </button>
         </div>
 
         {loading && sources.length === 0 ? (
-          <div className="df-sources-empty">加载原文记录…</div>
+          <div className="df-sources-empty">{t("sources.loading")}</div>
         ) : sources.length === 0 ? (
-          <div className="df-sources-empty" data-testid="sources-empty">暂无原文记录</div>
+          <div className="df-sources-empty" data-testid="sources-empty">{t("sources.empty")}</div>
         ) : (
           <div className="df-sources-body">
-            <div className="df-sources-list" role="tablist" aria-label="原文列表">
+            <div className="df-sources-list" role="tablist" aria-label={t("sources.listAria")}>
               {sources.map((rec) => (
                 <button
                   key={rec.id}
@@ -119,11 +122,11 @@ export const SourcesModal: React.FC<SourcesModalProps> = ({
                   data-testid="source-list-item"
                   onClick={() => setActiveId(rec.id)}
                 >
-                  <span className="df-source-item-title">{rec.title || MODE_LABELS[rec.mode]}</span>
+                  <span className="df-source-item-title">{rec.title || t(MODE_KEYS[rec.mode])}</span>
                   <span className="df-source-item-meta">
-                    <span>{MODE_LABELS[rec.mode]}</span>
+                    <span>{t(MODE_KEYS[rec.mode])}</span>
                     <span>·</span>
-                    <span>{formatTime(rec.createdAt)}</span>
+                    <span>{formatTime(rec.createdAt, locale)}</span>
                   </span>
                 </button>
               ))}
@@ -134,7 +137,7 @@ export const SourcesModal: React.FC<SourcesModalProps> = ({
                 <div className="df-sources-detail-bar">
                   <span>
                     {active.summary ? `${active.summary} · ` : ""}
-                    {active.content.length} 字
+                    {t("common.charsCount", { count: active.content.length })}
                   </span>
                   <div className="df-sources-detail-acts">
                     <button
@@ -144,14 +147,14 @@ export const SourcesModal: React.FC<SourcesModalProps> = ({
                       onClick={() => void handleCopy(active)}
                     >
                       {copiedId === active.id ? <Check size={12.5} /> : <Copy size={12.5} />}
-                      <span>{copiedId === active.id ? "已复制" : "复制"}</span>
+                      <span>{copiedId === active.id ? t("common.copied") : t("common.copy")}</span>
                     </button>
                     <button
                       type="button"
                       className="df-icon-btn"
                       data-testid="source-delete-btn"
-                      aria-label="删除原文记录"
-                      title="删除此记录"
+                      aria-label={t("sources.deleteAria")}
+                      title={t("sources.deleteTip")}
                       onClick={() => onDelete(active.id)}
                     >
                       <Trash2 size={13} strokeWidth={1.85} />

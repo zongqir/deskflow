@@ -5,6 +5,7 @@ import type { BoardSummary, CardPortalRef, SearchHit } from "../../shared/types.
 import { api } from "../api/client.js";
 import { searchOfflineBoards } from "../domain/offlineSearch.js";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 export interface PortalPickerModalProps {
   open: boolean;
@@ -25,10 +26,12 @@ export const PortalPickerModal: React.FC<PortalPickerModalProps> = ({
   isOffline = false,
   boards,
   activeBoardId,
-  title = "关联画布或跨盘卡片",
+  title,
   onClose,
   onSelect,
 }) => {
+  const { t } = useI18n();
+  const resolvedTitle = title ?? t("portalPicker.titleDefault");
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [loading, setLoading] = useState(false);
@@ -143,7 +146,7 @@ export const PortalPickerModal: React.FC<PortalPickerModalProps> = ({
         className="df-cmd-panel df-portal-picker"
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-label={resolvedTitle}
         onKeyDown={handleKeyDown}
       >
         <div className="df-cmd-head">
@@ -153,10 +156,10 @@ export const PortalPickerModal: React.FC<PortalPickerModalProps> = ({
             className="df-cmd-input"
             data-testid="portal-picker-input"
             value={query}
-            placeholder="搜画布或跨盘卡片…"
+            placeholder={t("portalPicker.placeholder")}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <button type="button" className="df-cmd-close" aria-label="关闭" onClick={onClose}>
+          <button type="button" className="df-cmd-close" aria-label={t("common.close")} onClick={onClose}>
             <X size={15} strokeWidth={2} />
           </button>
         </div>
@@ -164,7 +167,7 @@ export const PortalPickerModal: React.FC<PortalPickerModalProps> = ({
         <div className="df-cmd-body">
           {matchedBoards.length > 0 && (
             <div className="df-cmd-group">
-              <div className="df-cmd-group-title">画布（整盘传送门）</div>
+              <div className="df-cmd-group-title">{t("portalPicker.groupBoards")}</div>
               {matchedBoards.map((b, i) => {
                 const active = i === activeIdx;
                 return (
@@ -180,10 +183,10 @@ export const PortalPickerModal: React.FC<PortalPickerModalProps> = ({
                     <span className="df-cmd-item-main">
                       <LayoutGrid size={14} strokeWidth={1.8} className="df-portal-pick-ico" />
                       <span className="df-cmd-item-title">{b.name}</span>
-                      {b.archived && <span className="df-portal-pick-tag">已归档</span>}
+                      {b.archived && <span className="df-portal-pick-tag">{t("common.archived")}</span>}
                     </span>
                     <span className="df-portal-pick-right">
-                      <span>{b.cardCount} 项</span>
+                      <span>{t("common.itemCount", { count: b.cardCount })}</span>
                       <ArrowUpRight size={13} strokeWidth={2} />
                     </span>
                   </button>
@@ -194,7 +197,7 @@ export const PortalPickerModal: React.FC<PortalPickerModalProps> = ({
 
           {matchedCards.length > 0 && (
             <div className="df-cmd-group">
-              <div className="df-cmd-group-title">跨盘卡片（实时代理）</div>
+              <div className="df-cmd-group-title">{t("portalPicker.groupCards")}</div>
               {matchedCards.map((h, idx) => {
                 const flatIdx = matchedBoards.length + idx;
                 const active = flatIdx === activeIdx;
@@ -222,7 +225,7 @@ export const PortalPickerModal: React.FC<PortalPickerModalProps> = ({
           )}
 
           {!loading && entries.length === 0 && (
-            <div className="df-cmd-empty">暂无可关联画布或卡片</div>
+            <div className="df-cmd-empty">{t("portalPicker.empty")}</div>
           )}
         </div>
       </div>

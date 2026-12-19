@@ -10,6 +10,7 @@ import { snapshotDomRect, useFloatingAnchor, type AnchorBox } from "../hooks/use
 import { useAnimatedValue } from "../hooks/useAnimatedMount.js";
 import type { SingleBarLayout } from "./canvasGeometry.js";
 import { NodeMorePopover } from "./NodeMorePopover.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 const ICON_SIZE = 14;
 const ICON_STROKE = 1.75;
@@ -223,11 +224,12 @@ export const NodeActionBar: React.FC<NodeActionBarProps> = ({
     onBlur: dismissTipImmediate,
   });
 
+  const { t } = useI18n();
   const showSpotlight = hasEdges || spotlightAnchor;
-  const subLabel = radar.total > 0 ? `子画布 · ${radar.total}` : "子画布";
-  const focusLabel = spotlightAnchor ? "退出聚焦" : "因果聚焦";
+  const subLabel = radar.total > 0 ? t("node.subCanvasCount", { count: radar.total }) : t("node.subCanvas");
+  const focusLabel = spotlightAnchor ? t("node.exitFocus") : t("node.causalFocus");
   const focusKbd = spotlightAnchor ? "Esc" : "Ctrl+.";
-  const moreLabel = dueInfo ? `更多 · ${dueInfo.text}` : "更多（时间 · 形态）";
+  const moreLabel = dueInfo ? t("node.moreWithDue", { due: dueInfo.text }) : t("node.moreHint");
 
   if (node.portal) {
     return (
@@ -254,7 +256,7 @@ export const NodeActionBar: React.FC<NodeActionBarProps> = ({
         data-target-node-id={node.id}
         data-placement={layout.placement}
         role="toolbar"
-        aria-label="卡片操作"
+        aria-label={t("node.actionsAria")}
         style={{
           left: `${layout.x}px`,
           top: `${layout.y}px`,

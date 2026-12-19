@@ -22,7 +22,9 @@ func (a *App) requireWebSession(w http.ResponseWriter, r *http.Request) *auth.Se
 		return session
 	}
 	if strings.TrimSpace(r.Header.Get("Authorization")) != "" {
-		writeJSON(w, r, http.StatusForbidden, map[string]string{"error": "网页 AI 生图仅限浏览器登录会话触发"})
+		writeJSON(w, r, http.StatusForbidden, map[string]string{
+			"error": localizedMsg(r, "Web AI canvas generation requires a browser login session", "网页 AI 生图仅限浏览器登录会话触发"),
+		})
 		return nil
 	}
 	writeJSON(w, r, http.StatusUnauthorized, map[string]string{"error": "Unauthorized"})
@@ -47,7 +49,7 @@ func (a *App) handleStartAIJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.aiJobs == nil {
-		writeJSON(w, r, http.StatusServiceUnavailable, map[string]string{"error": aiplan.ErrAINotEnabled.Error()})
+		writeJSON(w, r, http.StatusServiceUnavailable, map[string]string{"error": localizeAIError(r, aiplan.ErrAINotEnabled)})
 		return
 	}
 	var input aiplan.GenerateInput
@@ -55,19 +57,23 @@ func (a *App) handleStartAIJob(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, r, status, map[string]string{"error": msg})
 		return
 	}
+	if strings.TrimSpace(input.Locale) == "" {
+		input.Locale = requestLocale(r)
+	}
 	snap, err := a.aiJobs.Start(session.ID, input)
 	if err != nil {
+		msg := localizeAIError(r, err)
 		switch {
 		case errors.Is(err, aiplan.ErrAINotEnabled):
-			writeJSON(w, r, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
+			writeJSON(w, r, http.StatusServiceUnavailable, map[string]string{"error": msg})
 		case errors.Is(err, aiplan.ErrAIUserForbidden):
-			writeJSON(w, r, http.StatusForbidden, map[string]string{"error": err.Error()})
+			writeJSON(w, r, http.StatusForbidden, map[string]string{"error": msg})
 		case errors.Is(err, aiplan.ErrInvalidJobInput):
-			writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			writeJSON(w, r, http.StatusBadRequest, map[string]string{"error": msg})
 		case errors.Is(err, aiplan.ErrJobAlreadyRunning), errors.Is(err, aiplan.ErrDailyQuotaExceeded):
-			writeJSON(w, r, http.StatusTooManyRequests, map[string]string{"error": err.Error()})
+			writeJSON(w, r, http.StatusTooManyRequests, map[string]string{"error": msg})
 		default:
-			writeJSON(w, r, http.StatusInternalServerError, map[string]string{"error": "启动 AI 生图任务失败"})
+			writeJSON(w, r, http.StatusInternalServerError, map[string]string{"error": msg})
 		}
 		return
 	}
@@ -80,13 +86,13 @@ func (a *App) handleGetAIJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.aiJobs == nil {
-		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": "任务不存在"})
+		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": localizedMsg(r, "Job not found", "任务不存在")})
 		return
 	}
 	jobID := strings.TrimSpace(r.PathValue("id"))
 	snap, ok := a.aiJobs.Get(session.ID, jobID)
 	if !ok {
-		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": "任务不存在或已过期"})
+		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": localizedMsg(r, "Job not found or expired", "任务不存在或已过期")})
 		return
 	}
 	writeJSON(w, r, http.StatusOK, map[string]any{"job": snap})
@@ -98,12 +104,12 @@ func (a *App) handleCancelAIJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.aiJobs == nil {
-		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": "任务不存在"})
+		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": localizedMsg(r, "Job not found", "任务不存在")})
 		return
 	}
 	jobID := strings.TrimSpace(r.PathValue("id"))
 	if !a.aiJobs.Cancel(session.ID, jobID) {
-		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": "任务不存在或已过期"})
+		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": localizedMsg(r, "Job not found or expired", "任务不存在或已过期")})
 		return
 	}
 	writeJSON(w, r, http.StatusOK, map[string]bool{"ok": true})
@@ -115,12 +121,12 @@ func (a *App) handleAckAIJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.aiJobs == nil {
-		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": "任务不存在"})
+		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": localizedMsg(r, "Job not found", "任务不存在")})
 		return
 	}
 	jobID := strings.TrimSpace(r.PathValue("id"))
 	if !a.aiJobs.Ack(session.ID, jobID) {
-		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": "任务不存在或已过期"})
+		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": localizedMsg(r, "Job not found or expired", "任务不存在或已过期")})
 		return
 	}
 	writeJSON(w, r, http.StatusOK, map[string]bool{"ok": true})

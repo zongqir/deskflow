@@ -214,7 +214,10 @@ export async function runDesktopViewportSuite({ cdp, screenshotsDir, shots }) {
   assert.ok(Math.abs(hudLayout.hudRect.bottom - hudLayout.dockRect.bottom) <= 2, `ViewportHud must align on OpticalDock baseline (${JSON.stringify(hudLayout)})`);
   assert.ok(hudLayout.hudRect.right <= 1440 && hudLayout.hudRect.bottom <= 900, "ViewportHud must stay inside viewport");
   assert.equal(hudLayout.resetText, "", `Quiet ViewportHud reset must be icon-only, got "${hudLayout.resetText}"`);
-  assert.equal(hudLayout.resetAria, "复位居中", `Reset icon must expose aria-label 复位居中, got "${hudLayout.resetAria}"`);
+  assert.ok(
+    /^(Fit & center|复位居中)$/.test(hudLayout.resetAria),
+    `Reset icon must expose aria-label Fit & center / 复位居中, got "${hudLayout.resetAria}"`
+  );
 
   // Click one-click reset -> smoothly glides back to centered, crisp <=100% view
   await cdp.eval(`document.querySelector('[data-testid="canvas-reset-view-btn"]')?.click()`);

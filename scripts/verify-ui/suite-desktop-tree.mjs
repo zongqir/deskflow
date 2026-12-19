@@ -268,14 +268,20 @@ export async function runDesktopTreeSuite({ cdp, baseUrl, screenshotsDir, shots,
     };
   })()`);
   assert.equal(overdueAudit.ovDataDue, "overdue");
-  assert.ok(overdueAudit.ovDueText.includes("超期"), `Overdue footer text missing: ${overdueAudit.ovDueText}`);
+  assert.ok(
+    overdueAudit.ovDueText.includes("overdue") || overdueAudit.ovDueText.includes("超期"),
+    `Overdue footer text missing: ${overdueAudit.ovDueText}`
+  );
   assert.equal(overdueAudit.ovDueClass, true);
   assert.ok(overdueAudit.ovDueWeight > 0 && overdueAudit.ovDueWeight <= 500, `Overdue footer text must stay lightweight (<=500), got ${overdueAudit.ovDueWeight}`);
   assert.equal(overdueAudit.ovHasDivider, false, "Overdue card must stay light without heavy footer divider");
   assert.equal(overdueAudit.ovHasSpine, false, "Overdue card must stay pure paper without heavy left spine");
   assert.equal(overdueAudit.dnDataDue, "done");
   assert.equal(overdueAudit.dnDueHasOverdue, false, "Done card deadline must suppress overdue alarm class");
-  assert.ok(!overdueAudit.dnDueText.includes("超期"), `Done card must show short date instead of 超期: ${overdueAudit.dnDueText}`);
+  assert.ok(
+    !overdueAudit.dnDueText.includes("overdue") && !overdueAudit.dnDueText.includes("超期"),
+    `Done card must show short date instead of overdue alarm: ${overdueAudit.dnDueText}`
+  );
 
   shots.desktopCanvas = await cdp.screenshot(path.join(screenshotsDir, "desktop-06-canvas.png"));
 

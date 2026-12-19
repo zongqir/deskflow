@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, Star } from "lucide-react";
 import type { Board, SearchHit } from "../../shared/types.js";
 import { api } from "../api/client.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { hapticTap } from "../hooks/useMobileRowSwipe.js";
 import {
   buildWorkspaceExecutionPlan,
@@ -52,12 +53,14 @@ export const MobileWorkspaceTriage: React.FC<MobileWorkspaceTriageProps> = ({
   onJumpToHit,
   onQuickToggleDone,
 }) => {
+  const { locale, t } = useI18n();
   const [plan, setPlan] = useState<BoardExecutionPlan | null>(null);
   const [loading, setLoading] = useState(true);
   const [showBlocked, setShowBlocked] = useState(false);
   const seqRef = useRef(0);
 
   const load = useCallback(async () => {
+    void locale;
     const seq = ++seqRef.current;
     setLoading(true);
     try {
@@ -72,7 +75,7 @@ export const MobileWorkspaceTriage: React.FC<MobileWorkspaceTriageProps> = ({
     } finally {
       if (seq === seqRef.current) setLoading(false);
     }
-  }, [activeBoard, isOffline]);
+  }, [activeBoard, isOffline, locale]);
 
   const boardKey = `${activeBoard?.id ?? ""}:${activeBoard?.rev ?? 0}`;
   useEffect(() => {
@@ -106,13 +109,13 @@ export const MobileWorkspaceTriage: React.FC<MobileWorkspaceTriageProps> = ({
   };
 
   if (loading && !plan) {
-    return <div className="df-m-empty" data-testid="mobile-workspace-triage">加载全部盘面中…</div>;
+    return <div className="df-m-empty" data-testid="mobile-workspace-triage">{t("mobile.triageLoading")}</div>;
   }
 
   const sections: Array<{ id: string; title: string; items: ExecutionItem[] }> = [
-    { id: "clarify", title: "待澄清", items: plan?.clarify ?? [] },
-    { id: "urgent", title: "临期死线", items: plan?.urgent ?? [] },
-    { id: "actionable", title: "此刻可推", items: plan?.actionable ?? [] },
+    { id: "clarify", title: t("exec.clarify"), items: plan?.clarify ?? [] },
+    { id: "urgent", title: t("exec.urgent"), items: plan?.urgent ?? [] },
+    { id: "actionable", title: t("exec.actionable"), items: plan?.actionable ?? [] },
   ].filter((s) => s.items.length > 0);
   const blocked = plan?.blocked ?? [];
 
@@ -155,7 +158,7 @@ export const MobileWorkspaceTriage: React.FC<MobileWorkspaceTriageProps> = ({
         type="button"
         className="df-mw-check"
         data-testid="mobile-workspace-done-btn"
-        aria-label={`了结 ${item.title}`}
+        aria-label={t("exec.markDoneAria", { title: item.title })}
         onClick={(e) => {
           e.stopPropagation();
           void handleToggleDone(item);
@@ -169,7 +172,7 @@ export const MobileWorkspaceTriage: React.FC<MobileWorkspaceTriageProps> = ({
   if (sections.length === 0 && blocked.length === 0) {
     return (
       <div className="df-m-empty" data-testid="mobile-workspace-triage">
-        全部盘面暂无待推进项
+        {t("mobile.triageEmpty")}
       </div>
     );
   }
@@ -193,7 +196,7 @@ export const MobileWorkspaceTriage: React.FC<MobileWorkspaceTriageProps> = ({
             onClick={() => setShowBlocked((v) => !v)}
           >
             {showBlocked ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            <span>等待上游</span>
+            <span>{t("mobile.triageWaitingUpstream")}</span>
             <span className="df-ml-sec-count">{blocked.length}</span>
           </button>
           {showBlocked && <div className="df-ml-sheet is-done-sheet">{blocked.map(renderRow)}</div>}

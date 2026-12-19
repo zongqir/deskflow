@@ -140,7 +140,7 @@ export async function verifyDesktopCardMetaAndTags(cdp) {
 
   assert.equal(metaAndTags.pressed, "true", "TopBar Clock button must reflect active pressed state");
   assert.ok(
-    metaAndTags.taggedCreated && /^今天 \d{2}:\d{2}$/.test(metaAndTags.taggedCreated),
+    metaAndTags.taggedCreated && /^(今天|Today) \d{2}:\d{2}$/.test(metaAndTags.taggedCreated),
     `Expected T1 createdAt on cr-tagged after toggle ON: ${JSON.stringify(metaAndTags)}`
   );
   assert.equal(metaAndTags.longCreated, null, `T1 createdAt must yield when deadline exists: ${JSON.stringify(metaAndTags)}`);
@@ -179,12 +179,15 @@ export async function verifyMobileCardMetaAndTags(cdp) {
     longCreated: document.querySelector('[data-mobile-card-id="cr-long"] [data-testid="mobile-created-at"]')?.textContent?.trim() ?? null,
     taggedChips: Array.from(document.querySelectorAll('[data-mobile-card-id="cr-tagged"] .df-inline-tag')).map((el) => el.getAttribute('data-inline-tag')),
   })`);
-  assert.ok(st.taggedCreated && /^今天 \d{2}:\d{2}$/.test(st.taggedCreated), `Mobile outline must persist per-board T1 createdAt: ${JSON.stringify(st)}`);
+  assert.ok(
+    st.taggedCreated && /^(今天|Today) \d{2}:\d{2}$/.test(st.taggedCreated),
+    `Mobile outline must persist per-board T1 createdAt: ${JSON.stringify(st)}`
+  );
   assert.equal(st.longCreated, null, "Mobile outline T1 createdAt must yield to deadline");
   assert.deepEqual(st.taggedChips, ["#工作/体验"], "Mobile outline must render inline #tags cleanly");
 
   // Toggle OFF from Mobile ··· overflow menu -> immediately hides createdAt cleanly
-  await cdp.eval(`document.querySelector('[aria-label="更多"]')?.click()`);
+  await cdp.eval(`document.querySelector('[data-testid="mobile-more-btn"]')?.click()`);
   await cdp.waitForSelector('[data-testid="mobile-card-time-btn"]', 2500);
   await cdp.eval(`document.querySelector('[data-testid="mobile-card-time-btn"]')?.click()`);
   await sleep(160);

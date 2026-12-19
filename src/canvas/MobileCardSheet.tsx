@@ -11,8 +11,9 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { MOBILE_ORB_SPECS } from "../../shared/orbSpecs.js";
+import { getMobileOrbSpecs } from "../../shared/orbSpecs.js";
 import { resolveCardDeadlineView } from "../../shared/deadline.js";
+import { useI18n } from "../hooks/useLocale.js";
 import type { CardNode, OrbKind } from "../../shared/types.js";
 import { computeNestedRadar } from "../domain/layerTree.js";
 import { useAnimatedValue } from "../hooks/useAnimatedMount.js";
@@ -69,6 +70,8 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
   onCreateAtCenter,
   onToggleZoom,
 }) => {
+  const { locale, t } = useI18n();
+  const mobileOrbSpecs = getMobileOrbSpecs(locale);
   const trayPresence = useAnimatedValue(!editingId ? selectedNode : null, 110);
 
   if (editingId) {
@@ -86,7 +89,7 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
           onClick={() => (document.activeElement as HTMLElement | null)?.blur()}
         >
           <Check size={13.5} strokeWidth={2.3} />
-          <span>完成</span>
+          <span>{t("common.done")}</span>
         </button>
         <button
           type="button"
@@ -96,7 +99,7 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
           onClick={onSpawnEditingChild}
         >
           <GitBranchPlus size={13.5} strokeWidth={2} />
-          <span>生子</span>
+          <span>{t("mobile.sheetBranch")}</span>
         </button>
         <button
           type="button"
@@ -104,7 +107,7 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => onCancelEdit(editingId)}
         >
-          <span>取消</span>
+          <span>{t("common.cancel")}</span>
         </button>
       </div>
     );
@@ -114,7 +117,7 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
   if (activeNode) {
     const shape = activeNode.shape ?? "rect";
     const radar = computeNestedRadar(activeNode.children);
-    const dueInfo = resolveCardDeadlineView(activeNode.deadline, activeNode.done);
+    const dueInfo = resolveCardDeadlineView(activeNode.deadline, activeNode.done, undefined, locale);
     const spotlightActive = spotlightNodeId === activeNode.id;
 
     return (
@@ -126,7 +129,7 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
           className="df-msel-tray"
           data-testid="mobile-canvas-bar"
           role="region"
-          aria-label="当前选中卡片操作"
+          aria-label={t("node.actionsAria")}
           onPointerDown={(e) => e.stopPropagation()}
           onDoubleClick={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
@@ -139,7 +142,7 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
               onClick={() => onStartEdit(activeNode.id)}
             >
               <Edit3 size={13.5} strokeWidth={2} />
-              <span>编辑</span>
+              <span>{t("common.edit")}</span>
             </button>
 
             <button
@@ -152,7 +155,7 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
               }}
             >
               <Layers size={13.5} strokeWidth={1.95} />
-              <span>{radar.total > 0 ? `子空间 ${radar.total}` : "子空间"}</span>
+              <span>{radar.total > 0 ? t("mobile.sheetSubCount", { count: radar.total }) : t("mobile.sheetSub")}</span>
             </button>
 
             <button
@@ -165,7 +168,7 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
               }}
             >
               <Calendar size={13.5} strokeWidth={1.95} />
-              <span>{dueInfo ? dueInfo.text : "截止"}</span>
+              <span>{dueInfo ? dueInfo.text : t("mobile.sheetDue")}</span>
             </button>
 
             <div className="df-msel-end">
@@ -174,7 +177,7 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
                   type="button"
                   className={`df-msel-ico${spotlightActive ? " is-active" : ""}`}
                   data-testid="mcanvas-spotlight"
-                  aria-label="因果聚焦"
+                  aria-label={t("node.causalFocus")}
                   aria-pressed={spotlightActive}
                   onClick={() => {
                     hapticTap(7);
@@ -188,7 +191,7 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
                 type="button"
                 className="df-msel-ico"
                 data-testid="mcanvas-shape"
-                aria-label="切换卡片形态"
+                aria-label={t("mobile.sheetToggleShape")}
                 onClick={() => {
                   hapticTap(7);
                   onCycleShape(activeNode.id);
@@ -201,7 +204,7 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
                   type="button"
                   className="df-msel-ico"
                   data-testid="mcanvas-transfer"
-                  aria-label="移至其他盘"
+                  aria-label={t("multi.move")}
                   onClick={() => {
                     hapticTap(7);
                     onTransferNode(activeNode.id);
@@ -214,7 +217,7 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
                 type="button"
                 className="df-msel-ico danger"
                 data-testid="mcanvas-delete"
-                aria-label="删除卡片"
+                aria-label={t("mobile.sheetDeleteCard")}
                 onClick={() => {
                   hapticTap(12);
                   onDeleteNode(activeNode.id);
@@ -226,7 +229,7 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
           </div>
 
           <div className="df-msel-orbs">
-            {MOBILE_ORB_SPECS.map((spec) => {
+            {mobileOrbSpecs.map((spec) => {
               const isAttached = attachedOrbs.has(spec.kind);
               return (
                 <React.Fragment key={spec.kind}>
@@ -266,7 +269,7 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
           className={`df-mobile-zoom-pill${isLost ? " is-lost" : ""}`}
           data-testid="mobile-canvas-zoom-btn"
           data-lost={isLost ? "1" : "0"}
-          title="一键复位居中 / 切换适读缩放"
+          title={t("mobile.sheetFitToggle")}
           onPointerDown={(e) => e.stopPropagation()}
           onDoubleClick={(e) => e.stopPropagation()}
           onClick={(e) => {
@@ -276,7 +279,7 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
           }}
         >
           <LocateFixed size={13} strokeWidth={2} />
-          <span>复位</span>
+          <span>{t("mobile.sheetReset")}</span>
           <span className="df-mz-sep" aria-hidden="true">·</span>
           <span data-testid="mobile-zoom-pct">{Math.round(scale * 100)}%</span>
         </button>
@@ -285,7 +288,7 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
         type="button"
         className="df-mobile-fab"
         data-testid="mobile-canvas-fab"
-        aria-label="新增卡片"
+        aria-label={t("mobile.sheetAddCard")}
         onPointerDown={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
         onClick={(e) => {

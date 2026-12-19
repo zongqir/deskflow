@@ -7,6 +7,7 @@ import type { BoardBacklink } from "../../shared/types.js";
 import type { CanvasLens, LayerBreadcrumb, LayerTopologyAnalysis, PortalReturnEntry } from "../domain/index.js";
 import { THEMES, THEME_META_COLORS, type ThemeId } from "../hooks/themeDefs.js";
 import { snapshotDomRect, useFloatingAnchor, type AnchorBox } from "../hooks/useFloatingAnchor.js";
+import { useI18n } from "../hooks/useLocale.js";
 import { formatModKbd, useWarmTooltip } from "../hooks/useWarmTooltip.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import { useBoardPrefsStore, useShowCardTime } from "../store/useBoardPrefsStore.js";
@@ -110,6 +111,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   backlinks,
   onJumpBacklink,
 }) => {
+  const { t } = useI18n();
   const crumbOrbTarget = useUiTransientStore((s) => s.crumbOrbTarget);
   const promoteTargetDepth = useUiTransientStore((s) => s.promoteTargetDepth);
   const mobileTitleVisible = useUiTransientStore((s) => s.mobileListScrolled);
@@ -193,25 +195,19 @@ export const TopBar: React.FC<TopBarProps> = ({
   }
 
   const aiLabel = aiBusy
-    ? onCancelAiJob
-      ? "点击取消推演"
-      : "AI 推演中"
-    : aiExpandTargetTitle
-      ? "AI 拆解"
-      : "AI 画盘";
+    ? (onCancelAiJob ? t("topbar.aiCancel") : t("topbar.aiBusy"))
+    : (aiExpandTargetTitle ? t("topbar.aiExpand") : t("topbar.aiCompose"));
   const aiBusyText =
-    aiBusyStage === "compiling" ? "编译中" : aiBusyStage === "retrying" ? "修正中" : "推演中";
+    aiBusyStage === "compiling" ? t("topbar.aiCompiling") : aiBusyStage === "retrying" ? t("topbar.aiRetrying") : t("topbar.aiThinking");
   const lensLabel =
     canvasLens === "frontier"
-      ? "退出前沿"
+      ? t("topbar.lensExitFrontier")
       : canvasLens === "focus" && layerTopology?.hasDependencyFlow
-        ? "推进前沿"
-        : canvasLens === "focus"
-          ? "恢复全览"
-          : "聚焦重点";
-  const layoutLabel = selectedCount >= 2 ? "局部整理" : "自动整理";
+        ? t("topbar.lensFrontier")
+        : canvasLens === "focus" ? t("topbar.lensAll") : t("topbar.lensFocus");
+  const layoutLabel = selectedCount >= 2 ? t("topbar.layoutPartial") : t("topbar.layoutAuto");
   const saveLabel =
-    saveState === "saving" ? "正在同步" : saveState === "error" ? "保存失败" : "已保存";
+    saveState === "saving" ? t("topbar.saveSaving") : saveState === "error" ? t("topbar.saveError") : t("topbar.saveSaved");
 
   return (
     <>
@@ -228,13 +224,13 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             className="df-icon-btn"
-            {...leftTip.bindTip("盘面抽屉")}
+            {...leftTip.bindTip(t("topbar.drawer"))}
             onClick={onToggleDrawer}
           >
             <Menu size={14} strokeWidth={1.85} />
           </button>
 
-          <nav className="df-crumbs" aria-label="层级导航">
+          <nav className="df-crumbs" aria-label={t("topbar.navAria")}>
             {crumbs.map((c, idx) => {
               const isCurrent = idx === crumbs.length - 1;
               return (
@@ -245,7 +241,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                     data-crumb-current={isCurrent && c.node ? "1" : undefined}
                     data-crumb-depth={!isCurrent ? String(idx) : undefined}
                     className={`df-crumb-btn${isCurrent ? " current" : ""}${isCurrent && crumbOrbTarget ? " orb-target" : ""}${!isCurrent && promoteTargetDepth === idx ? " drop-promote" : ""}`}
-                    aria-label={isCurrent ? c.title : `返回 ${c.title}`}
+                    aria-label={isCurrent ? c.title : t("topbar.backTo", { title: c.title })}
                     onClick={() => {
                       if (!isCurrent) onJumpDepth(idx);
                       else if (c.node) onClickCurrentCrumb();
@@ -288,7 +284,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             className="df-topbar-portal-return"
             data-testid="topbar-portal-return"
-            title={`返回源盘「${portalReturn.boardName}」`}
+            title={t("topbar.returnSource", { name: portalReturn.boardName })}
             onClick={onReturnPortalSource}
           >
             <ArrowLeft size={12.5} strokeWidth={2.1} />
@@ -304,7 +300,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             data-testid="topbar-backlinks-btn"
             aria-haspopup="menu"
             aria-expanded={backlinksOpen}
-            title={`被 ${backlinks.length} 处其他画布引用`}
+            title={t("topbar.backlinksTip", { count: backlinks.length })}
             onClick={(e) => {
               if (backlinksOpen) closeBacklinks();
               else setBacklinksAnchor(snapshotDomRect(e.currentTarget.getBoundingClientRect()));
@@ -325,7 +321,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           ref={rightBarRef}
           className="df-pill-bar"
           role="toolbar"
-          aria-label="画布工具"
+          aria-label={t("topbar.toolsAria")}
           data-testid="topbar-island"
           onMouseLeave={rightTip.handleLeave}
         >
@@ -380,7 +376,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             className={`df-icon-btn${showCardTime ? " active" : ""}`}
             data-testid="topbar-card-time-btn"
             aria-pressed={showCardTime}
-            {...rightTip.bindTip(showCardTime ? "隐藏卡片时间" : "显示卡片时间")}
+            {...rightTip.bindTip(showCardTime ? t("topbar.hideCardTime") : t("topbar.showCardTime"))}
             onClick={() => useBoardPrefsStore.getState().toggleBoardShowCardTime()}
           >
             <Clock size={14} strokeWidth={1.85} />
@@ -393,7 +389,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               data-testid="topbar-exec-btn"
               data-open={execPanelOpen ? "true" : "false"}
               aria-pressed={execPanelOpen}
-              {...rightTip.bindTip(execPanelOpen ? "收起总览" : "总览", formatModKbd("\\"))}
+              {...rightTip.bindTip(execPanelOpen ? t("topbar.collapseOverview") : t("topbar.overview"), formatModKbd("\\"))}
               onClick={onToggleExecPanel}
             >
               <ListChecks size={14} strokeWidth={1.85} />
@@ -404,7 +400,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             className="df-icon-btn"
             data-testid="topbar-search-btn"
-            {...rightTip.bindTip("搜索", formatModKbd("K"))}
+            {...rightTip.bindTip(t("common.search"), formatModKbd("K"))}
             onClick={onOpenCommandPalette}
           >
             <Search size={14} strokeWidth={1.9} />
@@ -417,7 +413,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             data-testid="topbar-more-btn"
             aria-haspopup="menu"
             aria-expanded={moreOpen}
-            {...rightTip.bindTip("更多")}
+            {...rightTip.bindTip(t("common.more"))}
             onClick={(e) => {
               rightTip.dismissTip();
               if (moreOpen) {
@@ -453,7 +449,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           style={backlinksFloat.style}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <div className="df-backlinks-head">被以下画布引用</div>
+          <div className="df-backlinks-head">{t("topbar.backlinksHead")}</div>
           <div className="df-backlinks-list">
             {backlinks.map((bl) => (
               <button

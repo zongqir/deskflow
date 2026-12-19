@@ -13,6 +13,7 @@ import type {
   Weight,
 } from "../../shared/types.js";
 import { parseCardDeepLink } from "../../shared/deepLink.js";
+import { t } from "../../shared/i18n/index.js";
 import { htmlToPlainText } from "../../shared/markdown.js";
 
 export interface ResolvedPortalView {
@@ -67,7 +68,7 @@ function findNodeInBoardTree(
     for (const n of layer.nodes) {
       if (n.id === targetNodeId) return { node: n, path: [...curPath], trail: [...curTrail] };
       if (n.children.nodes.length > 0) {
-        const label = n.title || htmlToPlainText(n.html).split("\n")[0]?.trim() || "卡片";
+        const label = n.title || htmlToPlainText(n.html).split("\n")[0]?.trim() || t("common.card");
         const found = walk(n.children, [...curPath, n.id], [...curTrail, label]);
         if (found) return found;
       }
@@ -125,7 +126,7 @@ export function buildOfflineBoardRelations(
           ref: n.portal,
           path: [...path],
           nodeId: n.id,
-          title: n.title || n.portal.fallbackTitle || "传送门",
+          title: n.title || n.portal.fallbackTitle || t("common.portal"),
         });
       }
       if (n.children.nodes.length > 0) collectPortals(n.children, [...path, n.id], out);
@@ -194,7 +195,7 @@ export function buildOfflineBoardRelations(
       nodeId: found.node.id,
       status: baseStatus,
       boardName: dst.name,
-      cardTitle: found.node.title || htmlToPlainText(found.node.html).split("\n")[0]?.trim() || "空白卡片",
+      cardTitle: found.node.title || htmlToPlainText(found.node.html).split("\n")[0]?.trim() || t("common.blankCard"),
       cardPath: found.path,
       cardTrail: found.trail,
       cardWeight: found.node.weight,
@@ -223,8 +224,8 @@ export function resolvePortalView(
     const done = rel.doneCount ?? boardSummary?.doneCount ?? 0;
     const title =
       kind === "card"
-        ? rel.cardTitle || ref.fallbackTitle || "已移除卡片"
-        : rel.boardName || boardSummary?.name || ref.fallbackTitle || "已移除画布";
+        ? rel.cardTitle || ref.fallbackTitle || t("portal.removedCard")
+        : rel.boardName || boardSummary?.name || ref.fallbackTitle || t("portal.removedBoard");
     return {
       key,
       boardId: ref.boardId,
@@ -277,7 +278,7 @@ export function resolvePortalView(
     ...(ref.nodeId ? { nodeId: ref.nodeId } : {}),
     kind,
     status: "missing",
-    title: ref.fallbackTitle || (kind === "card" ? "已移除卡片" : "已移除画布"),
+    title: ref.fallbackTitle || (kind === "card" ? t("portal.removedCard") : t("portal.removedBoard")),
     totalCount: 0,
     doneCount: 0,
     coreCount: 0,

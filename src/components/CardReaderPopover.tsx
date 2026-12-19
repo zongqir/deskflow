@@ -12,6 +12,7 @@ import { usePresenceExiting } from "../hooks/useAnimatedMount.js";
 import { useFloatingAnchor, type AnchorBox } from "../hooks/useFloatingAnchor.js";
 import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss.js";
 import { useDayKey } from "../store/useBoardStore.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 export interface CardReaderPopoverProps {
   node: CardNode;
@@ -41,6 +42,7 @@ export const CardReaderPopover: React.FC<CardReaderPopoverProps> = ({
   onEnterSubCanvas,
   onOpenDeadline,
 }) => {
+  const { locale, t } = useI18n();
   const exiting = usePresenceExiting();
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
@@ -59,12 +61,12 @@ export const CardReaderPopover: React.FC<CardReaderPopoverProps> = ({
   const todayDate = useMemo(() => parseIsoDate(dayKey) ?? new Date(), [dayKey]);
   const radar = useMemo(() => computeNestedRadar(node.children), [node.children]);
   const dueInfo = useMemo(
-    () => resolveCardDeadlineView(node.deadline, node.done, todayDate),
-    [node.deadline, node.done, todayDate]
+    () => resolveCardDeadlineView(node.deadline, node.done, todayDate, locale),
+    [locale, node.deadline, node.done, todayDate]
   );
   const createdInfo = useMemo(
-    () => formatCardCreatedAt(node.createdAt, todayDate),
-    [node.createdAt, todayDate]
+    () => formatCardCreatedAt(node.createdAt, todayDate, locale),
+    [locale, node.createdAt, todayDate]
   );
 
   const { floatingRef, style } = useFloatingAnchor<HTMLDivElement>({
@@ -134,15 +136,15 @@ export const CardReaderPopover: React.FC<CardReaderPopoverProps> = ({
   const renderGlyph = () => {
     if (node.done) {
       return (
-        <span className="df-glyph df-glyph-done" aria-label="已了结">
+        <span className="df-glyph df-glyph-done" aria-label={t("orb.done.label")}>
           <Check size={10.5} strokeWidth={2.8} aria-hidden="true" />
         </span>
       );
     }
-    if (node.flow === "active") return <span className="df-glyph df-glyph-active" aria-label="在推" />;
-    if (node.flow === "fuzzy") return <span className="df-glyph df-glyph-fuzzy" aria-label="模糊" />;
-    if (node.flow === "waiting") return <span className="df-glyph df-glyph-waiting" aria-label="阻塞" />;
-    if (node.weight === 1) return <span className="df-glyph df-glyph-core" aria-label="核心" />;
+    if (node.flow === "active") return <span className="df-glyph df-glyph-active" aria-label={t("orb.active.short")} />;
+    if (node.flow === "fuzzy") return <span className="df-glyph df-glyph-fuzzy" aria-label={t("orb.fuzzy.short")} />;
+    if (node.flow === "waiting") return <span className="df-glyph df-glyph-waiting" aria-label={t("orb.waiting.short")} />;
+    if (node.weight === 1) return <span className="df-glyph df-glyph-core" aria-label={t("orb.core.short")} />;
     return <span className="df-reader-dot-plain" aria-hidden="true" />;
   };
 
@@ -177,7 +179,7 @@ export const CardReaderPopover: React.FC<CardReaderPopoverProps> = ({
           </button>
         )}
         {createdInfo && (
-          <span className="df-reader-created" title={`创建于 ${createdInfo.fullText}`}>
+          <span className="df-reader-created" title={t("time.createdAt", { time: createdInfo.fullText })}>
             {createdInfo.fullText}
           </span>
         )}
@@ -188,8 +190,8 @@ export const CardReaderPopover: React.FC<CardReaderPopoverProps> = ({
           type="button"
           className={`df-reader-act${copied ? " is-copied" : ""}`}
           data-testid="reader-copy-btn"
-          aria-label={copied ? "已复制" : "复制全文"}
-          title={copied ? "已复制" : "复制全文"}
+          aria-label={copied ? t("common.copied") : t("reader.copyFull")}
+          title={copied ? t("common.copied") : t("reader.copyFull")}
           onClick={handleCopy}
         >
           {copied ? <Check size={13.5} strokeWidth={2.2} /> : <Copy size={13.5} strokeWidth={1.85} />}
@@ -198,20 +200,20 @@ export const CardReaderPopover: React.FC<CardReaderPopoverProps> = ({
           type="button"
           className="df-reader-act is-labeled"
           data-testid="reader-edit-btn"
-          aria-label="编辑卡片"
+          aria-label={t("reader.editCard")}
           onClick={() => {
             onClose();
             onStartEdit(node.id);
           }}
         >
           <Edit3 size={13} strokeWidth={1.9} aria-hidden="true" />
-          <span>编辑</span>
+          <span>{t("common.edit")}</span>
         </button>
         <button
           type="button"
           className="df-reader-act"
           data-testid="reader-close-btn"
-          aria-label="关闭全文"
+          aria-label={t("reader.close")}
           onClick={onClose}
         >
           <X size={14.5} strokeWidth={1.95} />
@@ -261,7 +263,7 @@ export const CardReaderPopover: React.FC<CardReaderPopoverProps> = ({
           role="dialog"
           aria-modal="true"
           aria-hidden={exiting || undefined}
-          aria-label={node.title ? `全文：${node.title}` : "卡片全文"}
+          aria-label={node.title ? t("reader.ariaTitled", { title: node.title }) : t("reader.ariaDefault")}
           {...sheetSwipeProps}
           onPointerDown={(e) => {
             e.stopPropagation();
@@ -288,7 +290,7 @@ export const CardReaderPopover: React.FC<CardReaderPopoverProps> = ({
       data-sheet="desktop"
       role="dialog"
       aria-hidden={exiting || undefined}
-      aria-label={node.title ? `全文：${node.title}` : "卡片全文"}
+      aria-label={node.title ? t("reader.ariaTitled", { title: node.title }) : t("reader.ariaDefault")}
       style={style}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setLocale } from "../shared/i18n/index.js";
 import { createStarterBoard } from "../shared/starterBoard.js";
 import { estimateCardBox } from "../src/domain/cardBox.js";
 import {
@@ -6,6 +7,7 @@ import {
   enterDemoMode,
   exitDemoMode,
   isDemoMode,
+  refreshDemoStarterForLocale,
   resetDemoSandbox,
 } from "../src/api/demoSandbox.js";
 
@@ -17,50 +19,58 @@ function boxesOverlap(
 }
 
 describe("createStarterBoard", () => {
-  it("builds a zero-overlap onboarding tree showcasing key flow, orbs, and sub-canvas", () => {
-    const board = createStarterBoard("starter-test", new Date("2026-12-19T12:00:00Z"));
-    expect(board.schemaVersion).toBe(2);
-    expect(board.name).toBe("上手试试看");
-    expect(board.root.nodes.length).toBe(11);
-    expect(board.root.edges.length).toBeGreaterThanOrEqual(5);
-    expect(board.root.frames?.length).toBe(1);
-    const selfHostFrame = board.root.frames![0];
-    expect(selfHostFrame.id).toBe("f-selfhost");
+  it.each([
+    ["en", "Quick Start"],
+    ["zh-CN", "上手试试看"],
+  ] as const)(
+    "builds a zero-overlap %s onboarding tree showcasing key flow, orbs, and sub-canvas",
+    (locale, expectedName) => {
+      const board = createStarterBoard("starter-test", new Date("2026-12-19T12:00:00Z"), locale);
+      expect(board.schemaVersion).toBe(2);
+      expect(board.name).toBe(expectedName);
+      expect(board.root.nodes.length).toBe(11);
+      expect(board.root.edges.length).toBeGreaterThanOrEqual(5);
+      expect(board.root.frames?.length).toBe(1);
+      const selfHostFrame = board.root.frames![0];
+      expect(selfHostFrame.id).toBe("f-selfhost");
 
-    // Every pair of root cards must have generous AABB clearance (zero initial overlap)
-    const boxes = board.root.nodes.map((n) => ({ id: n.id, frameId: n.frameId, ...estimateCardBox(n) }));
-    for (let i = 0; i < boxes.length; i += 1) {
-      for (let j = i + 1; j < boxes.length; j += 1) {
-        expect(boxesOverlap(boxes[i], boxes[j])).toBe(false);
+      // Every pair of root cards must have generous AABB clearance (zero initial overlap)
+      const boxes = board.root.nodes.map((n) => ({ id: n.id, frameId: n.frameId, ...estimateCardBox(n) }));
+      for (let i = 0; i < boxes.length; i += 1) {
+        for (let j = i + 1; j < boxes.length; j += 1) {
+          expect(boxesOverlap(boxes[i], boxes[j])).toBe(false);
+        }
+        // External cards must never collide with the self-host StageFrame shell
+        if (boxes[i].frameId !== selfHostFrame.id) {
+          expect(boxesOverlap(boxes[i], selfHostFrame)).toBe(false);
+        }
       }
-      // External cards must never collide with the self-host StageFrame shell
-      if (boxes[i].frameId !== selfHostFrame.id) {
-        expect(boxesOverlap(boxes[i], selfHostFrame)).toBe(false);
-      }
+
+      // Must cover all 4 core triage/optical states + nested subcanvas
+      expect(board.root.nodes.some((n) => n.weight === 1 && n.flow === "active")).toBe(true);
+      expect(board.root.nodes.some((n) => n.flow === "fuzzy" && Boolean(n.deadline))).toBe(true);
+      expect(board.root.nodes.some((n) => n.flow === "waiting")).toBe(true);
+      expect(board.root.nodes.some((n) => n.done)).toBe(true);
+      expect(board.root.nodes.some((n) => n.weight === -1)).toBe(true);
+      const subNode = board.root.nodes.find((n) => n.id === "n-sub");
+      expect(subNode?.children.nodes.length).toBe(2);
     }
-
-    // Must cover all 4 core triage/optical states + nested subcanvas
-    expect(board.root.nodes.some((n) => n.weight === 1 && n.flow === "active")).toBe(true);
-    expect(board.root.nodes.some((n) => n.flow === "fuzzy" && Boolean(n.deadline))).toBe(true);
-    expect(board.root.nodes.some((n) => n.flow === "waiting")).toBe(true);
-    expect(board.root.nodes.some((n) => n.done)).toBe(true);
-    expect(board.root.nodes.some((n) => n.weight === -1)).toBe(true);
-    const subNode = board.root.nodes.find((n) => n.id === "n-sub");
-    expect(subNode?.children.nodes.length).toBe(2);
-  });
+  );
 });
 
 describe("demoSandbox runtime", () => {
   beforeEach(() => {
+    setLocale("en");
     exitDemoMode({ updateUrl: false });
     resetDemoSandbox();
   });
 
   afterEach(() => {
+    setLocale("en");
     exitDemoMode({ updateUrl: false });
   });
 
-  it("toggles demo mode cleanly and supports full local CRUD, search, triage, and reset", async () => {
+  it("toggles demo mode cleanly, syncs untouched starter across locales, and supports CRUD/search/triage/reset", async () => {
     expect(isDemoMode()).toBe(false);
     enterDemoMode({ updateUrl: false });
     expect(isDemoMode()).toBe(true);
@@ -69,12 +79,19 @@ describe("demoSandbox runtime", () => {
     expect(boot.authenticated).toBe(true);
     expect(boot.user?.id).toBe("demo");
     expect(boot.board?.id).toBe("demo-starter");
+    expect(boot.board?.name).toBe("Quick Start");
     expect(boot.aiStatus?.enabled).toBe(false);
 
-    // Save mutation persists and bumps rev
+    // Switching locale on an untouched starter board seamlessly translates it
+    setLocale("zh-CN");
+    const syncedZh = refreshDemoStarterForLocale("zh-CN");
+    expect(syncedZh?.board.name).toBe("上手试试看");
+
+    // Save mutation persists and bumps rev (and protects user edits from locale overwrite)
     const edited = await demoApi.saveBoard("demo-starter", { name: "我的草稿试玩" });
     expect(edited.board.name).toBe("我的草稿试玩");
     expect(edited.board.rev).toBe(2);
+    expect(refreshDemoStarterForLocale("en")).toBeNull();
 
     // Search hits nested sub-canvas card and quick-done toggles it
     const sr = await demoApi.search("面包屑");
@@ -100,10 +117,15 @@ describe("demoSandbox runtime", () => {
     const listAfterDelete = await demoApi.listBoards();
     expect(listAfterDelete.boards.length).toBe(1);
 
-    // Reset restores clean starter board
-    const reset = resetDemoSandbox();
-    expect(reset.board.name).toBe("上手试试看");
-    expect(reset.board.rev).toBe(1);
+    // Reset restores clean starter board matching active locale
+    const resetZh = resetDemoSandbox();
+    expect(resetZh.board.name).toBe("上手试试看");
+    expect(resetZh.board.rev).toBe(1);
+
+    setLocale("en");
+    const resetEn = resetDemoSandbox();
+    expect(resetEn.board.name).toBe("Quick Start");
+    expect(resetEn.board.rev).toBe(1);
 
     exitDemoMode({ updateUrl: false });
     expect(isDemoMode()).toBe(false);

@@ -215,6 +215,9 @@
   background: transparent;
   box-shadow: none;
 }
+.df-mobile-locale-seg {
+  margin-top: 6px;
+}
 
 /* ==================== Unified Bottom Inspector + Optical Tray ==================== */
 .df-msel-tray {

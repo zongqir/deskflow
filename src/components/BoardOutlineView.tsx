@@ -12,6 +12,8 @@ import {
   type BoardOutlineRow,
 } from "../domain/boardOutline.js";
 import { BoardSweptLogSection } from "./BoardSweptLogSection.js";
+import { joinList } from "../../shared/i18n/index.js";
+import { useI18n } from "../hooks/useLocale.js";
 
 interface BoardOutlineViewProps {
   boardId: string;
@@ -44,6 +46,7 @@ export const BoardOutlineView: React.FC<BoardOutlineViewProps> = ({
   onEnterSubCanvasAtPath,
   onToggleDone,
 }) => {
+  const { locale, t } = useI18n();
   const [collapsedByBoard, setCollapsedByBoard] = useState<Record<string, Set<string>>>(() => ({
     [boardId]: computeInitialOutlineCollapsed(model),
   }));
@@ -189,7 +192,7 @@ export const BoardOutlineView: React.FC<BoardOutlineViewProps> = ({
               type="button"
               className="df-ol-toggle"
               data-testid="outline-toggle-btn"
-              aria-label={isCollapsed ? `展开「${row.title}」` : `收起「${row.title}」`}
+              aria-label={isCollapsed ? t("outline.expandAria", { title: row.title }) : t("outline.collapseAria", { title: row.title })}
               aria-expanded={!isCollapsed}
               onClick={(e) => {
                 e.stopPropagation();
@@ -209,7 +212,7 @@ export const BoardOutlineView: React.FC<BoardOutlineViewProps> = ({
           <button
             type="button"
             className="df-ol-main"
-            title={row.frameId ? `定位到阶段「${row.title}」` : row.title}
+            title={row.frameId ? t("outline.locateStage", { title: row.title }) : row.title}
             onClick={() => {
               if (row.frameId) onJumpToStage(row.path, row.frameId);
               else if (row.hasChildren) handleToggleRow(row.id);
@@ -270,7 +273,11 @@ export const BoardOutlineView: React.FC<BoardOutlineViewProps> = ({
             type="button"
             className="df-ol-toggle"
             data-testid="outline-toggle-btn"
-            aria-label={isCollapsed ? `展开「${row.title}」` : `收起「${row.title}」`}
+            aria-label={
+              isCollapsed
+                ? t("outline.expandAria", { title: row.title })
+                : t("outline.collapseAria", { title: row.title })
+            }
             aria-expanded={!isCollapsed}
             onClick={(e) => {
               e.stopPropagation();
@@ -290,7 +297,7 @@ export const BoardOutlineView: React.FC<BoardOutlineViewProps> = ({
         <button
           type="button"
           className="df-ol-main"
-          title={row.hasSubCanvas ? `${row.title}（双击进入子画布）` : row.title}
+          title={row.hasSubCanvas ? t("outline.enterSubHint", { title: row.title }) : row.title}
           onClick={() => row.nodeId && onJumpToNode(row.path, row.nodeId)}
           onDoubleClick={() => {
             if (row.hasSubCanvas && row.nodeId) onEnterSubCanvasAtPath(row.path, row.nodeId);
@@ -322,7 +329,7 @@ export const BoardOutlineView: React.FC<BoardOutlineViewProps> = ({
           {firstExtra && (
             <span
               className="df-ol-ref"
-              title={`同时关联自：${row.extraUpstream!.map((u) => u.title).join("、")}`}
+              title={t("outline.alsoLinked", { titles: joinList(row.extraUpstream!.map((u) => u.title), locale) })}
             >
               ←{firstExtra.title}
             </span>
@@ -348,8 +355,8 @@ export const BoardOutlineView: React.FC<BoardOutlineViewProps> = ({
               type="button"
               className="df-ol-check"
               data-testid="outline-done-btn"
-              title={row.done ? `重开「${row.title}」` : `了结「${row.title}」`}
-              aria-label={row.done ? `重开「${row.title}」` : `了结「${row.title}」`}
+              title={row.done ? t("exec.reopenAria", { title: row.title }) : t("exec.markDoneAria", { title: row.title })}
+              aria-label={row.done ? t("exec.reopenAria", { title: row.title }) : t("exec.markDoneAria", { title: row.title })}
               onClick={(e) => {
                 e.stopPropagation();
                 onToggleDone(row.path, row.nodeId!);
@@ -386,8 +393,8 @@ export const BoardOutlineView: React.FC<BoardOutlineViewProps> = ({
         type="button"
         className="df-ol-check"
         data-testid="outline-done-btn"
-        title={`重开「${item.title}」`}
-        aria-label={`重开「${item.title}」`}
+        title={t("exec.reopenAria", { title: item.title })}
+        aria-label={t("exec.reopenAria", { title: item.title })}
         onClick={(e) => {
           e.stopPropagation();
           onToggleDone(item.path, item.nodeId);
@@ -404,7 +411,7 @@ export const BoardOutlineView: React.FC<BoardOutlineViewProps> = ({
     <div className="df-ol-wrap" data-testid="outline-tree">
       {model.presets.length > 0 && (
         <div className="df-ol-toolbar" data-testid="outline-fold-bar">
-          <div className="df-ol-presets" role="group" aria-label="展开层级">
+          <div className="df-ol-presets" role="group" aria-label={t("outline.depthAria")}>
             {model.presets.map((preset) => (
               <button
                 key={preset.id}
@@ -427,7 +434,7 @@ export const BoardOutlineView: React.FC<BoardOutlineViewProps> = ({
       <div ref={scrollRef} className="df-ol-scroll">
         {isEmpty ? (
           <div className="df-exec-empty" data-testid="outline-empty">
-            当前盘面暂无卡片
+            {t("outline.emptyBoard")}
           </div>
         ) : (
           <>
@@ -447,7 +454,7 @@ export const BoardOutlineView: React.FC<BoardOutlineViewProps> = ({
                   ) : (
                     <ChevronRight size={12.5} strokeWidth={2} />
                   )}
-                  <span className="df-exec-section-label">已了结</span>
+                  <span className="df-exec-section-label">{t("mobile.doneSection")}</span>
                   <span className="df-exec-section-count">{model.doneItems.length}</span>
                 </button>
                 {doneExpanded && model.doneItems.map(renderDoneItem)}

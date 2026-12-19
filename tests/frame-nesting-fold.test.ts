@@ -139,17 +139,17 @@ describe("2-layer StageFrame nesting invariants", () => {
 
   it("rotates low-saturation auto tints and generates neutral non-colliding fallback titles", () => {
     const f1 = makeFrame("f1", buildDefaultStageFrameTitle([]), { tint: pickAutoStageFrameTint([]) });
-    expect(f1.title).toBe("区域 1");
+    expect(f1.title).toBe("Zone 1");
     expect(f1.tint).toBe("sky");
 
     const f2 = makeFrame("f2", buildDefaultStageFrameTitle([f1]), { tint: pickAutoStageFrameTint([f1]) });
-    expect(f2.title).toBe("区域 2");
+    expect(f2.title).toBe("Zone 2");
     expect(f2.tint).toBe("mint");
 
     // When the previous frame manually has the next rotation tint, skip it so adjacent frames never clash
-    const forced = makeFrame("f3", "区域 3", { tint: "amber" });
+    const forced = makeFrame("f3", "Zone 3", { tint: "amber" });
     expect(pickAutoStageFrameTint([f1, f2, forced])).not.toBe("amber");
-    expect(buildDefaultStageFrameTitle([f1, forced])).toBe("区域 4");
+    expect(buildDefaultStageFrameTitle([f1, forced])).toBe("Zone 4");
   });
 
   it("tightens top padding on untitled StageFrames and borrows concise first-card summaries", () => {
@@ -205,7 +205,7 @@ describe("2-layer StageFrame nesting invariants", () => {
 
     const emptyStats = computeStageFrameStats(layer, "u-empty");
     expect(resolveStageFrameDisplayTitle(layer.frames![3], emptyStats)).toEqual({
-      text: "空分组",
+      text: "Empty group",
       isFallback: true,
     });
   });

@@ -1,4 +1,5 @@
 import type { Board, CanvasLayer, CardNode, FlowState } from "../../shared/types.js";
+import { t } from "../../shared/i18n/index.js";
 import type {
   WorkspaceTriageBucket,
   WorkspaceTriageItem,
@@ -62,8 +63,8 @@ export interface BoardExecutionPlan {
 }
 
 function cardLabel(node: CardNode): string {
-  const t = node.title.trim();
-  return t.length > 0 ? t : "未命名卡片";
+  const txt = node.title.trim();
+  return txt.length > 0 ? txt : t("common.untitledCard");
 }
 
 function compareOptionalDiffDays(a?: number, b?: number): number {
@@ -217,7 +218,7 @@ function collectBoardExecutionItems(
           : ancestorBlocked && ancestorBlockerTitle
             ? [ancestorBlockerTitle]
             : isWaiting
-              ? ["外部阻塞"]
+              ? [t("common.externalBlocker")]
               : [];
 
       items.push({
