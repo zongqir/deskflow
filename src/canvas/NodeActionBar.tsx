@@ -11,6 +11,7 @@ import { useAnimatedValue } from "../hooks/useAnimatedMount.js";
 import type { SingleBarLayout } from "./canvasGeometry.js";
 import { NodeMorePopover } from "./NodeMorePopover.js";
 import { useI18n } from "../hooks/useLocale.js";
+import { useDayKey } from "../store/useBoardStore.js";
 
 const ICON_SIZE = 14;
 const ICON_STROKE = 1.75;
@@ -70,11 +71,15 @@ export const NodeActionBar: React.FC<NodeActionBarProps> = ({
   onRestorePortalTrash,
   onOpenPortalPickerForNode,
 }) => {
+  const dayKey = useDayKey();
   const shape: CardShape = node.shape ?? "rect";
   const radar = useMemo(() => computeNestedRadar(node.children), [node.children]);
   const dueInfo = useMemo(
-    () => resolveCardDeadlineView(node.deadline, node.done),
-    [node.deadline, node.done]
+    () => {
+      void dayKey;
+      return resolveCardDeadlineView(node.deadline, node.done);
+    },
+    [dayKey, node.deadline, node.done]
   );
 
   // Measure actual screen-space bar dimensions without layout thrashing during pan/zoom

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CanvasLayer, CardNode, OrbKind, ViewportState } from "../../shared/types.js";
 import {
   computeBoxSnapGuides,
@@ -13,6 +13,7 @@ import {
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import { createLiveDragSession, type LiveDragSession } from "./liveDragDom.js";
 import {
+  bindCapturedWindowPointer,
   buildDragSelectionSnapshot,
   findContainingFrameId,
   hitTestAbsorbCardId,
@@ -101,13 +102,21 @@ export function useNodeDragSnap({
   const [absorbTargetId, setAbsorbTargetId] = useState<string | null>(null);
   const [hoveredFrameId, setHoveredFrameId] = useState<string | null>(null);
   const activeSessionRef = useRef<LiveDragSession | null>(null);
+  const activeDragDisposeRef = useRef<(() => void) | null>(null);
 
   const abortNodeDrag = useCallback(() => {
+    activeDragDisposeRef.current?.();
+    activeDragDisposeRef.current = null;
     activeSessionRef.current?.finish();
     activeSessionRef.current = null;
     setDraggingNodeIds(new Set());
     setAbsorbTargetId(null);
     setHoveredFrameId(null);
+  }, []);
+
+  useEffect(() => () => {
+    activeDragDisposeRef.current?.();
+    activeDragDisposeRef.current = null;
   }, []);
 
   const handleNodePointerDown = useCallback(
@@ -127,13 +136,10 @@ export function useNodeDragSnap({
       const curSelected = selectedIdsRef.current;
 
       if (isTouch && !curSelected.has(node.id)) {
-        try {
-        targetEl.setPointerCapture(e.pointerId);
-      } catch {
-        // fallback cleanly
-      }
-        startTouchPanGuard({
+        activeDragDisposeRef.current?.();
+        activeDragDisposeRef.current = startTouchPanGuard({
           targetEl,
+          pointerId: e.pointerId,
           startX: e.clientX,
           startY: e.clientY,
           nodeId: node.id,
@@ -161,12 +167,6 @@ export function useNodeDragSnap({
       );
       if (selectionChanged) onSelectIds(dragSet);
       if (!startDrag) return;
-
-      try {
-        targetEl.setPointerCapture(e.pointerId);
-      } catch {
-        // fallback cleanly
-      }
 
       const layer = layerRef.current;
       const resolved = resolvedRef.current;
@@ -203,7 +203,6 @@ export function useNodeDragSnap({
       let hoveredAbsorbId: string | null = null;
       let latestHoverFrame: string | null = null;
 
-      const isCancelEnd = (ev: PointerEvent) => ev.type === "pointercancel" || ev.type === "lostpointercapture";
       let moveRafId: number | null = null;
       let latestEv: PointerEvent | null = null;
 
@@ -293,17 +292,13 @@ export function useNodeDragSnap({
         });
       };
 
-      const onUp = (ev: PointerEvent) => {
-        const cancelled = isCancelEnd(ev);
+      const onUp = (ev: PointerEvent | Event, cancelled: boolean) => {
+        activeDragDisposeRef.current = null;
         if (moveRafId !== null) {
           window.cancelAnimationFrame(moveRafId);
           moveRafId = null;
           if (!cancelled && latestEv) processMove(latestEv);
         }
-        targetEl.removeEventListener("pointermove", onMove);
-        targetEl.removeEventListener("pointerup", onUp);
-        targetEl.removeEventListener("pointercancel", onUp);
-        targetEl.removeEventListener("lostpointercapture", onUp);
         const sessionToClose = liveSession;
         liveSession = null;
         if (activeSessionRef.current === sessionToClose) activeSessionRef.current = null;
@@ -377,10 +372,10 @@ export function useNodeDragSnap({
           }
         } else {
           sessionToClose?.finish();
-          if (!isTouch && !isMultiSelectModifier(ev) && (selectedIdsRef.current.size + useUiTransientStore.getState().selectedFrameIds.size) > 1) {
+          if (!isTouch && ev instanceof PointerEvent && !isMultiSelectModifier(ev) && (selectedIdsRef.current.size + useUiTransientStore.getState().selectedFrameIds.size) > 1) {
             onSelectIds(new Set([node.id]));
             useUiTransientStore.getState().clearSelectedFrameIds();
-          } else if (isTouch) {
+          } else if (isTouch && ev instanceof PointerEvent) {
             const now = Date.now();
             const prevTap = lastTouchTapRef.current;
             if (
@@ -398,10 +393,8 @@ export function useNodeDragSnap({
         }
       };
 
-      targetEl.addEventListener("pointermove", onMove);
-      targetEl.addEventListener("pointerup", onUp);
-      targetEl.addEventListener("pointercancel", onUp);
-      targetEl.addEventListener("lostpointercapture", onUp);
+      activeDragDisposeRef.current?.();
+      activeDragDisposeRef.current = bindCapturedWindowPointer(targetEl, e.pointerId, onMove, onUp);
     },
     [
       activeOrbRef,

@@ -176,7 +176,7 @@
   --toast-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.09),
     0 14px 34px rgba(0, 0, 0, 0.52);
-  --on-accent: #ffffff;
+  --on-accent: #08111f;
   --login-dot-core: #e2e8f0;
 
   /* Optical flow dots, edges & dark graphite accent */

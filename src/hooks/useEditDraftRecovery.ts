@@ -55,44 +55,54 @@ export function useEditDraftRecovery({
     promptedBoardRef.current = board.id;
 
     const draft = loadEditDraftForBoard(board.id);
-    if (!draft) return;
+    if (!draft || draft.boardId !== board.id) return;
 
-    const plain = htmlToPlainText(draft.html).trim();
-    if (!plain) {
-      clearEditDraft(draft.nodeId);
-      return;
-    }
-
-    const chain = resolveLayerChain(board, draft.path);
-    if (chain.length - 1 !== draft.path.length) {
-      clearEditDraft(draft.nodeId);
-      return;
-    }
-    const targetNode = chain[chain.length - 1]?.layer.nodes.find((n) => n.id === draft.nodeId);
-    if (!targetNode || targetNode.html === draft.html) {
-      clearEditDraft(draft.nodeId);
-      return;
-    }
-
-    const label = targetNode.title.trim() || t("common.blankCard");
-    showToast(t("toast.draftFound", { label }), {
-      actionLabel: t("toast.draftRecoverAction"),
-      onAction: () => {
+    let cancelled = false;
+    void import("../editor/sanitizeDom.js").then(({ sanitizeHtmlInBrowser }) => {
+      if (cancelled) return;
+      const cleanDraftHtml = sanitizeHtmlInBrowser(draft.html);
+      const plain = htmlToPlainText(cleanDraftHtml).trim();
+      if (!plain) {
         clearEditDraft(draft.nodeId);
-        setPath(draft.path);
-        mutateBoard(
-          (prev) =>
-            updateLayerAtPath(prev, draft.path, (layer) => {
-              const target = layer.nodes.find((n) => n.id === draft.nodeId);
-              if (!target) return;
-              target.html = draft.html;
-              target.title = extractTitleFromHtml(draft.html, t("common.blankCard"));
-            }),
-          { recordHistory: true, save: true }
-        );
-        onSelectNode(draft.nodeId);
-        showToast(t("toast.draftRecovered"), { undo: true });
-      },
+        return;
+      }
+
+      const chain = resolveLayerChain(board, draft.path);
+      if (chain.length - 1 !== draft.path.length) {
+        clearEditDraft(draft.nodeId);
+        return;
+      }
+      const targetNode = chain[chain.length - 1]?.layer.nodes.find((n) => n.id === draft.nodeId);
+      if (!targetNode || targetNode.html === cleanDraftHtml) {
+        clearEditDraft(draft.nodeId);
+        return;
+      }
+
+      const label = targetNode.title.trim() || t("common.blankCard");
+      showToast(t("toast.draftFound", { label }), {
+        actionLabel: t("toast.draftRecoverAction"),
+        onAction: () => {
+          clearEditDraft(draft.nodeId);
+          setPath(draft.path);
+          mutateBoard(
+            (prev) => {
+              if (prev.id !== draft.boardId) return prev;
+              return updateLayerAtPath(prev, draft.path, (layer) => {
+                const target = layer.nodes.find((n) => n.id === draft.nodeId);
+                if (!target) return;
+                target.html = cleanDraftHtml;
+                target.title = extractTitleFromHtml(cleanDraftHtml, t("common.blankCard"));
+              });
+            },
+            { recordHistory: true, save: true }
+          );
+          onSelectNode(draft.nodeId);
+          showToast(t("toast.draftRecovered"), { undo: true });
+        },
+      });
     });
+    return () => {
+      cancelled = true;
+    };
   }, [board, editingId, mutateBoard, onSelectNode, ready, setPath, showToast]);
 }

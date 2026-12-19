@@ -114,16 +114,17 @@ export function useKeyboardShortcuts({
   onStepKbLink,
   onConfirmKbLink,
 }: UseKeyboardShortcutsParams) {
+  const activeModalCount = useUiTransientStore((s) => s.activeModalCount);
   useEffect(() => {
     const ui = useUiTransientStore.getState();
     if (!ui.kbLinkSourceId) return;
     if (
-      authState !== "ready" || !canvasNavEnabled || editingId || cmdOpen || helpOpen ||
+      authState !== "ready" || !canvasNavEnabled || editingId || cmdOpen || helpOpen || activeModalCount > 0 ||
       selectedIds.size !== 1 || !selectedIds.has(ui.kbLinkSourceId)
     ) {
       ui.setKbLink(null, null);
     }
-  }, [authState, canvasNavEnabled, cmdOpen, editingId, helpOpen, selectedIds]);
+  }, [activeModalCount, authState, canvasNavEnabled, cmdOpen, editingId, helpOpen, selectedIds]);
 
   useEffect(() => {
     const isInputFocused = () => {
@@ -141,7 +142,8 @@ export function useKeyboardShortcuts({
         return;
       }
 
-      if (editingId || cmdOpen || helpOpen || isInputFocused()) return;
+      const activeModalCount = useUiTransientStore.getState().activeModalCount;
+      if (editingId || cmdOpen || helpOpen || activeModalCount > 0 || isInputFocused()) return;
 
       const kbState = useUiTransientStore.getState();
       if (kbState.kbLinkSourceId) {

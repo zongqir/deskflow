@@ -228,6 +228,14 @@ export const OpticalDock: React.FC<OpticalDockProps> = ({
                     dismissPeek();
                     handlePointerDown(e, spec.kind);
                   }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      dockTip.dismissTip();
+                      dismissPeek();
+                      onClickOrb(spec.kind);
+                    }
+                  }}
                 >
                   <span className={`df-tok df-tok-${spec.kind}`}>
                     <OrbIcon kind={spec.kind} active={isAttached || isStamped} />

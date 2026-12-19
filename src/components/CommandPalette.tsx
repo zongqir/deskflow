@@ -8,6 +8,7 @@ import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { usePresenceExiting } from "../hooks/useAnimatedMount.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import { useI18n } from "../hooks/useLocale.js";
+import { isImeComposing } from "../utils/ime.js";
 import {
   buildContextCommands,
   buildPaletteCommands,
@@ -210,6 +211,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (exiting) return;
     e.stopPropagation();
+    if (isImeComposing(e)) return;
     if (e.key === "Escape") {
       e.preventDefault();
       onClose();

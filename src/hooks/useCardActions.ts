@@ -375,7 +375,7 @@ export function useCardActions({
           const target = layer.nodes.find((n) => n.id === nodeId);
           if (target) {
             target.html = nextHtml;
-            target.title = extractTitleFromHtml(nextHtml);
+            target.title = extractTitleFromHtml(nextHtml, t("common.untitled"));
           }
         })
       );

@@ -5,7 +5,8 @@ import type {
   OrbKind,
   StageFrame,
 } from "../../shared/types.js";
-import { ORB_SPECS } from "../../shared/orbSpecs.js";
+import { getOrbSpecs } from "../../shared/orbSpecs.js";
+import { getLocale, type Locale } from "../../shared/i18n/index.js";
 import { isDeadlineUrgent } from "../../shared/deadline.js";
 import type { CardBoxSize, NodeRect } from "./cardBox.js";
 import { clamp, type Point } from "./coordinates.js";
@@ -73,7 +74,8 @@ export interface LayerExportScene {
 }
 
 export function collectExportLegendItems(
-  exportNodes: ReadonlyArray<ExportNodeItem>
+  exportNodes: ReadonlyArray<ExportNodeItem>,
+  locale: Locale = getLocale()
 ): ExportLegendItem[] {
   const activeNodes = exportNodes.filter((n) => !n.dimmed);
   const sample = activeNodes.length > 0 ? activeNodes : exportNodes;
@@ -89,7 +91,7 @@ export function collectExportLegendItems(
   }
 
   const out: ExportLegendItem[] = [];
-  for (const spec of ORB_SPECS) {
+  for (const spec of getOrbSpecs(locale)) {
     if (spec.kind === "reset") continue;
     if (used.has(spec.kind)) {
       out.push({ kind: spec.kind, label: spec.shortLabel });

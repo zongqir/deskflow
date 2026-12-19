@@ -93,7 +93,16 @@ export function t(key: MessageKey, params?: MessageParams, locale: Locale = acti
   const dict = bundles[locale] ?? bundles[DEFAULT_LOCALE];
   const template: string = dict?.[key] ?? bundles.en?.[key] ?? key;
   if (!params) return template;
-  return template.replace(/\{(\w+)\}/g, (_match: string, name: string) => {
+  const withPlurals = template.replace(
+    /\{(\w+),\s*plural,\s*one\s*\{([^{}]*)\}\s*other\s*\{([^{}]*)\}\}/g,
+    (match: string, name: string, oneForm: string, otherForm: string) => {
+      const val = params[name];
+      if (val === undefined) return match;
+      const chosen = Number(val) === 1 ? oneForm : otherForm;
+      return chosen.replace(/#/g, String(val));
+    }
+  );
+  return withPlurals.replace(/\{(\w+)\}/g, (_match: string, name: string) => {
     const val = params[name];
     return val === undefined ? `{${name}}` : String(val);
   });

@@ -25,6 +25,7 @@ import {
   type FrameResizePreview,
 } from "./canvasTypes.js";
 import { useI18n } from "../hooks/useLocale.js";
+import { isImeComposing } from "../utils/ime.js";
 import {
   formatStageFrameCount,
   StageFrameOpticsRow,
@@ -258,6 +259,7 @@ const StageFrameLayerInner: React.FC<StageFrameLayerProps> = ({
                     onBlur={() => onCommitRename(frame.id, frame.title)}
                     onKeyDown={(e) => {
                       e.stopPropagation();
+                      if (isImeComposing(e)) return;
                       if (e.key === "Enter") onCommitRename(frame.id, frame.title);
                       if (e.key === "Escape") onCancelRename();
                     }}

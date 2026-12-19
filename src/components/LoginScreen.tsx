@@ -201,13 +201,14 @@ export const BootGateScreen: React.FC<{ className: string }> = ({ className }) =
   );
 };
 
-export const OfflineGateScreen: React.FC<{ theme: string; onRetry: () => void }> = ({
+export const OfflineGateScreen: React.FC<{ theme: string; isMobile?: boolean; onRetry: () => void }> = ({
   theme,
+  isMobile = false,
   onRetry,
 }) => {
   const { t } = useI18n();
   return (
-    <div className={`df-app theme-${theme}`}>
+    <div className={`df-app theme-${theme}${isMobile ? " is-mobile" : ""}`}>
       <div className="df-login-stage">
         <div className="df-login-card">
           <h1 className="df-login-title">DeskFlow</h1>

@@ -251,6 +251,7 @@ export const TokenModal: React.FC<TokenModalProps> = ({ open, onClose }) => {
                         className="df-board-act danger"
                         data-testid="token-revoke-btn"
                         title={t("tokens.revokeTip")}
+                        aria-label={t("tokens.revokeTip")}
                         onClick={() => armRevoke(tok.id)}
                       >
                         <Trash2 size={13} strokeWidth={1.8} />

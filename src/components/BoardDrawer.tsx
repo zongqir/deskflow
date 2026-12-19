@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Download, ExternalLink, HelpCircle, KeyRound, LogIn, LogOut, Plus, RotateCcw, Search, Sparkles, Upload, X } from "lucide-react";
+import { Download, Plus, Search, Sparkles, Upload, X } from "lucide-react";
 import type { Board, BoardSummary } from "../../shared/types.js";
 import type { AuthUserInfo } from "../api/client.js";
-import { isStandaloneDemo, PUBLIC_REPO_URL } from "../api/demoState.js";
+import { isStandaloneDemo } from "../api/demoState.js";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { usePresenceExiting } from "../hooks/useAnimatedMount.js";
 import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss.js";
 import { useI18n } from "../hooks/useLocale.js";
+import { isImeComposing } from "../utils/ime.js";
+import { BoardDrawerFooter } from "./BoardDrawerFooter.js";
 import { BoardDrawerRow } from "./BoardDrawerRow.js";
 import { BoardDrawerTrash } from "./BoardDrawerTrash.js";
 
@@ -98,6 +100,22 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
       setBoardFilter("");
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open || exiting) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || isImeComposing(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (renamingId) {
+        setRenamingId(null);
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [exiting, onClose, open, renamingId]);
 
   useEffect(() => {
     return () => {
@@ -382,117 +400,16 @@ export const BoardDrawer: React.FC<BoardDrawerProps> = ({
           )}
         </div>
 
-        {(authUser || !isMobile) && (
-          <div className="df-drawer-foot" data-testid="drawer-footer">
-            {authUser ? (
-              <>
-                <div
-                  className="df-drawer-account"
-                  data-testid="drawer-account-avatar"
-                  title={authUser.id}
-                  aria-label={authUser.id}
-                >
-                  <span className="df-drawer-avatar" aria-hidden="true">
-                    {(authUser.id.trim() || authUser.label.trim() || "U").slice(0, 1).toUpperCase()}
-                  </span>
-                </div>
-                <div className="df-drawer-foot-acts">
-                  {isDemo && onResetDemo && (
-                    <button
-                      type="button"
-                      className="df-drawer-foot-icon"
-                      data-testid="drawer-demo-reset-btn"
-                      title={t("demo.resetTip")}
-                      aria-label={t("demo.resetTip")}
-                      onClick={() => {
-                        onClose();
-                        onResetDemo();
-                      }}
-                    >
-                      <RotateCcw size={13.5} strokeWidth={1.85} />
-                    </button>
-                  )}
-                  {!isDemo && onOpenTokens && (
-                    <button
-                      type="button"
-                      className="df-drawer-foot-icon"
-                      data-testid="drawer-tokens-btn"
-                      title={t("drawer.apiTokensTip")}
-                      aria-label={t("drawer.apiTokensAria")}
-                      onClick={() => {
-                        onClose();
-                        onOpenTokens();
-                      }}
-                    >
-                      <KeyRound size={13.5} strokeWidth={1.85} />
-                    </button>
-                  )}
-                  {!isMobile && (
-                    <button
-                      type="button"
-                      className="df-drawer-foot-icon"
-                      data-testid="drawer-shortcuts-btn"
-                      title={t("drawer.shortcutsTip")}
-                      aria-label={t("drawer.shortcutsAria")}
-                      onClick={() => {
-                        onClose();
-                        onOpenShortcuts();
-                      }}
-                    >
-                      <HelpCircle size={13.5} strokeWidth={1.85} />
-                    </button>
-                  )}
-                  <span className="df-drawer-foot-sep" aria-hidden="true" />
-                  {isDemo && isStandaloneDemo() ? (
-                    <a
-                      className="df-logout-btn"
-                      data-testid="drawer-selfhost-link"
-                      href={PUBLIC_REPO_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={t("drawer.selfHostTip")}
-                    >
-                      <span>{t("demo.selfHost")}</span>
-                      <ExternalLink size={12.5} strokeWidth={1.85} />
-                    </a>
-                  ) : (
-                    <button
-                      type="button"
-                      className="df-logout-btn"
-                      data-testid="drawer-logout-btn"
-                      title={isDemo ? t("demo.loginTip") : t("drawer.signOutTip")}
-                      aria-label={isDemo ? t("demo.loginTip") : t("drawer.signOutTip")}
-                      onClick={() => {
-                        onClose();
-                        onLogout();
-                      }}
-                    >
-                      {isDemo ? <LogIn size={13} strokeWidth={1.85} /> : <LogOut size={13} strokeWidth={1.85} />}
-                      <span>{isDemo ? t("demo.login") : t("drawer.signOut")}</span>
-                    </button>
-                  )}
-                </div>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="df-drawer-help-btn"
-                data-testid="drawer-shortcuts-btn"
-                title={t("drawer.shortcutsTip")}
-                onClick={() => {
-                  onClose();
-                  onOpenShortcuts();
-                }}
-              >
-                <span className="df-drawer-help-left">
-                  <HelpCircle size={13.5} strokeWidth={1.85} />
-                  <span>{t("drawer.shortcutsLabel")}</span>
-                </span>
-                <kbd className="df-kbd">?</kbd>
-              </button>
-            )}
-          </div>
-        )}
+        <BoardDrawerFooter
+          isMobile={isMobile}
+          isDemo={isDemo}
+          authUser={authUser}
+          onClose={onClose}
+          onResetDemo={onResetDemo}
+          onOpenShortcuts={onOpenShortcuts}
+          onOpenTokens={onOpenTokens}
+          onLogout={onLogout}
+        />
       </aside>
     </>
   );

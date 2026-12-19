@@ -21,7 +21,7 @@ export function htmlToPlainText(html: string): string {
     .trim();
 }
 
-export function extractTitleFromHtml(html: string, fallback = "未命名"): string {
+export function extractTitleFromHtml(html: string, fallback = t("common.untitled")): string {
   const plain = htmlToPlainText(html);
   const firstLine = plain
     .split("\n")

@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { ArrowUp, CornerDownRight, Loader2, Sparkles, X } from "lucide-react";
 import { getQuickCaptureDateTokens } from "../../shared/deadline.js";
 import { useI18n } from "../hooks/useLocale.js";
+import { useDayKey } from "../store/useBoardStore.js";
 
 export interface CaptureParentTarget {
   id: string;
@@ -50,7 +51,11 @@ export const MobileQuickCapture: React.FC<MobileQuickCaptureProps> = ({
   onSubmit,
 }) => {
   const { locale, t } = useI18n();
-  const dateTokens = useMemo(() => getQuickCaptureDateTokens(undefined, locale), [locale]);
+  const dayKey = useDayKey();
+  const dateTokens = useMemo(() => {
+    void dayKey;
+    return getQuickCaptureDateTokens(undefined, locale);
+  }, [dayKey, locale]);
   const showAiMode = aiEnabled && !captureParent && (aiActive || aiBusy);
   const canSubmit = showAiMode
     ? !aiBusy && (Boolean(quickText.trim()) || (aiIsExpand && aiAllowEmptySubmit))

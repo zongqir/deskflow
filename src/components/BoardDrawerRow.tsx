@@ -3,6 +3,7 @@ import { Archive, ArchiveRestore, ArrowUpRight, Copy, CopyPlus, Download, Edit3,
 import type { BoardSummary } from "../../shared/types.js";
 import { joinList } from "../../shared/i18n/index.js";
 import { useI18n } from "../hooks/useLocale.js";
+import { isImeComposing } from "../utils/ime.js";
 
 export interface BoardDrawerRowProps {
   board: BoardSummary;
@@ -95,6 +96,7 @@ export const BoardDrawerRow: React.FC<BoardDrawerRowProps> = ({
           onBlur={() => onCommitRename(b.id)}
           onKeyDown={(e) => {
             e.stopPropagation();
+            if (isImeComposing(e)) return;
             if (e.key === "Enter") onCommitRename(b.id);
             if (e.key === "Escape") onCancelRename();
           }}

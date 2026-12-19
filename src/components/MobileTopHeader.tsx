@@ -224,12 +224,25 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
             data-testid="mobile-more-btn"
             title={t("mobile.moreTip")}
             aria-label={t("common.more")}
+            aria-haspopup="menu"
+            aria-expanded={moreOpen}
             onClick={() => setMoreOpen((v) => !v)}
           >
             <MoreHorizontal size={17} strokeWidth={1.9} />
           </button>
           {moreOpen && (
-            <div className="df-mobile-more-menu" data-testid="mobile-more-menu">
+            <div
+              className="df-mobile-more-menu"
+              data-testid="mobile-more-menu"
+              role="menu"
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setMoreOpen(false);
+                }
+              }}
+            >
               <div className="df-mobile-more-row">
                 <button type="button" className="df-mobile-more-act" disabled={!canUndo} onClick={() => { onUndo(); setMoreOpen(false); }}>
                   <Undo2 size={14} /><span>{t("common.undo")}</span>

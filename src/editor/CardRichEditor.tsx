@@ -10,11 +10,13 @@ import type { BranchSide } from "../domain/branchLayout.js";
 import { formatModKbd, useWarmTooltip } from "../hooks/useWarmTooltip.js";
 import { useI18n } from "../hooks/useLocale.js";
 import { isSafeUrl } from "../../shared/sanitize.js";
+import { isImeComposing } from "../utils/ime.js";
 import { sanitizeHtmlInBrowser } from "./sanitizeDom.js";
 import { clearEditDraft, persistEditDraft } from "./editDraftStorage.js";
 import { InlineTagHighlight } from "./inlineTagExtension.js";
 
 export interface CardRichEditorProps {
+  nodeId?: string;
   initialHtml: string;
   commitRef?: React.MutableRefObject<(() => void) | null>;
   tabBranchRef?: React.MutableRefObject<((side?: BranchSide) => void) | null>;
@@ -24,6 +26,7 @@ export interface CardRichEditorProps {
 }
 
 export const CardRichEditor: React.FC<CardRichEditorProps> = ({
+  nodeId,
   initialHtml,
   commitRef,
   tabBranchRef,
@@ -35,6 +38,8 @@ export const CardRichEditor: React.FC<CardRichEditorProps> = ({
   const draftTimerRef = useRef<number | null>(null);
   const initialCleanRef = useRef(sanitizeHtmlInBrowser(initialHtml || ""));
   const editorRef = useRef<Editor | null>(null);
+  const nodeIdRef = useRef(nodeId);
+  nodeIdRef.current = nodeId;
   const onCommitRef = useRef(onCommit);
   onCommitRef.current = onCommit;
   const onCancelRef = useRef(onCancel);
@@ -51,7 +56,7 @@ export const CardRichEditor: React.FC<CardRichEditorProps> = ({
 
   const finishEdit = useCallback(() => {
     cancelDraftTimer();
-    clearEditDraft();
+    clearEditDraft(nodeIdRef.current);
   }, [cancelDraftTimer]);
 
   const editor = useEditor({
@@ -66,7 +71,8 @@ export const CardRichEditor: React.FC<CardRichEditorProps> = ({
         autolink: true,
         openOnClick: false,
         linkOnPaste: true,
-        validate: (href) => isSafeUrl(href),
+        isAllowedUri: (url) => isSafeUrl(url),
+        shouldAutoLink: (url) => isSafeUrl(url),
       }),
       TaskList,
       TaskItem.configure({
@@ -78,7 +84,7 @@ export const CardRichEditor: React.FC<CardRichEditorProps> = ({
     autofocus: "end",
     editorProps: {
       handleKeyDown: (_view, event) => {
-        if (event.isComposing) {
+        if (isImeComposing(event)) {
           return false;
         }
         const ed = editorRef.current;
@@ -98,9 +104,6 @@ export const CardRichEditor: React.FC<CardRichEditorProps> = ({
             }
             return true;
           }
-        }
-        if (event.keyCode === 229) {
-          return false;
         }
         if (event.key === "Escape") {
           event.preventDefault();
@@ -179,7 +182,7 @@ export const CardRichEditor: React.FC<CardRichEditorProps> = ({
       if (!committedRef.current) {
         committedRef.current = true;
         finishEdit();
-        onCommit(sanitizeHtmlInBrowser(ed.getHTML()));
+        onCommitRef.current(sanitizeHtmlInBrowser(ed.getHTML()));
       }
     },
   });
@@ -258,7 +261,11 @@ export const CardRichEditor: React.FC<CardRichEditorProps> = ({
       {editor && (
         <BubbleMenu
           editor={editor}
-          tippyOptions={{ duration: 110, placement: "top" }}
+          tippyOptions={{
+            duration: 110,
+            placement: "top",
+            appendTo: () => (document.querySelector(".df-app") as HTMLElement | null) ?? document.body,
+          }}
         >
           <div ref={bubbleRef} className="df-bubble-menu" onMouseLeave={bubbleTip.handleLeave}>
             <button
@@ -266,6 +273,7 @@ export const CardRichEditor: React.FC<CardRichEditorProps> = ({
               className={`df-bubble-btn${editor.isActive("bold") ? " active" : ""}`}
               aria-pressed={editor.isActive("bold")}
               {...boldTip}
+              onPointerDown={(e) => e.preventDefault()}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => editor.chain().focus().toggleBold().run()}
             >
@@ -276,6 +284,7 @@ export const CardRichEditor: React.FC<CardRichEditorProps> = ({
               className={`df-bubble-btn${editor.isActive("highlight") ? " active" : ""}`}
               aria-pressed={editor.isActive("highlight")}
               {...hiTip}
+              onPointerDown={(e) => e.preventDefault()}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => editor.chain().focus().toggleHighlight().run()}
             >
@@ -286,6 +295,7 @@ export const CardRichEditor: React.FC<CardRichEditorProps> = ({
               className={`df-bubble-btn${editor.isActive("code") ? " active" : ""}`}
               aria-pressed={editor.isActive("code")}
               {...codeTip}
+              onPointerDown={(e) => e.preventDefault()}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => editor.chain().focus().toggleCode().run()}
             >
@@ -296,6 +306,7 @@ export const CardRichEditor: React.FC<CardRichEditorProps> = ({
               className={`df-bubble-btn${editor.isActive("taskList") ? " active" : ""}`}
               aria-pressed={editor.isActive("taskList")}
               {...taskTip}
+              onPointerDown={(e) => e.preventDefault()}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => editor.chain().focus().toggleTaskList().run()}
             >

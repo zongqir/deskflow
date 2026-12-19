@@ -25,13 +25,6 @@
   border: 1px solid var(--glass-bd);
   box-shadow: var(--glass-chrome-shadow);
 }
-.df-bar-sep {
-  width: 1px;
-  height: 14px;
-  margin: 0 3px;
-  background: var(--chrome-bd);
-  flex: none;
-}
 
 .df-top-right {
   position: absolute;
@@ -93,9 +86,6 @@
 .df-chip.is-ai.is-contextual:hover {
   background: color-mix(in srgb, var(--accent) 15%, transparent);
   color: var(--accent);
-}
-.df-sources-chip {
-  gap: 4px;
 }
 .df-chip-count {
   font-size: 11px;
@@ -562,6 +552,11 @@
 .df-demo-pill-btn:hover {
   background: var(--chrome-hover);
   color: var(--ink);
+}
+@media (max-width: 960px) {
+  .df-demo-pill { max-width: calc(100vw - 24px); overflow: hidden; }
+  .df-demo-pill-tag { display: none; }
+  .df-top-left { max-width: calc(100vw - 240px); }
 }
 .df-demo-pill-btn.is-primary {
   color: var(--ink);

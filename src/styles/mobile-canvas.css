@@ -206,7 +206,13 @@
   .df-toast {
     position: absolute;
     top: auto;
-    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 76px);
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 84px);
+  }
+  .df-app.is-mobile .df-conflict-wrap,
+  .df-app.is-mobile .df-ai-review-wrap,
+  .df-app.is-mobile .df-spotlight-pill {
+    position: absolute;
+    top: calc(max(6px, env(safe-area-inset-top)) + 56px);
   }
   .df-app.kb-open .df-toast {
     top: auto;

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import { usePresenceExiting } from "./useAnimatedMount.js";
 
 const FOCUSABLE_SELECTOR = [
@@ -24,6 +25,7 @@ export function useDialogFocus<T extends HTMLElement = HTMLDivElement>(open: boo
 
   useEffect(() => {
     if (!active) return;
+    useUiTransientStore.getState().pushModal();
     const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     prevFocusRef.current = prev;
 
@@ -67,6 +69,7 @@ export function useDialogFocus<T extends HTMLElement = HTMLDivElement>(open: boo
 
     window.addEventListener("keydown", onKeyDown, true);
     return () => {
+      useUiTransientStore.getState().popModal();
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("keydown", onKeyDown, true);
       const restore = prevFocusRef.current;

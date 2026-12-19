@@ -68,7 +68,7 @@ export const enCanvas = {
 
   // Sub-canvas peek
   "peek.header": "Sub-canvas",
-  "peek.countClick": "{count} items · click to open",
+  "peek.countClick": "{count, plural, one {# item} other {# items}} · click to open",
   "peek.moreItems": "+{count} more…",
 
   // Portal card
@@ -165,7 +165,7 @@ export const enCanvas = {
   "mobile.alsoLinkedFrom": "via ",
   "mobile.addUnderBranch": "Add under \"{title}\"",
   "mobile.enterSubCanvas": "Open sub-canvas",
-  "mobile.enterSubCanvasCount": "Open sub-canvas ({count} items)",
+  "mobile.enterSubCanvasCount": "Open sub-canvas ({count, plural, one {# item} other {# items}})",
   "mobile.lensAria": "View filter",
   "mobile.lensOutline": "Outline",
   "mobile.lensAll": "All",

@@ -230,10 +230,6 @@
   background: var(--ink) !important;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink) 14%, transparent) !important;
 }
-.df-fo-lbl {
-  color: var(--ink-muted);
-  font-weight: 480;
-}
 .df-fo-sub {
   font-size: 10.5px;
   color: var(--ink-muted);
@@ -314,6 +310,8 @@
   border-color: color-mix(in srgb, var(--frame-edge-hue) 20%, transparent);
 }
 .df-frame-poster-title {
+  text-wrap: balance;
+  word-break: keep-all;
   font-size: 11px;
   font-weight: 700;
   line-height: 1.2;
@@ -331,6 +329,8 @@
   color: color-mix(in srgb, var(--ink) 78%, var(--ink-muted));
 }
 .df-frame-poster.is-compact .df-frame-poster-title {
+  text-wrap: balance;
+  word-break: keep-all;
   font-size: 11px;
   max-width: 100%;
   -webkit-line-clamp: 1;

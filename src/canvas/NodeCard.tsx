@@ -249,6 +249,7 @@ const NodeCardInner: React.FC<NodeCardProps> = ({
           <>
             <NodeOpticalGlyph node={node} />
             <CardEditor
+              nodeId={node.id}
               html={node.html}
               editing={editing}
               overrideText={overrideText}

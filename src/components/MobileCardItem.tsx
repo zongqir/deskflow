@@ -237,9 +237,17 @@ const MobileCardItemInner: React.FC<MobileCardItemProps> = ({
                               : t("common.itemCount", { count: portalView.totalCount })}
                     </span>
                   </div>
-                  <span className="df-ml-portal-jump" aria-hidden="true">
+                  <button
+                    type="button"
+                    className="df-ml-portal-jump"
+                    aria-label={t("portal.openTip")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenPortal?.(node);
+                    }}
+                  >
                     <ArrowUpRight size={13.5} strokeWidth={2.2} />
-                  </span>
+                  </button>
                 </div>
               ) : (
                 <div className="df-ml-prose-wrap">

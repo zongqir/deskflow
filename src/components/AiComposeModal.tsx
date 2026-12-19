@@ -10,6 +10,7 @@ import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { usePresenceExiting } from "../hooks/useAnimatedMount.js";
 import { useSegmentedThumb } from "../hooks/useSegmentedThumb.js";
 import { useI18n } from "../hooks/useLocale.js";
+import { isImeComposing } from "../utils/ime.js";
 
 export type { AiComposeTarget };
 
@@ -38,14 +39,14 @@ export const AiComposeModal: React.FC<AiComposeModalProps> = ({
   onSubmitExpand,
   onSubmitPatch,
 }) => {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [text, setText] = useState("");
   const [mode, setMode] = useState<AIJobMode>("board");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const exiting = usePresenceExiting();
   const dialogRef = useDialogFocus<HTMLDivElement>(Boolean(target));
   const modeCount = target ? (target.nodeId ? 1 : 0) + (target.canPatch ? 1 : 0) + 1 : 0;
-  const modeSeg = useSegmentedThumb(mode, modeCount);
+  const modeSeg = useSegmentedThumb(`${mode}:${locale}`, modeCount);
 
   useEffect(() => {
     if (!target) return;
@@ -96,12 +97,13 @@ export const AiComposeModal: React.FC<AiComposeModalProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (exiting) return;
     e.stopPropagation();
+    if (isImeComposing(e)) return;
     if (e.key === "Escape") {
       e.preventDefault();
       onClose();
       return;
     }
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       submitNow();
     }
@@ -130,6 +132,14 @@ export const AiComposeModal: React.FC<AiComposeModalProps> = ({
         aria-label={t("ai.modalAria")}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (exiting || isImeComposing(e)) return;
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            onClose();
+          }
+        }}
       >
         <div className="df-ai-compose-head">
           {showModeSwitch ? (

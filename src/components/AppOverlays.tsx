@@ -9,6 +9,7 @@ import type { RightPanelMode } from "../domain/boardOutline.js";
 import type { BoardExecutionPlan, ExecutionItem } from "../domain/boardExecution.js";
 import { useAnimatedValue } from "../hooks/useAnimatedMount.js";
 import { useI18n } from "../hooks/useLocale.js";
+import { copyTextWithFallback } from "../utils/clipboard.js";
 import { Presence, ValuePresence } from "./Presence.js";
 
 const DeadlinePopover = lazy(() => import("./DeadlinePopover.js").then((m) => ({ default: m.DeadlinePopover })));
@@ -318,9 +319,8 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
                         path: execution.currentPath ?? [],
                         nodeId,
                       });
-                      void navigator.clipboard?.writeText(url).then(
-                        () => palette.onNotify?.(t("toast.copiedDeepLink")),
-                        () => palette.onNotify?.(t("toast.copyFailed"))
+                      void copyTextWithFallback(url).then((ok) =>
+                        palette.onNotify?.(ok ? t("toast.copiedDeepLink") : t("toast.copyFailed"))
                       );
                     }
                   : undefined,

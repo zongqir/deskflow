@@ -6,6 +6,8 @@ import { api } from "../api/client.js";
 import { searchOfflineBoards } from "../domain/offlineSearch.js";
 import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { useI18n } from "../hooks/useLocale.js";
+import { useUiTransientStore } from "../store/useUiTransientStore.js";
+import { isImeComposing } from "../utils/ime.js";
 
 export interface PortalPickerModalProps {
   open: boolean;
@@ -45,7 +47,10 @@ export const PortalPickerModal: React.FC<PortalPickerModalProps> = ({
     setQuery("");
     setActiveIdx(0);
     window.requestAnimationFrame(() => inputRef.current?.focus());
-  }, [open]);
+    const store = useUiTransientStore.getState();
+    store.registerBackDismiss("portal-picker", onClose);
+    return () => useUiTransientStore.getState().unregisterBackDismiss("portal-picker");
+  }, [onClose, open]);
 
   const trimmed = query.trim();
 
@@ -116,6 +121,8 @@ export const PortalPickerModal: React.FC<PortalPickerModalProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    e.stopPropagation();
+    if (isImeComposing(e)) return;
     if (e.key === "Escape") {
       e.preventDefault();
       onClose();
@@ -147,6 +154,7 @@ export const PortalPickerModal: React.FC<PortalPickerModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={resolvedTitle}
+        tabIndex={-1}
         onKeyDown={handleKeyDown}
       >
         <div className="df-cmd-head">

@@ -27,6 +27,7 @@ interface UiTransientState {
   pendingRenameFrameId: string | null;
   pendingSearchQuery: string | null;
   selectedFrameIds: Set<string>;
+  activeModalCount: number;
   setOrbTargetId: (id: string | null) => void;
   setOrbPeekKind: (kind: OrbKind | null) => void;
   setCrumbOrbTarget: (active: boolean) => void;
@@ -47,6 +48,8 @@ interface UiTransientState {
   setSelectedFrameIds: (ids: Set<string>) => void;
   toggleSelectedFrameId: (frameId: string) => void;
   clearSelectedFrameIds: () => void;
+  pushModal: () => void;
+  popModal: () => void;
   resetOrbTargets: () => void;
 }
 
@@ -69,6 +72,7 @@ export const useUiTransientStore = create<UiTransientState>((set) => ({
   pendingRenameFrameId: null,
   pendingSearchQuery: null,
   selectedFrameIds: new Set<string>(),
+  activeModalCount: 0,
   setOrbTargetId: (orbTargetId) =>
     set((s) => (s.orbTargetId === orbTargetId ? s : { orbTargetId })),
   setOrbPeekKind: (orbPeekKind) =>
@@ -124,6 +128,8 @@ export const useUiTransientStore = create<UiTransientState>((set) => ({
     }),
   clearSelectedFrameIds: () =>
     set((s) => (s.selectedFrameIds.size === 0 ? s : { selectedFrameIds: new Set<string>() })),
+  pushModal: () => set((s) => ({ activeModalCount: s.activeModalCount + 1 })),
+  popModal: () => set((s) => ({ activeModalCount: Math.max(0, s.activeModalCount - 1) })),
   resetOrbTargets: () =>
     set((s) =>
       s.orbTargetId === null && s.orbPeekKind === null && !s.crumbOrbTarget && !s.focalOrbTarget

@@ -361,7 +361,7 @@ export const App: React.FC = () => {
 
   const appCls = `df-app theme-${prefs.theme}${isMobile ? " is-mobile" : ""}${visualKb.keyboardOpen ? " kb-open" : ""}`;
   if (session.authState === "checking") return <BootGateScreen className={appCls} />;
-  if (session.authState === "offline") return <OfflineGateScreen theme={prefs.theme} onRetry={() => void session.probeSession()} />;
+  if (session.authState === "offline") return <OfflineGateScreen theme={prefs.theme} isMobile={isMobile} onRetry={() => void session.probeSession()} />;
   if (session.authState === "locked") return <div className={appCls}><LoginScreen onSuccess={session.handleLoginSuccess} onEnterDemo={session.handleEnterDemo} /></div>;
 
   return (

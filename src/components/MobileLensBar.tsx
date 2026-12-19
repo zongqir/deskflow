@@ -87,9 +87,8 @@ export const MobileLensBar: React.FC<MobileLensBarProps> = ({
       {canShowWorkspace && (
         <button
           type="button"
-          role="tab"
           data-testid="lens-tab-workspace"
-          aria-selected={isWorkspaceLens}
+          aria-pressed={isWorkspaceLens}
           className={`df-ml-scope-btn${isWorkspaceLens ? " active" : ""}`}
           onClick={() => onSelectLens("workspace")}
         >

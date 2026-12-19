@@ -9,6 +9,7 @@ import { decorateInlineTagsInHtml } from "./inlineTagsDom.js";
 const LazyCardRichEditor = lazy(() => import("./CardRichEditor.js"));
 
 interface CardEditorProps {
+  nodeId?: string;
   html: string;
   editing: boolean;
   /** When defined, starts editing by replacing old content with this initial text (type-to-overwrite) */
@@ -31,6 +32,7 @@ interface CardEditorProps {
 }
 
 export const CardEditor: React.FC<CardEditorProps> = ({
+  nodeId,
   html,
   editing,
   overrideText,
@@ -156,6 +158,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({
     return (
       <Suspense fallback={readView}>
         <LazyCardRichEditor
+          nodeId={nodeId}
           initialHtml={startHtml}
           commitRef={commitRef}
           tabBranchRef={tabBranchRef}

@@ -1,7 +1,7 @@
 import type { Board, CanvasLayer, CardNode } from "../../shared/types.js";
 import { nodeFlagsToOrb, type AIPlanOrb } from "../../shared/aiPlan.js";
 import { extractTitleFromHtml, htmlToMarkdown } from "../../shared/markdown.js";
-import { t } from "../../shared/i18n/index.js";
+import { isZhLocale, t } from "../../shared/i18n/index.js";
 import { estimateCardBox } from "./layoutComponents.js";
 
 export interface SnapshotNodeRecord {
@@ -263,7 +263,11 @@ export function computeSpatialSummary(layer: CanvasLayer): SpatialSummary {
       const ry = (cy - minY) / h;
       const col = rx < 0.35 ? t("ai.diffColLeft") : rx > 0.65 ? t("ai.diffColRight") : t("ai.diffColMid");
       const row = ry < 0.35 ? t("ai.diffRowTop") : ry > 0.65 ? t("ai.diffRowBottom") : t("ai.diffRowMid");
-      return col === t("ai.diffColMid") && row === t("ai.diffRowMid") ? t("ai.diffPosCenter") : `${col}${row}`;
+      return col === t("ai.diffColMid") && row === t("ai.diffRowMid")
+        ? t("ai.diffPosCenter")
+        : isZhLocale()
+          ? `${col}${row}`
+          : `${row}-${col}`;
     };
     const grouped = new Map<string, string[]>();
     for (const u of unlinked) {

@@ -66,26 +66,26 @@ export const PortalActionBar: React.FC<PortalActionBarProps> = ({
       onDoubleClick={(e) => e.stopPropagation()}
     >
       {canJump && onOpenPortal && (
-        <button type="button" className="df-nab-btn" data-testid="portal-act-open" title={t("portal.openTip")} onClick={() => onOpenPortal(node)}>
+        <button type="button" className="df-nab-btn" data-testid="portal-act-open" title={t("portal.openTip")} aria-label={t("portal.openTip")} onClick={() => onOpenPortal(node)}>
           <ArrowUpRight size={14} strokeWidth={1.75} />
         </button>
       )}
       {canRestore && onRestorePortalTrash && portalView?.trashId && (
-        <button type="button" className="df-nab-btn" data-testid="portal-act-restore" title={t("portal.restoreTip")} onClick={() => onRestorePortalTrash(portalView.trashId!, node.id)}>
+        <button type="button" className="df-nab-btn" data-testid="portal-act-restore" title={t("portal.restoreTip")} aria-label={t("portal.restoreTip")} onClick={() => onRestorePortalTrash(portalView.trashId!, node.id)}>
           <RotateCcw size={14} strokeWidth={1.75} />
         </button>
       )}
       {onRebindPortal && (
-        <button type="button" className="df-nab-btn" data-testid="portal-act-rebind" title={t("portal.rebindTip")} onClick={() => onRebindPortal(node.id)}>
+        <button type="button" className="df-nab-btn" data-testid="portal-act-rebind" title={t("portal.rebindTip")} aria-label={t("portal.rebindTip")} onClick={() => onRebindPortal(node.id)}>
           <Link2 size={14} strokeWidth={1.75} />
         </button>
       )}
       {onConvertPortalToCard && (
-        <button type="button" className="df-nab-btn" data-testid="portal-act-convert" title={t("portal.convertTip")} onClick={() => onConvertPortalToCard(node.id)}>
+        <button type="button" className="df-nab-btn" data-testid="portal-act-convert" title={t("portal.convertTip")} aria-label={t("portal.convertTip")} onClick={() => onConvertPortalToCard(node.id)}>
           <Unlink size={14} strokeWidth={1.75} />
         </button>
       )}
-      <button type="button" className="df-nab-btn" data-testid="node-act-delete" title={t("portal.removeTip")} onClick={() => onDelete(node.id)}>
+      <button type="button" className="df-nab-btn" data-testid="node-act-delete" title={t("portal.removeTip")} aria-label={t("portal.removeTip")} onClick={() => onDelete(node.id)}>
         <Trash2 size={14} strokeWidth={1.75} />
       </button>
     </div>

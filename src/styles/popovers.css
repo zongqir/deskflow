@@ -3,7 +3,7 @@
 .df-nab-more-pop {
   position: fixed;
   z-index: 82;
-  width: 226px;
+  width: 242px;
   padding: 7px;
   border-radius: 16px;
   background: var(--glass-bg-strong);
@@ -68,11 +68,13 @@
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: background-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
 }
 .df-due-chip:hover { background: var(--chrome-active); }
 .df-due-chip:active { transform: scale(0.95); }
-.df-due-chip.active { background: var(--accent); color: #fff; font-weight: 600; }
+.df-due-chip.active { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .df-cal-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px; }
 .df-cal-month {
   border: none;
@@ -140,9 +142,9 @@
   border-radius: 50%;
   background: var(--accent);
 }
-.df-cal-day.is-selected { background: var(--accent); color: #fff; font-weight: 600; opacity: 1; }
+.df-cal-day.is-selected { background: var(--accent); color: var(--on-accent); font-weight: 600; opacity: 1; }
 .df-cal-day.is-selected:hover { background: var(--accent); filter: brightness(1.06); }
-.df-cal-day.is-selected.is-today::after { background: rgba(255, 255, 255, 0.85); }
+.df-cal-day.is-selected.is-today::after { background: color-mix(in srgb, var(--on-accent) 85%, transparent); }
 
 /* Mobile Native Bottom Sheet Deadline Picker */
 .df-sheet-scrim {

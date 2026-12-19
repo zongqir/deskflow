@@ -19,10 +19,17 @@ describe("i18n dictionaries & locale resolution", () => {
     const zhKeys = Object.keys(zhAll).sort();
     expect(zhKeys).toEqual(enKeys);
 
-    const extractPlaceholders = (s: string) =>
-      Array.from(s.matchAll(/\{(\w+)\}/g))
-        .map((m) => m[1])
-        .sort();
+    const extractPlaceholders = (s: string) => {
+      const names = new Set<string>();
+      for (const m of s.matchAll(/\{(\w+),\s*plural,\s*one\s*\{[^{}]*\}\s*other\s*\{[^{}]*\}\}/g)) {
+        names.add(m[1]);
+      }
+      const stripped = s.replace(/\{(\w+),\s*plural,\s*one\s*\{[^{}]*\}\s*other\s*\{[^{}]*\}\}/g, "");
+      for (const m of stripped.matchAll(/\{(\w+)\}/g)) {
+        names.add(m[1]);
+      }
+      return Array.from(names).sort();
+    };
 
     for (const k of enKeys) {
       expect(enAll[k].trim().length, `empty en value for ${k}`).toBeGreaterThan(0);
@@ -48,6 +55,10 @@ describe("i18n dictionaries & locale resolution", () => {
     try {
       setLocale("en");
       expect(t("drawer.activeSection", { count: 3 })).toBe("Active (3)");
+      expect(t("common.cardCount", { count: 1 })).toBe("1 card");
+      expect(t("common.cardCount", { count: 3 })).toBe("3 cards");
+      expect(t("cmd.hitsHeader", { boards: 1, cards: 2 })).toBe("1 board · 2 cards");
+      expect(t("toast.removedNodesAndFrames", { nodes: 1, frames: 1 })).toBe("Removed 1 card and 1 frame");
       setLocale("zh-CN");
       expect(t("drawer.activeSection", { count: 3 })).toBe("使用中 (3)");
 

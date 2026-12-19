@@ -410,9 +410,6 @@
   width: 100%;
   margin: 0 auto;
 }
-.df-m-empty-slot {
-  padding: 44px 12px 24px;
-}
 .df-ai-empty-bar {
   display: flex;
   align-items: flex-end;

@@ -12,7 +12,7 @@ import {
   type ResolvedLayerGeometry,
 } from "../domain/index.js";
 
-/** Capture pointer on element (best-effort) and bind window move/up/cancel/lostpointercapture/blur. Returns idempotent dispose(). */
+/** Capture pointer on element (best-effort) and bind window capture-phase move/up/cancel + blur. Returns idempotent dispose(). */
 export function bindCapturedWindowPointer(
   el: HTMLElement,
   pointerId: number,
@@ -26,11 +26,10 @@ export function bindCapturedWindowPointer(
   }
   let done = false;
   const detach = () => {
-    window.removeEventListener("pointermove", handleMove);
-    window.removeEventListener("pointerup", handleEnd);
-    window.removeEventListener("pointercancel", handleCancel);
+    window.removeEventListener("pointermove", handleMove, true);
+    window.removeEventListener("pointerup", handleEnd, true);
+    window.removeEventListener("pointercancel", handleCancel, true);
     window.removeEventListener("blur", handleBlur);
-    el.removeEventListener("lostpointercapture", handleLostCapture);
     try {
       if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId);
     } catch {
@@ -52,17 +51,13 @@ export function bindCapturedWindowPointer(
   const handleCancel = (ev: PointerEvent) => {
     if (ev.pointerId === pointerId) finish(ev, true);
   };
-  const handleLostCapture = (ev: PointerEvent) => {
-    if (ev.pointerId === pointerId) finish(ev, true);
-  };
   const handleBlur = (ev: Event) => {
     finish(ev, true);
   };
-  window.addEventListener("pointermove", handleMove);
-  window.addEventListener("pointerup", handleEnd);
-  window.addEventListener("pointercancel", handleCancel);
+  window.addEventListener("pointermove", handleMove, true);
+  window.addEventListener("pointerup", handleEnd, true);
+  window.addEventListener("pointercancel", handleCancel, true);
   window.addEventListener("blur", handleBlur);
-  el.addEventListener("lostpointercapture", handleLostCapture);
   return () => {
     if (done) return;
     done = true;
@@ -361,6 +356,7 @@ export function translateRect(r: NodeRect, dx: number, dy: number): NodeRect {
 /** Touch guard: swiping across an unselected card pans the canvas instead of accidentally dragging it */
 export function startTouchPanGuard(params: {
   targetEl: HTMLElement;
+  pointerId: number;
   startX: number;
   startY: number;
   nodeId: string;
@@ -378,9 +374,10 @@ export function startTouchPanGuard(params: {
   commitViewport: (next?: ViewportState) => void;
   notifyGestureTakeover: () => void;
   onSelectIds: (ids: Set<string>) => void;
-}): void {
+}): () => void {
   const {
     targetEl,
+    pointerId,
     startX,
     startY,
     nodeId,
@@ -400,51 +397,46 @@ export function startTouchPanGuard(params: {
   let panRafId: number | null = null;
   let latestPanVp: ViewportState | null = null;
 
-  const onMove = (ev: PointerEvent) => {
-    if (pinchRef.current || pinchSessionActiveRef.current || touchPtsRef.current.size >= 2) {
-      abortedByPinch = true;
-      return;
-    }
-    if (abortedByPinch) return;
-    const dx = ev.clientX - startX;
-    const dy = ev.clientY - startY;
-    if (!panned && Math.hypot(dx, dy) > 8) {
-      panned = true;
-      notifyGestureTakeover();
-    }
-    if (panned) {
-      latestPanVp = { ...startVp, x: startVp.x + dx, y: startVp.y + dy };
-      if (panRafId === null) {
-        panRafId = window.requestAnimationFrame(() => {
-          panRafId = null;
-          if (latestPanVp && !abortedByPinch) applyLiveViewport(latestPanVp);
-        });
+  return bindCapturedWindowPointer(
+    targetEl,
+    pointerId,
+    (ev) => {
+      if (pinchRef.current || pinchSessionActiveRef.current || touchPtsRef.current.size >= 2) {
+        abortedByPinch = true;
+        return;
+      }
+      if (abortedByPinch) return;
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!panned && Math.hypot(dx, dy) > 8) {
+        panned = true;
+        notifyGestureTakeover();
+      }
+      if (panned) {
+        latestPanVp = { ...startVp, x: startVp.x + dx, y: startVp.y + dy };
+        if (panRafId === null) {
+          panRafId = window.requestAnimationFrame(() => {
+            panRafId = null;
+            if (latestPanVp && !abortedByPinch) applyLiveViewport(latestPanVp);
+          });
+        }
+      }
+    },
+    (ev, cancelled) => {
+      if (panRafId !== null) {
+        window.cancelAnimationFrame(panRafId);
+        panRafId = null;
+      }
+      if (cancelled) {
+        if (panned) commitViewport();
+        return;
+      }
+      if (panned && latestPanVp && !abortedByPinch) {
+        commitViewport(latestPanVp);
+      } else if (!panned && !abortedByPinch && !pinchSessionActiveRef.current && ev instanceof PointerEvent) {
+        lastTouchTapRef.current = { time: Date.now(), x: ev.clientX, y: ev.clientY, targetId: nodeId };
+        onSelectIds(new Set([nodeId]));
       }
     }
-  };
-  const onUp = (ev: PointerEvent) => {
-    const isCancel = ev.type === "pointercancel" || ev.type === "lostpointercapture";
-    targetEl.removeEventListener("pointermove", onMove);
-    targetEl.removeEventListener("pointerup", onUp);
-    targetEl.removeEventListener("pointercancel", onUp);
-    targetEl.removeEventListener("lostpointercapture", onUp);
-    if (panRafId !== null) {
-      window.cancelAnimationFrame(panRafId);
-      panRafId = null;
-    }
-    if (isCancel) {
-      if (panned) commitViewport();
-      return;
-    }
-    if (panned && latestPanVp && !abortedByPinch) {
-      commitViewport(latestPanVp);
-    } else if (!panned && !abortedByPinch && !pinchSessionActiveRef.current) {
-      lastTouchTapRef.current = { time: Date.now(), x: ev.clientX, y: ev.clientY, targetId: nodeId };
-      onSelectIds(new Set([nodeId]));
-    }
-  };
-  targetEl.addEventListener("pointermove", onMove);
-  targetEl.addEventListener("pointerup", onUp);
-  targetEl.addEventListener("pointercancel", onUp);
-  targetEl.addEventListener("lostpointercapture", onUp);
+  );
 }

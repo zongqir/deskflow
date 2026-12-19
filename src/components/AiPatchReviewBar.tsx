@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { Check, Sparkles, X } from "lucide-react";
 import { useI18n } from "../hooks/useLocale.js";
+import { useUiTransientStore } from "../store/useUiTransientStore.js";
 
 export interface AiPatchReviewBarProps {
   summary: string;
@@ -21,6 +22,7 @@ export const AiPatchReviewBar: React.FC<AiPatchReviewBarProps> = ({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      if (useUiTransientStore.getState().activeModalCount > 0) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
         return;
