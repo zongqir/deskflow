@@ -30,7 +30,7 @@ export function createStarterBoard(id: string, now = new Date()): Board {
         {
           id: "f-selfhost",
           title: "自托管 · 解锁完整版",
-          tint: "mist",
+          tint: "none",
           x: 475,
           y: -210,
           w: 310,

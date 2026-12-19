@@ -30,7 +30,7 @@ func CreateStarterBoard(id string) model.Board {
 				{
 					ID:    "f-selfhost",
 					Title: "自托管 · 解锁完整版",
-					Tint:  "mist",
+					Tint:  "none",
 					X:     475,
 					Y:     -210,
 					W:     310,
