@@ -53,11 +53,14 @@ export function sanitizeHtmlInBrowser(rawHtml: string | null | undefined): strin
           (name === "data-checked" && (attr.value === "true" || attr.value === "false")))
       ) {
         // allowed
-      } else if (
-        tag === "input" &&
-        ((name === "type" && attr.value.toLowerCase() === "checkbox") || name === "checked")
-      ) {
+      } else if (tag === "input" && name === "type" && attr.value.toLowerCase() === "checkbox") {
         // allowed
+      } else if (tag === "input" && name === "checked") {
+        if (attr.value.trim().toLowerCase() === "false") {
+          el.removeAttribute(attr.name);
+        } else {
+          el.setAttribute("checked", "checked");
+        }
       } else {
         el.removeAttribute(attr.name);
       }

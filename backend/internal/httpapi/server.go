@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -54,6 +55,10 @@ type App struct {
 }
 
 func NewApp(dataDir string, opts Options) *App {
+	logger := opts.Logger
+	if logger == nil {
+		logger = defaultLogger()
+	}
 	authEnvFile := strings.TrimSpace(opts.AuthEnvFile)
 	authCfg := auth.LoadConfigFromEnv(nil)
 	if opts.Auth != nil {
@@ -61,6 +66,8 @@ func NewApp(dataDir string, opts Options) *App {
 	} else if authEnvFile != "" {
 		if loaded, err := auth.LoadConfigFromEnvFile(authEnvFile, nil); err == nil {
 			authCfg = loaded
+		} else {
+			logger.Error("auth_env_load_failed", "path", authEnvFile, "error", err.Error())
 		}
 	}
 	var authEnvMod time.Time
@@ -74,10 +81,6 @@ func NewApp(dataDir string, opts Options) *App {
 	limiter := opts.RateLimiter
 	if limiter == nil {
 		limiter = auth.NewLoginRateLimiter(0, 0, 0)
-	}
-	logger := opts.Logger
-	if logger == nil {
-		logger = defaultLogger()
 	}
 	app := &App{
 		dataDir:          dataDir,
@@ -207,21 +210,28 @@ func (a *App) currentAuthCfg() auth.Config {
 	a.authEnvChecked = time.Now()
 	st, err := os.Stat(a.authEnvFile)
 	if err != nil {
-		if os.IsNotExist(err) && !a.authEnvModTime.IsZero() {
-			if reloaded, reloadErr := auth.LoadConfigFromEnvFile(a.authEnvFile, os.Getenv); reloadErr == nil {
-				a.authCfg = reloaded
-				a.authEnvModTime = time.Time{}
-				a.authEnvSize = 0
-			}
+		if a.authCfg.Enabled {
+			a.logger.Error("auth_env_reload_failed", "path", a.authEnvFile, "error", err.Error())
 		}
 		return a.authCfg
 	}
 	if !st.ModTime().Equal(a.authEnvModTime) || st.Size() != a.authEnvSize {
-		if reloaded, reloadErr := auth.LoadConfigFromEnvFile(a.authEnvFile, os.Getenv); reloadErr == nil {
-			a.authCfg = reloaded
+		reloaded, reloadErr := auth.LoadConfigFromEnvFileStrict(a.authEnvFile, os.Getenv)
+		if reloadErr != nil {
+			a.logger.Error("auth_env_reload_failed", "path", a.authEnvFile, "error", reloadErr.Error())
 			a.authEnvModTime = st.ModTime()
 			a.authEnvSize = st.Size()
+			return a.authCfg
 		}
+		if a.authCfg.Enabled && !reloaded.Enabled {
+			a.logger.Error("auth_env_reload_downgrade_refused", "path", a.authEnvFile)
+			a.authEnvModTime = st.ModTime()
+			a.authEnvSize = st.Size()
+			return a.authCfg
+		}
+		a.authCfg = reloaded
+		a.authEnvModTime = st.ModTime()
+		a.authEnvSize = st.Size()
 	}
 	return a.authCfg
 }
@@ -233,24 +243,28 @@ func (a *App) ReloadAuthConfig() error {
 	if a.authEnvFile == "" {
 		return nil
 	}
-	reloaded, err := auth.LoadConfigFromEnvFile(a.authEnvFile, os.Getenv)
+	reloaded, err := auth.LoadConfigFromEnvFileStrict(a.authEnvFile, os.Getenv)
 	if err != nil {
 		return err
+	}
+	if a.authCfg.Enabled && !reloaded.Enabled {
+		return errors.New("refusing to disable authentication during env reload")
 	}
 	a.authCfg = reloaded
 	a.authEnvChecked = time.Now()
 	if st, statErr := os.Stat(a.authEnvFile); statErr == nil {
 		a.authEnvModTime = st.ModTime()
 		a.authEnvSize = st.Size()
-	} else {
-		a.authEnvModTime = time.Time{}
-		a.authEnvSize = 0
 	}
 	return nil
 }
 
 func (a *App) clientIP(r *http.Request) string {
-	return auth.GetClientIPWithConfig(r, !a.currentAuthCfg().DisableCFHeader)
+	return auth.GetClientIPForConfig(r, a.currentAuthCfg())
+}
+
+func (a *App) isSecureRequest(r *http.Request) bool {
+	return auth.IsSecureRequestForConfig(r, a.currentAuthCfg())
 }
 
 func (a *App) getBuildTag() string {

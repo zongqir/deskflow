@@ -108,14 +108,16 @@ func runServe() int {
 	var authCfg auth.Config
 	if envFile != "" {
 		var err error
-		if fileVars, err = auth.ReadEnvFile(envFile); err != nil {
-			logger.Warn("env_file_read_failed", "path", envFile, "error", err.Error())
+		if fileVars, err = auth.ReadEnvFileStrict(envFile); err != nil {
+			logger.Error("env_file_load_failed", "path", envFile, "error", err.Error())
+			return 1
 		}
-		if loaded, err := auth.LoadConfigFromEnvFile(envFile, os.Getenv); err == nil {
-			authCfg = loaded
-		} else {
-			authCfg = auth.LoadConfigFromEnv(os.Getenv)
+		loaded, err := auth.LoadConfigFromEnvFileStrict(envFile, os.Getenv)
+		if err != nil {
+			logger.Error("env_file_load_failed", "path", envFile, "error", err.Error())
+			return 1
 		}
+		authCfg = loaded
 	} else {
 		authCfg = auth.LoadConfigFromEnv(os.Getenv)
 	}

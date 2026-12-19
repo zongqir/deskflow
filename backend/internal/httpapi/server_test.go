@@ -96,8 +96,8 @@ func TestMultiAccountAuthIsolationAndRateLimit(t *testing.T) {
 		t.Fatalf("HEAD /api/health failed: status=%d", res.StatusCode)
 	}
 
-	// Missing username -> 400
-	res, _ = doJSON(t, client, http.MethodPost, srv.URL+"/api/auth/login", "", map[string]string{"password": "Alpha-Pass-1!"}, nil)
+	// Missing username -> 400 (isolated client IP so it does not consume Alice's 3-attempt lockout budget below)
+	res, _ = doJSON(t, client, http.MethodPost, srv.URL+"/api/auth/login", "", map[string]string{"password": "Alpha-Pass-1!"}, map[string]string{"CF-Connecting-IP": "198.51.100.11"})
 	if res.StatusCode != http.StatusBadRequest {
 		t.Fatalf("expected 400 on missing username, got %d", res.StatusCode)
 	}

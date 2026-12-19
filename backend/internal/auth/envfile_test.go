@@ -64,4 +64,22 @@ func TestParseEnvContentAndLoadConfigFromEnvFile(t *testing.T) {
 	if !fallbackCfg.Enabled || len(fallbackCfg.Users) != 1 || fallbackCfg.Users[0].ID != "bob" {
 		t.Fatalf("expected fallback config, got %+v", fallbackCfg)
 	}
+
+	// Strict loaders fail closed on missing file, directory, and corrupt AUTH_USERS
+	if _, err := ReadEnvFileStrict(missingPath); err == nil {
+		t.Fatal("ReadEnvFileStrict must fail on missing file")
+	}
+	if _, err := ReadEnvFileStrict(dir); err == nil {
+		t.Fatal("ReadEnvFileStrict must fail on directory")
+	}
+	if _, err := LoadConfigFromEnvFileStrict(missingPath, func(string) string { return "" }); err == nil {
+		t.Fatal("LoadConfigFromEnvFileStrict must fail on missing file")
+	}
+	corruptPath := filepath.Join(dir, "corrupt.env")
+	if err := os.WriteFile(corruptPath, []byte("AUTH_USERS=corrupt_no_pipes\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile corrupt: %v", err)
+	}
+	if _, err := LoadConfigFromEnvFileStrict(corruptPath, func(string) string { return "" }); err == nil {
+		t.Fatal("LoadConfigFromEnvFileStrict must reject non-empty corrupt AUTH_USERS")
+	}
 }

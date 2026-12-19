@@ -168,3 +168,79 @@ func TestSecurityHeadersSubdomainCSRFAndStrictJSON(t *testing.T) {
 		t.Fatalf("forged CF-Connecting-IP bypassed Caddy rate limit! status=%d want 429", rrLocked.Code)
 	}
 }
+
+func TestLoginBodyLimitRateLimitOnMalformedAndChunkedMissingContentType(t *testing.T) {
+	dataDir := t.TempDir()
+	hashA, _ := auth.HashPassword("Alpha-Pass-2026!")
+	cfg := auth.Config{
+		Enabled:       true,
+		Secret:        "0123456789abcdef0123456789abcdef",
+		SessionTTLSec: 3600,
+		Users:         []auth.AuthUser{{ID: "alice", Label: "Alice", PasswordHash: hashA}},
+	}
+	limiter := auth.NewLoginRateLimiter(3, time.Minute, time.Minute)
+	app := NewApp(dataDir, Options{Auth: &cfg, RateLimiter: limiter})
+	defer app.Close()
+
+	cookieA := auth.CookieName + "=" + auth.CreateSessionToken(cfg, auth.SessionInfo{ID: "alice", Label: "Alice"}, time.Now())
+
+	// 1. Oversized login body (>4KB) returns 413 and counts toward rate limit
+	bigBody := `{"username":"alice","password":"` + strings.Repeat("a", 5000) + `"}`
+	reqBig := httptest.NewRequest(http.MethodPost, "https://desk.example.com/api/auth/login", bytes.NewBufferString(bigBody))
+	reqBig.RemoteAddr = "127.0.0.1:43210"
+	reqBig.Header.Set("CF-Connecting-IP", "198.51.100.20")
+	reqBig.Header.Set("Content-Type", "application/json")
+	rrBig := httptest.NewRecorder()
+	app.ServeHTTP(rrBig, reqBig)
+	if rrBig.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized login body returned %d, want 413", rrBig.Code)
+	}
+
+	// 2. Two more malformed/missing-field login attempts lock out the IP (429 on 4th)
+	for _, body := range []string{`{invalid`, `{"username":"alice"}`} {
+		req := httptest.NewRequest(http.MethodPost, "https://desk.example.com/api/auth/login", bytes.NewBufferString(body))
+		req.RemoteAddr = "127.0.0.1:43210"
+		req.Header.Set("CF-Connecting-IP", "198.51.100.20")
+		req.Header.Set("Content-Type", "application/json")
+		rr := httptest.NewRecorder()
+		app.ServeHTTP(rr, req)
+		if rr.Code != http.StatusBadRequest {
+			t.Fatalf("malformed login %q returned %d, want 400", body, rr.Code)
+		}
+	}
+	reqBlocked := httptest.NewRequest(http.MethodPost, "https://desk.example.com/api/auth/login", bytes.NewBufferString(`{"username":"alice","password":"Alpha-Pass-2026!"}`))
+	reqBlocked.RemoteAddr = "127.0.0.1:43210"
+	reqBlocked.Header.Set("CF-Connecting-IP", "198.51.100.20")
+	reqBlocked.Header.Set("Content-Type", "application/json")
+	rrBlocked := httptest.NewRecorder()
+	app.ServeHTTP(rrBlocked, reqBlocked)
+	if rrBlocked.Code != http.StatusTooManyRequests {
+		t.Fatalf("malformed login attempts failed to trigger 429 lockout, got %d", rrBlocked.Code)
+	}
+
+	// 3. Chunked (ContentLength = -1) non-empty body without Content-Type returns 415 on allowEmpty endpoints
+	for _, ep := range []string{"/api/auth/tokens", "/api/boards"} {
+		reqChunk := httptest.NewRequest(http.MethodPost, "https://desk.example.com"+ep, bytes.NewBufferString(`{"label":"x"}`))
+		reqChunk.RemoteAddr = "127.0.0.1:43210"
+		reqChunk.ContentLength = -1
+		reqChunk.Header.Set("Cookie", cookieA)
+		reqChunk.Header.Set("X-Forwarded-Proto", "https")
+		rrChunk := httptest.NewRecorder()
+		app.ServeHTTP(rrChunk, reqChunk)
+		if rrChunk.Code != http.StatusUnsupportedMediaType {
+			t.Fatalf("chunked missing Content-Type on %s returned %d, want 415", ep, rrChunk.Code)
+		}
+	}
+
+	// 4. Empty chunked body without Content-Type still succeeds on allowEmpty endpoints
+	reqEmptyChunk := httptest.NewRequest(http.MethodPost, "https://desk.example.com/api/auth/tokens", bytes.NewReader(nil))
+	reqEmptyChunk.RemoteAddr = "127.0.0.1:43210"
+	reqEmptyChunk.ContentLength = -1
+	reqEmptyChunk.Header.Set("Cookie", cookieA)
+	reqEmptyChunk.Header.Set("X-Forwarded-Proto", "https")
+	rrEmptyChunk := httptest.NewRecorder()
+	app.ServeHTTP(rrEmptyChunk, reqEmptyChunk)
+	if rrEmptyChunk.Code != http.StatusCreated {
+		t.Fatalf("empty chunked body on /api/auth/tokens returned %d, want 201 (%s)", rrEmptyChunk.Code, rrEmptyChunk.Body.String())
+	}
+}

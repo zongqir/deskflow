@@ -30,17 +30,25 @@ func buildCardPolicy() *bluemonday.Policy {
 	return p
 }
 
-// IsSafeURL strictly allows http:, https:, or mailto: after decoding entities and stripping control chars.
+// IsSafeURL strictly allows http:, https:, or mailto: while rejecting ASCII control chars before and after entity decoding.
 func IsSafeURL(raw string) bool {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return false
 	}
+	for _, r := range trimmed {
+		if r <= 0x1f || r == 0x7f {
+			return false
+		}
+	}
 	decoded := stdhtml.UnescapeString(trimmed)
 	var b strings.Builder
 	b.Grow(len(decoded))
 	for _, r := range decoded {
-		if r <= 0x1f || r == 0x7f || unicode.IsSpace(r) {
+		if r <= 0x1f || r == 0x7f {
+			return false
+		}
+		if unicode.IsSpace(r) {
 			continue
 		}
 		b.WriteRune(unicode.ToLower(r))

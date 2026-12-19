@@ -84,3 +84,48 @@ func TestTokenAdminLifecycleAndZeroPlaintextAtRest(t *testing.T) {
 		t.Fatal("RunTokenCLI unknown subcommand should fail")
 	}
 }
+
+func TestRemoveEnvUserPurgesUserTokensAndPreservesOthers(t *testing.T) {
+	dir := t.TempDir()
+	envPath := filepath.Join(dir, "desk-flow.env")
+
+	if _, err := AddEnvUser(envPath, "alice", "Alice", "StrongPass2026!"); err != nil {
+		t.Fatalf("AddEnvUser alice: %v", err)
+	}
+	if _, err := AddEnvUser(envPath, "bob", "Bob", "StrongPass2026!"); err != nil {
+		t.Fatalf("AddEnvUser bob: %v", err)
+	}
+	aliceTok, _, err := AddEnvToken(envPath, "alice", "alice-cli")
+	if err != nil {
+		t.Fatalf("AddEnvToken alice: %v", err)
+	}
+	bobTok, _, err := AddEnvToken(envPath, "bob", "bob-cli")
+	if err != nil {
+		t.Fatalf("AddEnvToken bob: %v", err)
+	}
+
+	if _, err := RemoveEnvUser(envPath, "alice"); err != nil {
+		t.Fatalf("RemoveEnvUser alice: %v", err)
+	}
+	remaining, err := ListEnvTokens(envPath)
+	if err != nil {
+		t.Fatalf("ListEnvTokens: %v", err)
+	}
+	if len(remaining) != 1 || remaining[0].ID != bobTok.ID || remaining[0].UserID != "bob" {
+		t.Fatalf("expected only bob token kept after removing alice, got %+v", remaining)
+	}
+
+	// Re-creating alice must not resurrect the purged token
+	if _, err := AddEnvUser(envPath, "alice", "AliceNew", "StrongPass2027!"); err != nil {
+		t.Fatalf("re-add alice: %v", err)
+	}
+	afterReadd, err := ListEnvTokens(envPath)
+	if err != nil {
+		t.Fatalf("ListEnvTokens after re-add: %v", err)
+	}
+	for _, tok := range afterReadd {
+		if tok.ID == aliceTok.ID {
+			t.Fatalf("purged token %s resurrected after re-adding alice", aliceTok.ID)
+		}
+	}
+}

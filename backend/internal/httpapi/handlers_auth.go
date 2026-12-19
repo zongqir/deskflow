@@ -66,13 +66,15 @@ func (a *App) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body loginReq
-	if status, msg := decodeJSONBody(w, r, &body, false, false); status != 0 {
+	if status, msg := decodeJSONBodyWithLimit(w, r, &body, false, false, maxLoginBodyBytes); status != 0 {
+		a.rateLimiter.RecordFailure(ip, time.Now())
 		writeJSON(w, r, status, map[string]string{"error": msg})
 		return
 	}
 
 	username := strings.TrimSpace(body.Username)
 	if username == "" || body.Password == "" || len(username) > 64 || len(body.Password) > 256 {
+		a.rateLimiter.RecordFailure(ip, time.Now())
 		writeJSON(w, r, http.StatusBadRequest, map[string]string{
 			"error": localizedMsg(r, "Enter your username and password", "请输入账号和密码"),
 		})
@@ -90,12 +92,12 @@ func (a *App) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 
 	a.rateLimiter.Clear(ip)
 	token := auth.CreateSessionToken(cfg, *matched, time.Now())
-	cookie := auth.BuildSetSessionCookie(token, auth.IsSecureRequest(r), cfg.SessionTTLSec)
+	cookie := auth.BuildSetSessionCookie(token, a.isSecureRequest(r), cfg.SessionTTLSec)
 	w.Header().Set("Set-Cookie", cookie)
 	writeJSON(w, r, http.StatusOK, map[string]any{"ok": true, "user": matched})
 }
 
 func (a *App) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Set-Cookie", auth.BuildClearSessionCookie(auth.IsSecureRequest(r)))
+	w.Header().Set("Set-Cookie", auth.BuildClearSessionCookie(a.isSecureRequest(r)))
 	writeJSON(w, r, http.StatusOK, map[string]bool{"ok": true})
 }

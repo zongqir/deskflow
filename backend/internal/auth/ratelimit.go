@@ -16,7 +16,11 @@ func stripHostPort(addr string) string {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
-	return strings.TrimPrefix(host, "::ffff:")
+	host = strings.Trim(host, "[]")
+	if strings.HasPrefix(strings.ToLower(host), "::ffff:") {
+		host = host[len("::ffff:"):]
+	}
+	return host
 }
 
 func normalizeIP(raw string) string {
@@ -31,6 +35,39 @@ func normalizeIP(raw string) string {
 	return ip.String()
 }
 
+// ParseTrustedProxies parses comma-separated IP addresses or CIDRs.
+// Returns nil when unset so callers fall back to default loopback + RFC1918 trust.
+// Returns a non-nil slice when raw is non-empty (fail-closed if all entries are invalid).
+func ParseTrustedProxies(raw string) []*net.IPNet {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil
+	}
+	out := make([]*net.IPNet, 0)
+	for _, item := range strings.Split(trimmed, ",") {
+		entry := strings.Trim(strings.TrimSpace(item), "[]")
+		if entry == "" {
+			continue
+		}
+		if strings.Contains(entry, "/") {
+			if _, ipNet, err := net.ParseCIDR(entry); err == nil && ipNet != nil {
+				out = append(out, ipNet)
+			}
+			continue
+		}
+		ip := net.ParseIP(entry)
+		if ip == nil {
+			continue
+		}
+		if v4 := ip.To4(); v4 != nil {
+			out = append(out, &net.IPNet{IP: v4, Mask: net.CIDRMask(32, 32)})
+		} else {
+			out = append(out, &net.IPNet{IP: ip, Mask: net.CIDRMask(128, 128)})
+		}
+	}
+	return out
+}
+
 func isLoopbackAddress(addr string) bool {
 	host := stripHostPort(addr)
 	ip := net.ParseIP(host)
@@ -40,9 +77,20 @@ func isLoopbackAddress(addr string) bool {
 	return ip.IsLoopback()
 }
 
-func isTrustedProxyAddress(addr string) bool {
+func isTrustedProxyAddressWithList(addr string, custom []*net.IPNet) bool {
 	host := stripHostPort(addr)
 	ip := net.ParseIP(host)
+	if custom != nil {
+		if ip == nil {
+			return false
+		}
+		for _, ipNet := range custom {
+			if ipNet.Contains(ip) {
+				return true
+			}
+		}
+		return false
+	}
 	if ip == nil {
 		return host == "127.0.0.1" || host == "::1"
 	}
@@ -57,60 +105,83 @@ func isTrustedProxyAddress(addr string) bool {
 	return false
 }
 
-// IsSecureRequest reports whether the request arrived over HTTPS (or via a trusted reverse proxy signaling HTTPS).
-func IsSecureRequest(r *http.Request) bool {
+// IsSecureRequestForConfig reports whether the request arrived over HTTPS (or via a trusted reverse proxy signaling HTTPS).
+func IsSecureRequestForConfig(r *http.Request, cfg Config) bool {
 	if r.TLS != nil {
 		return true
 	}
 	remote := r.RemoteAddr
-	if remote != "" && !isTrustedProxyAddress(remote) {
+	if remote != "" && !isTrustedProxyAddressWithList(remote, cfg.TrustedProxies) {
 		return false
 	}
-	if xfp := r.Header.Get("X-Forwarded-Proto"); xfp != "" {
-		first := strings.ToLower(strings.TrimSpace(strings.Split(xfp, ",")[0]))
-		if first == "https" {
-			return true
+	lastProto := ""
+	for _, hdr := range r.Header.Values("X-Forwarded-Proto") {
+		for _, part := range strings.Split(hdr, ",") {
+			if p := strings.ToLower(strings.TrimSpace(part)); p != "" {
+				lastProto = p
+			}
 		}
 	}
-	return false
+	return lastProto == "https"
+}
+
+// IsSecureRequest reports whether the request arrived over HTTPS using default proxy trust boundaries.
+func IsSecureRequest(r *http.Request) bool {
+	return IsSecureRequestForConfig(r, Config{})
 }
 
 // GetClientIP extracts the effective client IP while enforcing proxy trust boundaries:
 //   - CF-Connecting-IP is ONLY honored from loopback (where host-network cloudflared connects),
+//     and only when unambiguous (single header value without commas),
 //     preventing header spoofing through non-Cloudflare reverse proxies such as Caddy (:14321).
 //   - Untrusted X-Real-IP is ignored because Caddy does not strip client-supplied X-Real-IP.
-//   - X-Forwarded-For is parsed right-to-left skipping trusted proxy hops and rejecting non-IP garbage.
+//   - All X-Forwarded-For header lines are parsed in order right-to-left skipping trusted proxy hops.
 func GetClientIP(r *http.Request) string {
-	return GetClientIPWithConfig(r, true)
+	return getClientIP(r, true, nil)
 }
 
 func GetClientIPWithConfig(r *http.Request, trustCFHeader bool) string {
+	return getClientIP(r, trustCFHeader, nil)
+}
+
+func GetClientIPForConfig(r *http.Request, cfg Config) string {
+	return getClientIP(r, !cfg.DisableCFHeader, cfg.TrustedProxies)
+}
+
+func getClientIP(r *http.Request, trustCFHeader bool, trustedProxies []*net.IPNet) string {
 	remote := stripHostPort(r.RemoteAddr)
 	if remote == "" {
 		remote = "127.0.0.1"
 	}
 	if trustCFHeader && isLoopbackAddress(remote) {
-		if cfIP := normalizeIP(r.Header.Get("CF-Connecting-IP")); cfIP != "" {
-			return cfIP
+		var cfVals []string
+		for _, hdr := range r.Header.Values("CF-Connecting-IP") {
+			if v := strings.TrimSpace(hdr); v != "" {
+				cfVals = append(cfVals, v)
+			}
+		}
+		if len(cfVals) == 1 && !strings.Contains(cfVals[0], ",") {
+			if cfIP := normalizeIP(cfVals[0]); cfIP != "" {
+				return cfIP
+			}
 		}
 	}
-	if isTrustedProxyAddress(remote) {
-		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-			parts := strings.Split(xff, ",")
-			var hops []string
-			for _, p := range parts {
+	if isTrustedProxyAddressWithList(remote, trustedProxies) {
+		var hops []string
+		for _, hdr := range r.Header.Values("X-Forwarded-For") {
+			for _, p := range strings.Split(hdr, ",") {
 				if ip := normalizeIP(p); ip != "" {
 					hops = append(hops, ip)
 				}
 			}
-			for i := len(hops) - 1; i >= 0; i-- {
-				if !isTrustedProxyAddress(hops[i]) {
-					return hops[i]
-				}
+		}
+		for i := len(hops) - 1; i >= 0; i-- {
+			if !isTrustedProxyAddressWithList(hops[i], trustedProxies) {
+				return hops[i]
 			}
-			if len(hops) > 0 {
-				return hops[len(hops)-1]
-			}
+		}
+		if len(hops) > 0 {
+			return hops[len(hops)-1]
 		}
 	}
 	if norm := normalizeIP(remote); norm != "" {

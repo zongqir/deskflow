@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -114,5 +115,77 @@ func TestAuthEnvFileHotReloadAndSessionRevocation(t *testing.T) {
 	_ = bobRes.Body.Close()
 	if bobRes.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 for hot-reloaded user bob, got %d", bobRes.StatusCode)
+	}
+
+	// Fail-closed: deleting, emptying, or corrupting envPath must NEVER downgrade enabled auth to disabled.
+	validEnvBytes, err := os.ReadFile(envPath)
+	if err != nil {
+		t.Fatalf("read valid envPath: %v", err)
+	}
+	checkStillProtected := func(label string) {
+		t.Helper()
+		r, reqErr := client.Get(srv.URL + "/api/boards")
+		if reqErr != nil {
+			t.Fatalf("%s /api/boards: %v", label, reqErr)
+		}
+		_ = r.Body.Close()
+		if r.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("%s: expected 401 (fail-closed), got %d", label, r.StatusCode)
+		}
+	}
+
+	// (a) Deleted env file
+	if err := os.Remove(envPath); err != nil {
+		t.Fatalf("remove envPath: %v", err)
+	}
+	app.authMu.Lock()
+	app.authEnvChecked = time.Now().Add(-5 * time.Second)
+	app.authMu.Unlock()
+	checkStillProtected("after delete (TTL)")
+	if err := app.ReloadAuthConfig(); err == nil {
+		t.Fatal("ReloadAuthConfig must fail when envPath is deleted")
+	}
+	checkStillProtected("after delete (SIGHUP)")
+
+	// (b) Cleared AUTH_USERS=
+	if err := os.WriteFile(envPath, []byte("AUTH_USERS=\nAUTH_SECRET=0123456789abcdef0123456789abcdef\n"), 0o600); err != nil {
+		t.Fatalf("write empty AUTH_USERS: %v", err)
+	}
+	app.authMu.Lock()
+	app.authEnvChecked = time.Now().Add(-5 * time.Second)
+	app.authMu.Unlock()
+	checkStillProtected("after empty AUTH_USERS (TTL)")
+	if err := app.ReloadAuthConfig(); err == nil {
+		t.Fatal("ReloadAuthConfig must refuse emptying AUTH_USERS")
+	}
+	checkStillProtected("after empty AUTH_USERS (SIGHUP)")
+
+	// (c) Corrupt AUTH_USERS
+	if err := os.WriteFile(envPath, []byte("AUTH_USERS=corrupt_no_pipes\n"), 0o600); err != nil {
+		t.Fatalf("write corrupt AUTH_USERS: %v", err)
+	}
+	app.authMu.Lock()
+	app.authEnvChecked = time.Now().Add(-5 * time.Second)
+	app.authMu.Unlock()
+	checkStillProtected("after corrupt AUTH_USERS (TTL)")
+	if err := app.ReloadAuthConfig(); err == nil {
+		t.Fatal("ReloadAuthConfig must fail on corrupt AUTH_USERS")
+	}
+	checkStillProtected("after corrupt AUTH_USERS (SIGHUP)")
+
+	// Restoring valid env file allows normal reload and login again
+	if err := os.WriteFile(envPath, validEnvBytes, 0o600); err != nil {
+		t.Fatalf("restore envPath: %v", err)
+	}
+	if err := app.ReloadAuthConfig(); err != nil {
+		t.Fatalf("ReloadAuthConfig after restore: %v", err)
+	}
+	bobRes2, err := client.Post(srv.URL+"/api/auth/login", "application/json", bytes.NewReader(bobBody))
+	if err != nil {
+		t.Fatalf("bob login after restore: %v", err)
+	}
+	_ = bobRes2.Body.Close()
+	if bobRes2.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 after restoring env file, got %d", bobRes2.StatusCode)
 	}
 }

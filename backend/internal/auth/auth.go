@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net"
 	"net/url"
 	"os"
 	"regexp"
@@ -47,6 +48,7 @@ type Config struct {
 	APITokens       []APIToken
 	SessionTTLSec   int
 	DisableCFHeader bool
+	TrustedProxies  []*net.IPNet
 }
 
 type SessionInfo = model.AuthUserInfo
@@ -186,6 +188,7 @@ func LoadConfigFromEnv(lookup func(string) string) Config {
 	apiTokens := ParseAPITokens(lookup("AUTH_API_TOKENS"))
 	rawTrustCF := strings.ToLower(strings.TrimSpace(lookup("AUTH_TRUST_CF_HEADER")))
 	disableCF := rawTrustCF == "0" || rawTrustCF == "false" || rawTrustCF == "off"
+	trustedProxies := ParseTrustedProxies(lookup("AUTH_TRUSTED_PROXIES"))
 	return Config{
 		Enabled:         enabled,
 		Secret:          secret,
@@ -193,6 +196,7 @@ func LoadConfigFromEnv(lookup func(string) string) Config {
 		APITokens:       apiTokens,
 		SessionTTLSec:   ttlSec,
 		DisableCFHeader: disableCF,
+		TrustedProxies:  trustedProxies,
 	}
 }
 

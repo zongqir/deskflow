@@ -40,14 +40,40 @@
         "<blockquote>"
       ],
       "mustNotContain": ["javascript:", "onclick"]
+    },
+    {
+      "name": "removes checked attribute when checked='false' on checkbox inputs",
+      "input": "<ul data-type=\"taskList\"><li data-type=\"taskItem\" data-checked=\"false\"><label><input type=\"checkbox\" checked=\"false\"></label><div><p>未完成</p></div></li></ul>",
+      "mustContain": ["type=\"checkbox\"", "data-checked=\"false\"", "未完成"],
+      "mustNotContain": ["checked=\"checked\"", " checked=\"false\"", "<input type=\"checkbox\" checked"]
+    },
+    {
+      "name": "strips html comments, svg, object, and embed tags",
+      "input": "<p>安全<!-- secret comment --></p><svg onload=alert(1)><script>alert(2)</script></svg><object data=\"x\"></object><embed src=\"y\">",
+      "mustContain": ["<p>安全</p>"],
+      "mustNotContain": ["<!--", "secret comment", "<svg", "onload", "<object", "<embed"]
+    },
+    {
+      "name": "strips control-character entity javascript and vbscript hrefs while keeping safe query links",
+      "input": "<p><a href=\"java&#x0a;script:alert(1)\">换行坏链</a><a href=\"java&#x09;script:alert(2)\">制表坏链</a><a href=\"vbscript:msgbox(1)\">vb坏链</a><a href=\"https://example.com/path?a=1&amp;b=2\">合法链</a></p>",
+      "mustContain": ["href=\"https://example.com/path?a=1&amp;b=2\"", "合法链"],
+      "mustNotContain": ["javascript:", "vbscript:", "&#x0a;", "&#x09;"]
     }
   ],
   "urlCases": [
     { "url": "https://docs.example.com", "safe": true },
+    { "url": "https://example.com/path?a=1&b=2#sec", "safe": true },
     { "url": "http://127.0.0.1:4321", "safe": true },
     { "url": "mailto:test@example.com", "safe": true },
     { "url": "javascript:alert(1)", "safe": false },
     { "url": "&#106;avascript:alert(1)", "safe": false },
+    { "url": "&#x6a;avascript:alert(1)", "safe": false },
+    { "url": "&#x99999999;javascript:alert(1)", "safe": false },
+    { "url": "java\tscript:alert(1)", "safe": false },
+    { "url": "java&#x0a;script:alert(1)", "safe": false },
+    { "url": "ht\ttp://example.com", "safe": false },
+    { "url": "vbscript:msgbox(1)", "safe": false },
+    { "url": "blob:https://example.com/id", "safe": false },
     { "url": "data:text/html,<script>alert(1)</script>", "safe": false },
     { "url": "//evil.example.com", "safe": false },
     { "url": "   ", "safe": false }

@@ -165,7 +165,90 @@ func TestRateLimiterOverflowPreservesActiveLockouts(t *testing.T) {
 	if ok, retry := lim.Check("203.0.113.66", base.Add(2*time.Minute)); ok || retry <= 0 {
 		t.Fatalf("overflow flood wiped active lockout! ok=%v retry=%d", ok, retry)
 	}
+	// Overflow flood preserves active lockouts.
 	if len(lim.records) > 8 {
 		t.Fatalf("rate limiter exceeded maxRecords cap: got %d > 8", len(lim.records))
+	}
+}
+
+func TestMultiHeaderProxySpoofAndBracketedIPv6Loopback(t *testing.T) {
+	// Bare bracketed IPv6 loopback must be recognized as loopback and trusted proxy.
+	reqV6 := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	reqV6.RemoteAddr = "[::1]"
+	reqV6.Header.Set("CF-Connecting-IP", "198.51.100.44")
+	if got := GetClientIP(reqV6); got != "198.51.100.44" {
+		t.Fatalf("expected bare [::1] loopback to trust CF-Connecting-IP, got %q", got)
+	}
+
+	// Multiple CF-Connecting-IP headers or comma-separated list must be rejected as ambiguous.
+	reqMultiCF := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	reqMultiCF.RemoteAddr = "127.0.0.1:43210"
+	reqMultiCF.Header.Add("CF-Connecting-IP", "198.51.100.1")
+	reqMultiCF.Header.Add("CF-Connecting-IP", "198.51.100.2")
+	reqMultiCF.Header.Set("X-Forwarded-For", "203.0.113.77")
+	if got := GetClientIP(reqMultiCF); got != "203.0.113.77" {
+		t.Fatalf("ambiguous multi CF-Connecting-IP must fall back to XFF, got %q", got)
+	}
+	reqCommaCF := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	reqCommaCF.RemoteAddr = "127.0.0.1:43210"
+	reqCommaCF.Header.Set("CF-Connecting-IP", "198.51.100.1, 198.51.100.2")
+	reqCommaCF.Header.Set("X-Forwarded-For", "203.0.113.78")
+	if got := GetClientIP(reqCommaCF); got != "203.0.113.78" {
+		t.Fatalf("comma CF-Connecting-IP must fall back to XFF, got %q", got)
+	}
+
+	// Multiple X-Forwarded-For header lines must be merged in order; spoofed first line cannot win.
+	reqMultiXFF := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	reqMultiXFF.RemoteAddr = "192.168.96.2:54321"
+	reqMultiXFF.Header.Add("X-Forwarded-For", "198.51.100.1")
+	reqMultiXFF.Header.Add("X-Forwarded-For", "203.0.113.55")
+	if got := GetClientIP(reqMultiXFF); got != "203.0.113.55" {
+		t.Fatalf("multi-header XFF must use rightmost untrusted hop, got %q", got)
+	}
+
+	// X-Forwarded-Proto inspects rightmost token across all header lines.
+	reqProtoDowngrade := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	reqProtoDowngrade.RemoteAddr = "127.0.0.1:43210"
+	reqProtoDowngrade.Header.Add("X-Forwarded-Proto", "https")
+	reqProtoDowngrade.Header.Add("X-Forwarded-Proto", "http")
+	if IsSecureRequest(reqProtoDowngrade) {
+		t.Fatal("spoofed leading X-Forwarded-Proto: https must not override trailing http")
+	}
+	reqProtoComma := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	reqProtoComma.RemoteAddr = "127.0.0.1:43210"
+	reqProtoComma.Header.Set("X-Forwarded-Proto", "https, http")
+	if IsSecureRequest(reqProtoComma) {
+		t.Fatal("spoofed comma X-Forwarded-Proto: https, http must return false")
+	}
+	reqProtoOK := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	reqProtoOK.RemoteAddr = "127.0.0.1:43210"
+	reqProtoOK.Header.Add("X-Forwarded-Proto", "http")
+	reqProtoOK.Header.Add("X-Forwarded-Proto", "https")
+	if !IsSecureRequest(reqProtoOK) {
+		t.Fatal("trailing X-Forwarded-Proto: https should return true")
+	}
+
+	// Custom AUTH_TRUSTED_PROXIES overrides default RFC1918 trust.
+	cfgCustom := LoadConfigFromEnv(func(k string) string {
+		if k == "AUTH_TRUSTED_PROXIES" {
+			return "127.0.0.1/32, 10.20.0.1"
+		}
+		return ""
+	})
+	reqUntrustedLAN := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	reqUntrustedLAN.RemoteAddr = "192.168.1.50:5555"
+	reqUntrustedLAN.Header.Set("X-Forwarded-For", "203.0.113.99")
+	reqUntrustedLAN.Header.Set("X-Forwarded-Proto", "https")
+	if got := GetClientIPForConfig(reqUntrustedLAN, cfgCustom); got != "192.168.1.50" {
+		t.Fatalf("LAN peer outside AUTH_TRUSTED_PROXIES must not spoof XFF, got %q", got)
+	}
+	if IsSecureRequestForConfig(reqUntrustedLAN, cfgCustom) {
+		t.Fatal("LAN peer outside AUTH_TRUSTED_PROXIES must not spoof X-Forwarded-Proto")
+	}
+	reqTrustedCustom := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	reqTrustedCustom.RemoteAddr = "10.20.0.1:5555"
+	reqTrustedCustom.Header.Set("X-Forwarded-For", "203.0.113.99")
+	if got := GetClientIPForConfig(reqTrustedCustom, cfgCustom); got != "203.0.113.99" {
+		t.Fatalf("peer inside AUTH_TRUSTED_PROXIES should honor XFF, got %q", got)
 	}
 }

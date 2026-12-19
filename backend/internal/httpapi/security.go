@@ -13,7 +13,10 @@ import (
 	"github.com/zongqir/deskflow/backend/internal/auth"
 )
 
-const appContentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+const (
+	appContentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+	maxLoginBodyBytes        = 4 * 1024
+)
 
 func applySecurityHeaders(w http.ResponseWriter, isAPI bool) {
 	h := w.Header()
@@ -73,6 +76,10 @@ func isLoopbackHostOnly(hostport string) bool {
 }
 
 func isSameOriginHeader(rawURL string, r *http.Request, allowDevLoopback bool) bool {
+	return isSameOriginHeaderForSecure(rawURL, r, allowDevLoopback, auth.IsSecureRequest(r))
+}
+
+func isSameOriginHeaderForSecure(rawURL string, r *http.Request, allowDevLoopback, expectedSecure bool) bool {
 	u, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || u.Host == "" {
 		return false
@@ -82,7 +89,7 @@ func isSameOriginHeader(rawURL string, r *http.Request, allowDevLoopback bool) b
 		return false
 	}
 	expectedScheme := "http"
-	if auth.IsSecureRequest(r) {
+	if expectedSecure {
 		expectedScheme = "https"
 	}
 	if scheme != expectedScheme {
@@ -144,8 +151,9 @@ func (a *App) enforceAPICSRF(w http.ResponseWriter, r *http.Request) bool {
 	}
 
 	allowDevLoopback := !a.currentAuthCfg().Enabled
+	expectedSecure := a.isSecureRequest(r)
 	if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
-		if !isSameOriginHeader(origin, r, allowDevLoopback) {
+		if !isSameOriginHeaderForSecure(origin, r, allowDevLoopback, expectedSecure) {
 			writeJSON(w, r, http.StatusForbidden, map[string]string{"error": "Cross-origin request blocked"})
 			return false
 		}
@@ -155,7 +163,7 @@ func (a *App) enforceAPICSRF(w http.ResponseWriter, r *http.Request) bool {
 	// Fallback for browsers omitting Origin on mutating requests carrying session cookies.
 	if ref := strings.TrimSpace(r.Header.Get("Referer")); ref != "" {
 		if auth.ParseCookieHeader(r.Header.Get("Cookie"), auth.CookieName) != "" {
-			if !isSameOriginHeader(ref, r, allowDevLoopback) {
+			if !isSameOriginHeaderForSecure(ref, r, allowDevLoopback, expectedSecure) {
 				writeJSON(w, r, http.StatusForbidden, map[string]string{"error": "Cross-origin request blocked"})
 				return false
 			}
@@ -165,16 +173,35 @@ func (a *App) enforceAPICSRF(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any, disallowUnknown, allowEmpty bool) (int, string) {
+	return decodeJSONBodyWithLimit(w, r, dst, disallowUnknown, allowEmpty, maxBodyBytes)
+}
+
+func decodeJSONBodyWithLimit(w http.ResponseWriter, r *http.Request, dst any, disallowUnknown, allowEmpty bool, limit int64) (int, string) {
 	ct := strings.TrimSpace(r.Header.Get("Content-Type"))
 	if ct != "" {
 		if !isJSONContentType(ct) {
 			return http.StatusUnsupportedMediaType, "Content-Type must be application/json"
 		}
-	} else if !allowEmpty || r.ContentLength > 0 {
+	} else if !allowEmpty {
 		return http.StatusUnsupportedMediaType, "Content-Type must be application/json"
+	} else if r.ContentLength > 0 {
+		return http.StatusUnsupportedMediaType, "Content-Type must be application/json"
+	} else if r.ContentLength == 0 || r.Body == nil {
+		return 0, ""
+	} else {
+		// Transfer-Encoding: chunked (ContentLength == -1): probe 1 byte to block non-empty body without Content-Type.
+		var probe [1]byte
+		n, err := io.ReadFull(r.Body, probe[:])
+		if n > 0 {
+			return http.StatusUnsupportedMediaType, "Content-Type must be application/json"
+		}
+		if errors.Is(err, io.EOF) {
+			return 0, ""
+		}
+		return http.StatusBadRequest, "Invalid JSON payload"
 	}
 
-	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	dec := json.NewDecoder(r.Body)
 	if disallowUnknown {
 		dec.DisallowUnknownFields()

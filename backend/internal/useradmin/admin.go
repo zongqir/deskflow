@@ -340,6 +340,18 @@ func RemoveEnvUser(envPath, username string) (auth.SessionInfo, error) {
 	if len(users) <= 1 {
 		return auth.SessionInfo{}, newAdminErr("禁止删除最后一个账号：清空 AUTH_USERS 会导致公网鉴权关闭")
 	}
+	tokens := ParseTokensFromEnvContent(content)
+	if len(tokens) > 0 {
+		keptTokens := make([]auth.APIToken, 0, len(tokens))
+		for _, tok := range tokens {
+			if tok.UserID != id {
+				keptTokens = append(keptTokens, tok)
+			}
+		}
+		if len(keptTokens) != len(tokens) {
+			content = UpsertEnvKey(content, "AUTH_API_TOKENS", auth.SerializeAPITokens(keptTokens))
+		}
+	}
 	if err := WriteEnvFileAtomic(envPath, finalizeEnvContent(content, next)); err != nil {
 		return auth.SessionInfo{}, err
 	}

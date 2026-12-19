@@ -43,11 +43,33 @@ type tokenFilePayload struct {
 	Tokens []StoredToken `json:"tokens"`
 }
 
+type tokenFileStat struct {
+	exists      bool
+	modTimeNano int64
+	size        int64
+}
+
+func statTokenFile(path string) (tokenFileStat, error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return tokenFileStat{exists: false}, nil
+		}
+		return tokenFileStat{}, err
+	}
+	return tokenFileStat{
+		exists:      true,
+		modTimeNano: st.ModTime().UnixNano(),
+		size:        st.Size(),
+	}, nil
+}
+
 // TokenStore manages per-user zero-restart API tokens in data/users/<userId>/tokens.json (0600, hash-only).
 type TokenStore struct {
 	dataDir       string
 	mu            sync.RWMutex
 	loaded        map[string]bool
+	fileStats     map[string]tokenFileStat
 	byUser        map[string][]StoredToken
 	dirtyUsers    map[string]bool
 	lastFlushAt   map[string]time.Time
@@ -58,6 +80,7 @@ func NewTokenStore(dataDir string) *TokenStore {
 	return &TokenStore{
 		dataDir:       dataDir,
 		loaded:        make(map[string]bool),
+		fileStats:     make(map[string]tokenFileStat),
 		byUser:        make(map[string][]StoredToken),
 		dirtyUsers:    make(map[string]bool),
 		lastFlushAt:   make(map[string]time.Time),
@@ -84,6 +107,12 @@ func (ts *TokenStore) FlushLastUsed() {
 	now := time.Now().UTC()
 	for userID, dirty := range ts.dirtyUsers {
 		if !dirty || !ts.loaded[userID] {
+			continue
+		}
+		curStat, statErr := statTokenFile(ts.userTokensPath(userID))
+		if statErr != nil || curStat != ts.fileStats[userID] {
+			delete(ts.dirtyUsers, userID)
+			_ = ts.ensureLoadedLocked(userID)
 			continue
 		}
 		if err := ts.saveUserTokensLocked(userID, ts.byUser[userID]); err != nil {
@@ -138,15 +167,34 @@ func atomicWriteFile0600(target string, data []byte) error {
 }
 
 func (ts *TokenStore) ensureLoadedLocked(userID string) error {
-	if ts.loaded[userID] {
+	p := ts.userTokensPath(userID)
+	curStat, statErr := statTokenFile(p)
+	if statErr != nil {
+		ts.byUser[userID] = nil
+		ts.loaded[userID] = false
+		delete(ts.fileStats, userID)
+		delete(ts.dirtyUsers, userID)
+		return statErr
+	}
+	if ts.loaded[userID] && ts.fileStats[userID] == curStat {
 		return nil
 	}
-	p := ts.userTokensPath(userID)
+	if !curStat.exists {
+		ts.byUser[userID] = nil
+		ts.loaded[userID] = true
+		ts.fileStats[userID] = curStat
+		delete(ts.dirtyUsers, userID)
+		return nil
+	}
 	raw, err := os.ReadFile(p)
 	if err != nil {
+		ts.byUser[userID] = nil
+		ts.loaded[userID] = false
+		delete(ts.fileStats, userID)
+		delete(ts.dirtyUsers, userID)
 		if os.IsNotExist(err) {
-			ts.byUser[userID] = nil
 			ts.loaded[userID] = true
+			ts.fileStats[userID] = tokenFileStat{exists: false}
 			return nil
 		}
 		return err
@@ -154,10 +202,20 @@ func (ts *TokenStore) ensureLoadedLocked(userID string) error {
 	var payload tokenFilePayload
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		log.Printf("[desk-flow] ERROR: corrupt tokens file %s: %v", p, err)
+		ts.byUser[userID] = nil
+		ts.loaded[userID] = false
+		delete(ts.fileStats, userID)
+		delete(ts.dirtyUsers, userID)
 		return &CorruptDataError{Path: p, Err: err}
+	}
+	afterStat, afterErr := statTokenFile(p)
+	if afterErr != nil {
+		afterStat = curStat
 	}
 	ts.byUser[userID] = payload.Tokens
 	ts.loaded[userID] = true
+	ts.fileStats[userID] = afterStat
+	delete(ts.dirtyUsers, userID)
 	return nil
 }
 
@@ -166,11 +224,17 @@ func (ts *TokenStore) saveUserTokensLocked(userID string, tokens []StoredToken) 
 	if err != nil {
 		return err
 	}
-	if err := atomicWriteFile0600(ts.userTokensPath(userID), append(data, '\n')); err != nil {
+	p := ts.userTokensPath(userID)
+	if err := atomicWriteFile0600(p, append(data, '\n')); err != nil {
 		return err
 	}
 	ts.byUser[userID] = tokens
 	ts.loaded[userID] = true
+	if st, err := statTokenFile(p); err == nil {
+		ts.fileStats[userID] = st
+	} else {
+		delete(ts.fileStats, userID)
+	}
 	return nil
 }
 
@@ -178,10 +242,11 @@ func (ts *TokenStore) ListForUser(cfg auth.Config, userID string) ([]PublicToken
 	if !auth.IsValidUsername(userID) {
 		return nil, &ValidationError{Msg: "Invalid user id"}
 	}
+	curStat, statErr := statTokenFile(ts.userTokensPath(userID))
 	ts.mu.RLock()
-	isLoaded := ts.loaded[userID]
+	fresh := statErr == nil && ts.loaded[userID] && ts.fileStats[userID] == curStat
 	ts.mu.RUnlock()
-	if !isLoaded {
+	if !fresh {
 		ts.mu.Lock()
 		err := ts.ensureLoadedLocked(userID)
 		ts.mu.Unlock()
@@ -320,13 +385,24 @@ func (ts *TokenStore) VerifyBearer(cfg auth.Config, authHeader string) *auth.Ses
 	}
 	actualBytes := []byte(auth.HashAPIToken(raw))
 
-	// Fast path: check if all users are loaded under RLock before scanning in constant time.
-	ts.mu.RLock()
+	// Fast path: check disk stat matches cached metadata before scanning in constant time.
 	needLoad := false
+	userStats := make(map[string]tokenFileStat, len(cfg.Users))
 	for _, u := range cfg.Users {
-		if !ts.loaded[u.ID] {
+		st, err := statTokenFile(ts.userTokensPath(u.ID))
+		if err != nil {
 			needLoad = true
-			break
+		} else {
+			userStats[u.ID] = st
+		}
+	}
+	ts.mu.RLock()
+	if !needLoad {
+		for _, u := range cfg.Users {
+			if !ts.loaded[u.ID] || ts.fileStats[u.ID] != userStats[u.ID] {
+				needLoad = true
+				break
+			}
 		}
 	}
 	ts.mu.RUnlock()
@@ -378,7 +454,11 @@ func (ts *TokenStore) VerifyBearer(cfg auth.Config, authHeader string) *auth.Ses
 				interval = defaultLastUsedFlushWindow
 			}
 			if ts.dirtyUsers[matched.ID] && now.Sub(ts.lastFlushAt[matched.ID]) >= interval {
-				if err := ts.saveUserTokensLocked(matched.ID, ts.byUser[matched.ID]); err != nil {
+				curStat, statErr := statTokenFile(ts.userTokensPath(matched.ID))
+				if statErr != nil || curStat != ts.fileStats[matched.ID] {
+					delete(ts.dirtyUsers, matched.ID)
+					_ = ts.ensureLoadedLocked(matched.ID)
+				} else if err := ts.saveUserTokensLocked(matched.ID, ts.byUser[matched.ID]); err != nil {
 					log.Printf("[desk-flow] WARN: persist token lastUsedAt for %s failed: %v", matched.ID, err)
 				} else {
 					delete(ts.dirtyUsers, matched.ID)
