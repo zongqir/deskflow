@@ -6,6 +6,7 @@ export default tseslint.config(
   {
     ignores: [
       "dist/**",
+      "dist-pages/**",
       "dist-cli/**",
       "dist-server/**",
       "backend/**",
