@@ -21,14 +21,21 @@ describe("createStarterBoard", () => {
     const board = createStarterBoard("starter-test", new Date("2026-12-19T12:00:00Z"));
     expect(board.schemaVersion).toBe(2);
     expect(board.name).toBe("上手试试看");
-    expect(board.root.nodes.length).toBeGreaterThanOrEqual(7);
+    expect(board.root.nodes.length).toBe(11);
     expect(board.root.edges.length).toBeGreaterThanOrEqual(5);
+    expect(board.root.frames?.length).toBe(1);
+    const selfHostFrame = board.root.frames![0];
+    expect(selfHostFrame.id).toBe("f-selfhost");
 
     // Every pair of root cards must have generous AABB clearance (zero initial overlap)
-    const boxes = board.root.nodes.map((n) => ({ id: n.id, ...estimateCardBox(n) }));
+    const boxes = board.root.nodes.map((n) => ({ id: n.id, frameId: n.frameId, ...estimateCardBox(n) }));
     for (let i = 0; i < boxes.length; i += 1) {
       for (let j = i + 1; j < boxes.length; j += 1) {
         expect(boxesOverlap(boxes[i], boxes[j])).toBe(false);
+      }
+      // External cards must never collide with the self-host StageFrame shell
+      if (boxes[i].frameId !== selfHostFrame.id) {
+        expect(boxesOverlap(boxes[i], selfHostFrame)).toBe(false);
       }
     }
 

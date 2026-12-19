@@ -184,10 +184,12 @@ export async function runDrawerAuthSuite({ cdp, baseUrl, screenshotsDir, shots, 
         const b = p.getBBox();
         return Math.round(Math.hypot(b.width, b.height));
       }));
-      return { url: location.search, count: nodes.length, overlaps, pillClearDock, minEdgeSpan };
+      const frameRect = document.querySelector('[data-frame-id="f-selfhost"]')?.getBoundingClientRect();
+      return { url: location.search, count: nodes.length, overlaps, pillClearDock, minEdgeSpan, hasSelfHostFrame: Boolean(frameRect && frameRect.width >= 200) };
     })()`);
     assert.ok(demoCheck.url.includes("demo=1"), `Demo entry must set ?demo=1, got ${demoCheck.url}`);
-    assert.equal(demoCheck.count, 8, `Starter board must render 8 root cards, got ${JSON.stringify(demoCheck)}`);
+    assert.equal(demoCheck.count, 11, `Starter board must render 11 root cards, got ${JSON.stringify(demoCheck)}`);
+    assert.equal(demoCheck.hasSelfHostFrame, true, `Starter board must render f-selfhost StageFrame: ${JSON.stringify(demoCheck)}`);
     assert.equal(demoCheck.overlaps, 0, `Starter board cards must have 0 overlaps: ${JSON.stringify(demoCheck)}`);
     assert.equal(demoCheck.pillClearDock, true, `DemoPill must sit cleanly clear of OpticalDock: ${JSON.stringify(demoCheck)}`);
     assert.ok(demoCheck.minEdgeSpan > 18, `Starter board must have no P1 short edge: ${JSON.stringify(demoCheck)}`);
