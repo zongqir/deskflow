@@ -120,11 +120,15 @@ func CreateStarterBoard(id string) model.Board {
 
 // CreateStarterBoardForLocale creates the first-run onboarding canvas matching shared/starterBoard.ts for the given locale.
 func CreateStarterBoardForLocale(id, locale string) model.Board {
+	return CreateStarterBoardAt(id, locale, time.Now())
+}
+
+// CreateStarterBoardAt creates the first-run onboarding canvas deterministically for a given timestamp.
+func CreateStarterBoardAt(id, locale string, now time.Time) model.Board {
 	c := starterCopyEN
 	if isZhLocale(locale) {
 		c = starterCopyZH
 	}
-	now := time.Now()
 	nowISO := now.UTC().Format(time.RFC3339Nano)
 	return model.Board{
 		ID:            id,
