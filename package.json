@@ -10,6 +10,7 @@
     "build:go": "cd backend && GOTOOLCHAIN=local go build -trimpath -ldflags=\"-s -w\" -o ../bin/desk-flow.new ./cmd/desk-flow && mv -f ../bin/desk-flow.new ../bin/desk-flow",
     "build:single": "node scripts/build-single.mjs",
     "build:cli": "esbuild cli/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-cli/desk-cli.mjs",
+    "pack:cli-npm": "node scripts/pack-cli-npm.mjs",
     "build:artifacts": "npm run build:web && npm run build:go && npm run build:cli",
     "build:ui": "node scripts/build-cache.mjs ensure-ui",
     "build": "npm run typecheck && npm run build:artifacts",

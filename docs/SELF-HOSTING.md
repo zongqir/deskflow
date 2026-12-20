@@ -77,7 +77,14 @@ Create a user-bound Bearer API token (only its SHA-256 digest is stored on disk)
   docker compose exec desk-flow desk-flow token revoke <tokenId>
   ```
 
-See [`skill/SKILL.md`](../skill/SKILL.md) to connect Claude Code, Cursor, Codex, or any CLI-capable agent via `desk-cli`.
+Install or run `desk-cli` with Node.js 22+ (zero runtime dependencies):
+
+```bash
+npx -y deskflow-cli auth --token dfk_xxx --url https://desk.example.com
+# Or install globally: npm i -g deskflow-cli
+```
+
+See [`skill/SKILL.md`](../skill/SKILL.md) to connect Claude Code, Cursor, Codex, or any CLI-capable agent via `desk-cli` (also available in-repo as `./bin/desk-cli` or as `desk-cli.mjs` in GitHub Releases).
 
 ## 4. Environment Variables Reference
 

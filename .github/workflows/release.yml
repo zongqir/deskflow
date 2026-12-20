@@ -112,10 +112,11 @@ jobs:
             rm -rf "$STAGE"
           done
 
-          rm -rf backend/internal/webui/dist
-          npx esbuild cli/index.ts --bundle --platform=node --format=esm \
-            --banner:js='import { createRequire as __dfCreateRequire } from "node:module"; const require = __dfCreateRequire(import.meta.url);' \
-            --outfile=release-out/desk-cli.mjs
+          rm -rf backend/internal/webui/dist .tmp/npm-cli-pkg
+          PKG_VER="$(node -p "require('./package.json').version")"
+          if [[ "$TAG" == v* ]]; then PKG_VER="${TAG#v}"; fi
+          node scripts/pack-cli-npm.mjs --out-dir .tmp/npm-cli-pkg --version "$PKG_VER"
+          cp .tmp/npm-cli-pkg/desk-cli.mjs release-out/desk-cli.mjs
           (cd release-out && sha256sum deskflow-* desk-cli.mjs > SHA256SUMS.txt)
           ls -lh release-out
 
@@ -129,3 +130,83 @@ jobs:
             release-out/desk-cli.mjs
             release-out/SHA256SUMS.txt
           generate_release_notes: true
+
+  npm:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Pack standalone npm CLI package
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          NPM_PACKAGE_NAME: ${{ vars.NPM_PACKAGE_NAME }}
+        run: |
+          set -euo pipefail
+          PKG_VER="$(node -p "require('./package.json').version")"
+          if [[ "$REF_NAME" == v* ]]; then PKG_VER="${REF_NAME#v}"; fi
+          node scripts/pack-cli-npm.mjs --out-dir .tmp/npm-cli-pkg --version "$PKG_VER"
+          echo "PKG_VER=$PKG_VER" >> "$GITHUB_ENV"
+
+      - name: Smoke-test unpacked npm tarball (zero node_modules)
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/npm-cli-smoke
+          mkdir -p /tmp/npm-cli-smoke
+          TGZ="$(cd .tmp/npm-cli-pkg && npm pack | tail -n 1)"
+          tar -xzf ".tmp/npm-cli-pkg/$TGZ" -C /tmp/npm-cli-smoke
+          cat <<'EOF' > /tmp/npm-cli-smoke/plan.yaml
+          name: Tarball Smoke Test
+          stages:
+            - title: Stage A
+              tint: sky
+              nodes: [n1, n2]
+            - title: Stage B
+              tint: mint
+              nodes: [n3]
+          nodes:
+            - id: n1
+              orb: core
+              md: "Start"
+            - id: n2
+              orb: fuzzy
+              shape: decision
+              md: "Branch?"
+            - id: n3
+              orb: clear
+              md: "Done"
+          edges:
+            - n1 -> n2 : ok
+            - n2 -> n3 : yes
+            - n2 -.-> n1 : no
+          EOF
+          (cd /tmp/npm-cli-smoke && ./package/desk-cli.mjs --help >/dev/null && ./package/desk-cli.mjs validate ./plan.yaml --json)
+          rm -rf /tmp/npm-cli-smoke
+
+      - name: Publish to npm (when NPM_TOKEN is configured)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "Skipped npm publish: repository secret NPM_TOKEN is not configured." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Add NPM_TOKEN in GitHub Repo Settings -> Secrets and variables -> Actions to enable automatic npm publishing." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          DIST_TAG="latest"
+          if [[ "$PKG_VER" == *-* ]]; then DIST_TAG="next"; fi
+          (cd .tmp/npm-cli-pkg && npm publish --access public --provenance --tag "$DIST_TAG")

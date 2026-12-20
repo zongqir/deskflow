@@ -12,11 +12,12 @@ English version: [`SKILL.md`](SKILL.md)
 ## 0. 三步接入（首次使用）
 
 1. **生成 API Token**：打开 DeskFlow 左上抽屉 → 左下角「API 密钥」→ 新建并复制 `dfk_...`（或运行 `desk-flow token add --user alice --label agent`）。
-2. **绑定 CLI**（纯 Node 运行，无需额外安装 `argc`）：
+2. **绑定 CLI**（Node.js 22+，零运行时依赖，无需额外安装 `argc`）：
    ```bash
-   ./bin/desk-cli auth --token dfk_xxx --url http://localhost:4321
+   npx -y deskflow-cli auth --token dfk_xxx --url http://localhost:4321
+   # 或全局安装：npm i -g deskflow-cli
    ```
-   若你下载的是 Release 单文件包，也可直接运行 `node desk-cli.mjs auth --token dfk_xxx --url http://localhost:4321`。
+   备选：在源码仓库内运行 `./bin/desk-cli auth ...`，或使用 Release 单文件包运行 `node desk-cli.mjs auth ...`。
 3. **安装 Skill 到 Agent 工具**：
    ```bash
    mkdir -p ~/.claude/skills/desk-flow   # Cursor/Codex 等按各自 skills 目录替换

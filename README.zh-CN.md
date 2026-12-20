@@ -107,11 +107,12 @@ flowchart LR
 ### 三步接入
 
 1. **生成 API Token**：打开 DeskFlow → 左上抽屉 → 左下角「API 密钥」→ 新建并复制 `dfk_...`（或运行 `desk-flow token add --user alice --label agent`）。
-2. **绑定 `desk-cli`**（纯 Node.js 22+ 运行，无需安装额外工具）：
+2. **绑定 `desk-cli`**（Node.js 22+，零运行时依赖）：
    ```bash
-   ./bin/desk-cli auth --token dfk_xxx --url http://localhost:4321
+   npx -y deskflow-cli auth --token dfk_xxx --url http://localhost:4321
+   # 或全局安装：npm i -g deskflow-cli
    ```
-   若使用 Release 单文件包，直接执行 `node desk-cli.mjs auth --token dfk_xxx --url http://localhost:4321`。
+   在源码仓库内或使用 Release 单文件包时，也可直接运行 `./bin/desk-cli auth ...` 或 `node desk-cli.mjs auth ...`。
 3. **安装 Skill**：将 [`skill/SKILL.zh-CN.md`](skill/SKILL.zh-CN.md)（或英文版 [`skill/SKILL.md`](skill/SKILL.md)）复制到你的 Agent 技能目录（如 `~/.claude/skills/desk-flow/SKILL.md`）。
 
 ---

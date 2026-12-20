@@ -107,11 +107,12 @@ flowchart LR
 ### Three-Step Setup
 
 1. **Mint an API Token**: open DeskFlow -> top-left drawer -> **API Tokens** -> create and copy `dfk_...` (or run `desk-flow token add --user alice --label agent`).
-2. **Authenticate `desk-cli`** (runs on Node.js 22+ with zero extra tools required):
+2. **Authenticate `desk-cli`** (Node.js 22+, zero runtime dependencies):
    ```bash
-   ./bin/desk-cli auth --token dfk_xxx --url http://localhost:4321
+   npx -y deskflow-cli auth --token dfk_xxx --url http://localhost:4321
+   # Or install globally: npm i -g deskflow-cli
    ```
-   Using a Release bundle? Run `node desk-cli.mjs auth --token dfk_xxx --url http://localhost:4321`.
+   From a cloned repo or Release bundle, you can also run `./bin/desk-cli auth ...` or `node desk-cli.mjs auth ...`.
 3. **Install the skill**: copy [`skill/SKILL.md`](skill/SKILL.md) (or [`skill/SKILL.zh-CN.md`](skill/SKILL.zh-CN.md)) into your agent's skills directory (for example `~/.claude/skills/desk-flow/SKILL.md`).
 
 ---
