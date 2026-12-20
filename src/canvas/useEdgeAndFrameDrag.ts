@@ -1,30 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CanvasLayer, CardNode, EdgeItem, OrbKind, PortSide, StageFrame, ViewportState } from "../../shared/types.js";
+import type { CardNode, EdgeItem, PortSide, StageFrame, ViewportState } from "../../shared/types.js";
 import {
   pickNearestPortSide,
   resolveDragSourcePortSide,
   type FrameRect,
-  type ResolvedLayerGeometry,
 } from "../domain/index.js";
 import { screenToWorld, type Point } from "../domain/geometry.js";
 import { bindCapturedWindowPointer } from "./nodeDragHelpers.js";
 import { useFrameInteraction } from "./useFrameInteraction.js";
-import type { LiveLinkState } from "./canvasTypes.js";
+import type { CanvasRuntimeState, LiveLinkState } from "./canvasTypes.js";
 
 export interface UseEdgeAndFrameDragParams {
   stageRef: React.RefObject<HTMLDivElement | null>;
   edgeSvgRef: React.RefObject<SVGSVGElement | null>;
   edgeOverlayRef: React.RefObject<HTMLDivElement | null>;
-  stageSizeRef: React.MutableRefObject<{ w: number; h: number }>;
-  worldNodeHalfSizesRef: React.MutableRefObject<ReadonlyMap<string, { hw: number; hh: number }>>;
-  parallelSpreadMapRef: React.MutableRefObject<ReadonlyMap<string, Point>>;
   viewportRef: React.MutableRefObject<ViewportState>;
-  activeOrbRef: React.MutableRefObject<OrbKind | null>;
-  layerRef: React.MutableRefObject<CanvasLayer>;
+  runtimeRef: React.MutableRefObject<CanvasRuntimeState>;
   layerFrames?: StageFrame[];
-  layerNodesRef: React.MutableRefObject<CardNode[]>;
-  selectedIdsRef?: React.MutableRefObject<Set<string>>;
-  resolvedRef: React.MutableRefObject<ResolvedLayerGeometry>;
   spaceDownRef: React.MutableRefObject<boolean>;
   touchPtsRef: React.MutableRefObject<Map<number, Point>>;
   pinchRef: React.MutableRefObject<unknown>;
@@ -46,16 +38,9 @@ export function useEdgeAndFrameDrag({
   stageRef,
   edgeSvgRef,
   edgeOverlayRef,
-  stageSizeRef,
-  worldNodeHalfSizesRef,
-  parallelSpreadMapRef,
   viewportRef,
-  activeOrbRef,
-  layerRef,
+  runtimeRef,
   layerFrames,
-  layerNodesRef,
-  selectedIdsRef,
-  resolvedRef,
   spaceDownRef,
   touchPtsRef,
   pinchRef,
@@ -78,16 +63,9 @@ export function useEdgeAndFrameDrag({
     stageRef,
     edgeSvgRef,
     edgeOverlayRef,
-    stageSizeRef,
-    worldNodeHalfSizesRef,
-    parallelSpreadMapRef,
     viewportRef,
-    activeOrbRef,
-    layerRef,
+    runtimeRef,
     layerFrames,
-    layerNodesRef,
-    selectedIdsRef,
-    resolvedRef,
     spaceDownRef,
     touchPtsRef,
     pinchRef,

@@ -7,10 +7,8 @@ import { findNonOverlappingGroupOffset } from "../src/domain/coordinates.js";
 import { layoutCompoundStagesWithElk } from "../src/domain/elkCompoundLayout.js";
 import { buildLayerExportScene } from "../src/domain/exportBounds.js";
 import { placeQuickAddCardInLayer } from "../src/domain/frameFlowOps.js";
-import {
-  resolveLayerGeometry,
-  syncNestedFrameParentForRect,
-} from "../src/domain/layerGeometry.js";
+import { syncNestedFrameParentForRect } from "../src/domain/frameMembership.js";
+import { resolveLayerGeometry } from "../src/domain/layerGeometry.js";
 import { computeObstacleFreeOrthoWaypoints } from "../src/domain/orthoRouter.js";
 import {
   collectPlacementObstacles,

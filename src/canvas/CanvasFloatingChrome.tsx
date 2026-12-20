@@ -1,5 +1,5 @@
 import React from "react";
-import type { BoardRelationsResponse, BoardSummary, CanvasLayer, CardNode, CardShape, EdgeItem, FrameTint, OrbKind, ViewportState } from "../../shared/types.js";
+import type { BoardRelationsResponse, BoardSummary, CanvasLayer, CardNode, EdgeItem, OrbKind, ViewportState } from "../../shared/types.js";
 import type { BranchSide } from "../domain/branchLayout.js";
 import {
   collectPlacementObstacles,
@@ -7,6 +7,7 @@ import {
   resolvePortalView,
   type Point,
 } from "../domain/index.js";
+import type { InfiniteCanvasNodeOps, InfiniteCanvasViewOps } from "./canvasTypes.js";
 import { NodeActionBar } from "./NodeActionBar.js";
 import type { SingleBarLayout } from "./canvasGeometry.js";
 import { MultiSelectBar } from "./MultiSelectBar.js";
@@ -35,35 +36,11 @@ export interface CanvasFloatingChromeProps {
   multiBarRef: React.RefObject<HTMLDivElement | null>;
   editBranchRef: React.MutableRefObject<((side?: BranchSide) => void) | null>;
   onMeasureSingleBar: (size: { w: number; h: number }) => void;
-  onFitView?: () => void;
-  onResetZoom100?: () => void;
-  onToggleMobileZoom?: () => void;
-  onClickOrb?: (kind: OrbKind) => void;
-  onStartEdit: (nodeId: string) => void;
-  onCancelEdit: (nodeId: string) => void;
-  onEnterSubCanvas: (nodeId: string) => void;
-  onSetDeadline: (nodeId: string, iso: string | undefined) => void;
-  onOpenDeadline: (node: CardNode, rect: DOMRect) => void;
-  onOpenDeadlineBatch: (ids: string[], rect: DOMRect) => void;
-  onToggleSpotlight: (nodeId: string) => void;
-  onSetShape: (nodeId: string, shape: CardShape) => void;
-  onCycleShape: (nodeId: string) => void;
-  onCycleShapeBatch: (ids: string[]) => void;
-  onGroupIntoFrame: (tint?: FrameTint) => void;
-  onAutoLayoutBatch: (ids: string[]) => void;
-  onAlignNodesBatch: (ids: string[]) => void;
-  onWrapNodesIntoParent: (ids: string[]) => void;
   onDeleteSingleNode: (id: string) => void;
-  onDeleteNodes: (ids: string[]) => void;
-  onTransferNodes?: (ids: string[]) => void;
-  onCreateCardAt: (wx: number, wy: number) => void;
+  viewOps: InfiniteCanvasViewOps;
+  nodeOps: InfiniteCanvasNodeOps;
   boards?: BoardSummary[];
   portalRelations?: BoardRelationsResponse | null;
-  onOpenPortal?: (node: CardNode) => void;
-  onRebindPortal?: (nodeId: string) => void;
-  onConvertPortalToCard?: (nodeId: string) => void;
-  onRestorePortalTrash?: (trashId: string, nodeId: string) => void;
-  onOpenPortalPickerForNode?: (nodeId: string) => void;
 }
 
 export const CanvasFloatingChrome: React.FC<CanvasFloatingChromeProps> = ({
@@ -71,13 +48,8 @@ export const CanvasFloatingChrome: React.FC<CanvasFloatingChromeProps> = ({
   selectedIds, singleSelectedNode, editingId, spotlightNodeId, attachedOrbs,
   singleBar, multiBarPos, viewportHudState, marquee,
   singleBarRef, singleBarSizeRef, multiBarRef, editBranchRef,
-  onMeasureSingleBar, onFitView, onResetZoom100, onToggleMobileZoom, onClickOrb,
-  onStartEdit, onCancelEdit, onEnterSubCanvas, onSetDeadline, onOpenDeadline, onOpenDeadlineBatch,
-  onToggleSpotlight, onSetShape, onCycleShape, onCycleShapeBatch,
-  onGroupIntoFrame, onAutoLayoutBatch, onAlignNodesBatch, onWrapNodesIntoParent,
-  onDeleteSingleNode, onDeleteNodes, onTransferNodes, onCreateCardAt,
-  boards = [], portalRelations = null, onOpenPortal, onRebindPortal,
-  onConvertPortalToCard, onRestorePortalTrash, onOpenPortalPickerForNode,
+  onMeasureSingleBar, onDeleteSingleNode, viewOps, nodeOps,
+  boards = [], portalRelations = null,
 }) => (
   <>
     {singleBar && (
@@ -90,23 +62,23 @@ export const CanvasFloatingChrome: React.FC<CanvasFloatingChromeProps> = ({
         hasEdges={allEdges.some((e) => e.from === singleBar.node.id || e.to === singleBar.node.id)}
         spotlightAnchor={spotlightNodeId === singleBar.node.id}
         onMeasureSize={onMeasureSingleBar}
-        onEnterSubCanvas={onEnterSubCanvas}
-        onSetDeadline={onSetDeadline}
-        onToggleSpotlight={onToggleSpotlight}
-        onSetShape={onSetShape}
-        onGroupIntoFrame={() => onGroupIntoFrame()}
-        onTransfer={onTransferNodes ? (id) => onTransferNodes([id]) : undefined}
+        onEnterSubCanvas={nodeOps.onEnterSubCanvas}
+        onSetDeadline={nodeOps.onSetDeadline}
+        onToggleSpotlight={nodeOps.onToggleSpotlight}
+        onSetShape={nodeOps.onSetShape}
+        onGroupIntoFrame={() => nodeOps.onGroupIntoFrame()}
+        onTransfer={nodeOps.onTransferNodes ? (id) => nodeOps.onTransferNodes?.([id]) : undefined}
         onDelete={onDeleteSingleNode}
         portalView={
           singleBar.node.portal
             ? resolvePortalView(singleBar.node.portal, boards, portalRelations)
             : null
         }
-        onOpenPortal={onOpenPortal}
-        onRebindPortal={onRebindPortal}
-        onConvertPortalToCard={onConvertPortalToCard}
-        onRestorePortalTrash={onRestorePortalTrash}
-        onOpenPortalPickerForNode={onOpenPortalPickerForNode}
+        onOpenPortal={nodeOps.onOpenPortal}
+        onRebindPortal={nodeOps.onRebindPortal}
+        onConvertPortalToCard={nodeOps.onConvertPortalToCard}
+        onRestorePortalTrash={nodeOps.onRestorePortalTrash}
+        onOpenPortalPickerForNode={nodeOps.onOpenPortalPickerForNode}
       />
     )}
 
@@ -115,25 +87,25 @@ export const CanvasFloatingChrome: React.FC<CanvasFloatingChromeProps> = ({
         barRef={multiBarRef}
         pos={multiBarPos}
         selectedIds={selectedIds}
-        onGroupIntoFrame={onGroupIntoFrame}
-        onAutoLayoutBatch={onAutoLayoutBatch}
-        onAlignNodesBatch={onAlignNodesBatch}
-        onWrapNodesIntoParent={onWrapNodesIntoParent}
-        onCycleShapeBatch={onCycleShapeBatch}
-        onOpenDeadlineBatch={onOpenDeadlineBatch}
-        onTransferNodes={onTransferNodes}
-        onDeleteNodes={onDeleteNodes}
+        onGroupIntoFrame={nodeOps.onGroupIntoFrame}
+        onAutoLayoutBatch={nodeOps.onAutoLayoutBatch}
+        onAlignNodesBatch={nodeOps.onAlignNodesBatch}
+        onWrapNodesIntoParent={nodeOps.onWrapNodesIntoParent}
+        onCycleShapeBatch={nodeOps.onCycleShapeBatch}
+        onOpenDeadlineBatch={nodeOps.onOpenDeadlineBatch}
+        onTransferNodes={nodeOps.onTransferNodes}
+        onDeleteNodes={nodeOps.onDeleteNodes}
       />
     )}
 
-    {!isMobile && onFitView && onResetZoom100 && (
+    {!isMobile && viewOps.onFitView && viewOps.onResetZoom100 && (
       <ViewportHud
         scale={viewport.scale}
         zoomPctRef={zoomPctRef}
         isDrifted={viewportHudState.isDrifted}
         isLost={viewportHudState.isLost}
-        onFitView={onFitView}
-        onResetZoom100={onResetZoom100}
+        onFitView={viewOps.onFitView}
+        onResetZoom100={viewOps.onResetZoom100}
       />
     )}
 
@@ -152,15 +124,15 @@ export const CanvasFloatingChrome: React.FC<CanvasFloatingChromeProps> = ({
         isLost={viewportHudState.isLost}
         spotlightNodeId={spotlightNodeId}
         attachedOrbs={attachedOrbs}
-        onClickOrb={onClickOrb}
-        onStartEdit={onStartEdit}
-        onCancelEdit={onCancelEdit}
+        onClickOrb={nodeOps.onClickOrb}
+        onStartEdit={nodeOps.onStartEdit}
+        onCancelEdit={nodeOps.onCancelEdit}
         onSpawnEditingChild={() => editBranchRef.current?.()}
-        onEnterSubCanvas={onEnterSubCanvas}
-        onToggleSpotlight={onToggleSpotlight}
-        onOpenDeadline={onOpenDeadline}
-        onCycleShape={onCycleShape}
-        onTransferNode={onTransferNodes ? (id) => onTransferNodes([id]) : undefined}
+        onEnterSubCanvas={nodeOps.onEnterSubCanvas}
+        onToggleSpotlight={nodeOps.onToggleSpotlight}
+        onOpenDeadline={nodeOps.onOpenDeadline}
+        onCycleShape={nodeOps.onCycleShape}
+        onTransferNode={nodeOps.onTransferNodes ? (id) => nodeOps.onTransferNodes?.([id]) : undefined}
         onDeleteNode={onDeleteSingleNode}
         onCreateAtCenter={() => {
           const vp = viewportRef.current;
@@ -173,9 +145,9 @@ export const CanvasFloatingChrome: React.FC<CanvasFloatingChromeProps> = ({
             20,
             collectPlacementObstacles(layer)
           );
-          onCreateCardAt(pos.x, pos.y);
+          nodeOps.onCreateCardAt(pos.x, pos.y);
         }}
-        onToggleZoom={() => onToggleMobileZoom?.()}
+        onToggleZoom={() => viewOps.onToggleMobileZoom?.()}
       />
     )}
 

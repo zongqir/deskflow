@@ -84,6 +84,67 @@ export function resolveEdgeHalfSize(
   return { hw: est.w / 2, hh: est.h / 2 };
 }
 
+export function computeSingleEdgeGeometry(params: {
+  edge: EdgeItem;
+  fromPos: Point;
+  toPos: Point;
+  fromHalf: { hw: number; hh: number };
+  toHalf: { hw: number; hh: number };
+  fromEdgeHalf: { hw: number; hh: number };
+  toEdgeHalf: { hw: number; hh: number };
+  viewport: ViewportState;
+  stageSize: { w: number; h: number };
+  bend?: Point | null;
+  spreadWorld?: Point | null;
+}): CurvedEdgeGeometry | null {
+  const {
+    edge,
+    fromPos,
+    toPos,
+    fromHalf,
+    toHalf,
+    fromEdgeHalf,
+    toEdgeHalf,
+    viewport,
+    stageSize,
+    bend = edge.bend,
+    spreadWorld = null,
+  } = params;
+  const fromPt = worldToScreen(
+    fromPos.x + fromHalf.hw,
+    fromPos.y + fromHalf.hh,
+    viewport,
+    stageSize.w,
+    stageSize.h
+  );
+  const toPt = worldToScreen(
+    toPos.x + toHalf.hw,
+    toPos.y + toHalf.hh,
+    viewport,
+    stageSize.w,
+    stageSize.h
+  );
+  const bendScreen = bend ? { x: bend.x * viewport.scale, y: bend.y * viewport.scale } : null;
+  const autoSpreadScreen =
+    !bendScreen && spreadWorld
+      ? { x: spreadWorld.x * viewport.scale, y: spreadWorld.y * viewport.scale }
+      : null;
+  return computeCurvedEdge(
+    fromPt,
+    toPt,
+    fromEdgeHalf.hw * viewport.scale,
+    fromEdgeHalf.hh * viewport.scale,
+    toEdgeHalf.hw * viewport.scale,
+    toEdgeHalf.hh * viewport.scale,
+    edge.routing ?? "curve",
+    edge.fromSide,
+    edge.toSide,
+    bendScreen,
+    autoSpreadScreen,
+    viewport.scale
+  );
+}
+
 export function computeRenderedEdges(params: {
   layer: CanvasLayer;
   edges?: EdgeItem[];
@@ -131,38 +192,19 @@ export function computeRenderedEdges(params: {
       if (!a || !b) return null;
       const aPos = resolveEffectiveNodePos(a, dragPositions, frameMovePreview, resolvedRects);
       const bPos = resolveEffectiveNodePos(b, dragPositions, frameMovePreview, resolvedRects);
-      const aWorld = getWorldHalfSize(a, worldNodeHalfSizes);
-      const bWorld = getWorldHalfSize(b, worldNodeHalfSizes);
-      const aEdge = resolveEdgeHalfSize(a, worldNodeHalfSizes, useMacroCompact);
-      const bEdge = resolveEdgeHalfSize(b, worldNodeHalfSizes, useMacroCompact);
-      const fromPt = worldToScreen(aPos.x + aWorld.hw, aPos.y + aWorld.hh, viewport, stageSize.w, stageSize.h);
-      const toPt = worldToScreen(bPos.x + bWorld.hw, bPos.y + bWorld.hh, viewport, stageSize.w, stageSize.h);
-      const aSize = { hw: aEdge.hw * viewport.scale, hh: aEdge.hh * viewport.scale };
-      const bSize = { hw: bEdge.hw * viewport.scale, hh: bEdge.hh * viewport.scale };
-      const activeBend =
-        bendPreview && bendPreview.edgeId === edge.id ? bendPreview.bend : edge.bend;
-      const bendScreen = activeBend
-        ? { x: activeBend.x * viewport.scale, y: activeBend.y * viewport.scale }
-        : null;
-      const spreadWorld = parallelSpreadMap.get(edge.id);
-      const autoSpreadScreen =
-        !bendScreen && spreadWorld
-          ? { x: spreadWorld.x * viewport.scale, y: spreadWorld.y * viewport.scale }
-          : null;
-      const geom = computeCurvedEdge(
-        fromPt,
-        toPt,
-        aSize.hw,
-        aSize.hh,
-        bSize.hw,
-        bSize.hh,
-        edge.routing ?? "curve",
-        edge.fromSide,
-        edge.toSide,
-        bendScreen,
-        autoSpreadScreen,
-        viewport.scale
-      );
+      const geom = computeSingleEdgeGeometry({
+        edge,
+        fromPos: aPos,
+        toPos: bPos,
+        fromHalf: getWorldHalfSize(a, worldNodeHalfSizes),
+        toHalf: getWorldHalfSize(b, worldNodeHalfSizes),
+        fromEdgeHalf: resolveEdgeHalfSize(a, worldNodeHalfSizes, useMacroCompact),
+        toEdgeHalf: resolveEdgeHalfSize(b, worldNodeHalfSizes, useMacroCompact),
+        viewport,
+        stageSize,
+        bend: bendPreview && bendPreview.edgeId === edge.id ? bendPreview.bend : edge.bend,
+        spreadWorld: parallelSpreadMap.get(edge.id),
+      });
       if (!geom) return null;
       const done = a.done || b.done;
       const dimmed = spotlightChain

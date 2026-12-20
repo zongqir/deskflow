@@ -23,9 +23,9 @@ import {
 import { resolveGrowthCollisions } from "./growthCollision.js";
 import {
   computeAllStageFrameRects,
-  computeUntitledFrameTitleLiftRect,
   resolveLayerGeometry,
 } from "./layerGeometry.js";
+import { computeUntitledFrameTitleLiftRect } from "./frameMembership.js";
 import {
   collectPlacementObstacles,
   frameBodyId,

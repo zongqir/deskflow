@@ -1,6 +1,5 @@
 import type { CanvasLayer, CardNode, EdgeItem, ViewportState } from "../../shared/types.js";
 import {
-  computeCurvedEdge,
   estimateCardBox,
   worldToScreen,
   type FrameRect,
@@ -11,7 +10,8 @@ import {
   type ZoomLod,
 } from "../domain/index.js";
 import { computeProxyRenderedEdges } from "./macroEdgeGeometry.js";
-import { resolveEdgeHalfSize } from "./canvasGeometry.js";
+import { computeSingleEdgeGeometry, resolveEdgeHalfSize } from "./canvasGeometry.js";
+import type { CanvasRuntimeState } from "./canvasTypes.js";
 import type { NodeHalfSize } from "./useNodeSizeObserver.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -53,7 +53,7 @@ export interface LiveDragSessionParams {
   worldNodeHalfSizes: ReadonlyMap<string, NodeHalfSize>;
   parallelSpreadMap: ReadonlyMap<string, Point>;
   viewportRef: React.MutableRefObject<ViewportState>;
-  stageSizeRef: React.MutableRefObject<{ w: number; h: number }>;
+  runtimeRef: React.MutableRefObject<Pick<CanvasRuntimeState, "stageSize">>;
 }
 
 export interface LiveDragSession {
@@ -138,7 +138,7 @@ export function createLiveDragSession(params: LiveDragSessionParams): LiveDragSe
     worldNodeHalfSizes,
     parallelSpreadMap,
     viewportRef,
-    stageSizeRef,
+    runtimeRef,
   } = params;
 
   const nodeEls = new Map<string, HTMLElement>();
@@ -259,35 +259,26 @@ export function createLiveDragSession(params: LiveDragSessionParams): LiveDragSe
   const updateIncidentEdges = (wdx: number, wdy: number) => {
     if (incidentEdges.length === 0 && macroBindings.size === 0) return;
     const vp = viewportRef.current;
-    const { w: stageW, h: stageH } = stageSizeRef.current;
+    const stageSize = runtimeRef.current.stageSize;
+    const { w: stageW, h: stageH } = stageSize;
     for (const item of incidentEdges) {
       const ax = item.fromBase.x + (item.fromMoved ? wdx : 0);
       const ay = item.fromBase.y + (item.fromMoved ? wdy : 0);
       const bx = item.toBase.x + (item.toMoved ? wdx : 0);
       const by = item.toBase.y + (item.toMoved ? wdy : 0);
-      const fromPt = worldToScreen(ax + item.fromHalf.hw, ay + item.fromHalf.hh, vp, stageW, stageH);
-      const toPt = worldToScreen(bx + item.toHalf.hw, by + item.toHalf.hh, vp, stageW, stageH);
-      const bendScreen = item.edge.bend
-        ? { x: item.edge.bend.x * vp.scale, y: item.edge.bend.y * vp.scale }
-        : null;
-      const spreadScreen =
-        !bendScreen && item.spreadWorld
-          ? { x: item.spreadWorld.x * vp.scale, y: item.spreadWorld.y * vp.scale }
-          : null;
-      const geom = computeCurvedEdge(
-        fromPt,
-        toPt,
-        item.fromEdgeHalf.hw * vp.scale,
-        item.fromEdgeHalf.hh * vp.scale,
-        item.toEdgeHalf.hw * vp.scale,
-        item.toEdgeHalf.hh * vp.scale,
-        item.edge.routing ?? "curve",
-        item.edge.fromSide,
-        item.edge.toSide,
-        bendScreen,
-        spreadScreen,
-        vp.scale
-      );
+      const geom = computeSingleEdgeGeometry({
+        edge: item.edge,
+        fromPos: { x: ax, y: ay },
+        toPos: { x: bx, y: by },
+        fromHalf: item.fromHalf,
+        toHalf: item.toHalf,
+        fromEdgeHalf: item.fromEdgeHalf,
+        toEdgeHalf: item.toEdgeHalf,
+        viewport: vp,
+        stageSize,
+        bend: item.edge.bend,
+        spreadWorld: item.spreadWorld,
+      });
       if (!geom) continue;
       if (item.visPath) item.visPath.setAttribute("d", geom.path);
       if (item.hitPath) item.hitPath.setAttribute("d", geom.path);
@@ -359,7 +350,7 @@ export function createLiveDragSession(params: LiveDragSessionParams): LiveDragSe
       el.style.transform = isMoving ? `translate3d(${wdx}px, ${wdy}px, 0)` : "";
     });
     updateIncidentEdges(wdx, wdy);
-    const { w: stageW, h: stageH } = stageSizeRef.current;
+    const { w: stageW, h: stageH } = runtimeRef.current.stageSize;
     renderSnapGuidesDom(snapGuidesEl, guides, viewportRef.current, stageW, stageH);
   };
 

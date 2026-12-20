@@ -1,38 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import type { CanvasLayer, CardNode, OrbKind, StageFrame, ViewportState } from "../../shared/types.js";
+import type { StageFrame, ViewportState } from "../../shared/types.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import {
-  buildFrameMap,
-  canNestStageFrame,
-  findFrameContainingPoint,
-  getFrameDescendantIds,
-  getFrameSubtreeFrameIds,
+  findEligibleNestParentFrame,
   isMultiSelectModifier,
   STAGE_FRAME_MIN_H,
   STAGE_FRAME_MIN_W,
   type FrameRect,
-  type ResolvedLayerGeometry,
 } from "../domain/index.js";
 import type { Point } from "../domain/geometry.js";
 import { createLiveDragSession, type LiveDragSession } from "./liveDragDom.js";
-import { bindCapturedWindowPointer } from "./nodeDragHelpers.js";
-import type { FrameResizeDir, FrameResizePreview } from "./canvasTypes.js";
+import { bindCapturedWindowPointer, collectHybridCarrySnapshot } from "./nodeDragHelpers.js";
+import type { CanvasRuntimeState, FrameResizeDir, FrameResizePreview } from "./canvasTypes.js";
 
 export interface UseFrameInteractionParams {
   stageRef: React.RefObject<HTMLDivElement | null>;
   edgeSvgRef: React.RefObject<SVGSVGElement | null>;
   edgeOverlayRef: React.RefObject<HTMLDivElement | null>;
-  stageSizeRef: React.MutableRefObject<{ w: number; h: number }>;
-  worldNodeHalfSizesRef: React.MutableRefObject<ReadonlyMap<string, { hw: number; hh: number }>>;
-  parallelSpreadMapRef: React.MutableRefObject<ReadonlyMap<string, Point>>;
   viewportRef: React.MutableRefObject<ViewportState>;
-  activeOrbRef: React.MutableRefObject<OrbKind | null>;
-  layerRef: React.MutableRefObject<CanvasLayer>;
+  runtimeRef: React.MutableRefObject<CanvasRuntimeState>;
   layerFrames?: StageFrame[];
-  layerNodesRef: React.MutableRefObject<CardNode[]>;
-  selectedIdsRef?: React.MutableRefObject<Set<string>>;
-  resolvedRef: React.MutableRefObject<ResolvedLayerGeometry>;
   spaceDownRef: React.MutableRefObject<boolean>;
   touchPtsRef: React.MutableRefObject<Map<number, Point>>;
   pinchRef: React.MutableRefObject<unknown>;
@@ -50,16 +38,9 @@ export function useFrameInteraction({
   stageRef,
   edgeSvgRef,
   edgeOverlayRef,
-  stageSizeRef,
-  worldNodeHalfSizesRef,
-  parallelSpreadMapRef,
   viewportRef,
-  activeOrbRef,
-  layerRef,
+  runtimeRef,
   layerFrames,
-  layerNodesRef,
-  selectedIdsRef,
-  resolvedRef,
   spaceDownRef,
   touchPtsRef,
   pinchRef,
@@ -100,7 +81,7 @@ export function useFrameInteraction({
       (e.target as HTMLElement).tagName === "INPUT" ||
       (e.target as HTMLElement).closest("button") ||
       spaceDownRef.current ||
-      activeOrbRef.current
+      runtimeRef.current.activeOrb
     ) {
       return;
     }
@@ -116,65 +97,44 @@ export function useFrameInteraction({
     const selState = useWorkspaceUiStore.getState();
     const isPartOfMultiSel =
       selState.selectedFrameIds.has(frame.id) &&
-      (selState.selectedFrameIds.size > 1 || (selectedIdsRef?.current.size ?? 0) > 0);
+      (selState.selectedFrameIds.size > 1 || selState.selectedIds.size > 0);
     if (!isPartOfMultiSel && !frame.collapsed) {
       selState.selectSingleFrame(frame.id);
     }
 
     const sx = e.clientX;
     const sy = e.clientY;
-    const resolved = resolvedRef.current;
+    const {
+      layer: curLayer,
+      resolved,
+      worldNodeHalfSizes,
+      parallelSpreadMap,
+    } = runtimeRef.current;
     const effFrame = resolved.frameRects.get(frame.id) ?? frame;
     const origX = effFrame.x;
     const origY = effFrame.y;
     const origW = effFrame.w;
     const origH = effFrame.h;
-    const carriedOrigins = new Map<string, Point>();
-    const carriedFrameOrigins = new Map<string, Point>();
-    const curLayer = layerRef.current;
-    const addCarriedNode = (cid: string) => {
-      if (carriedOrigins.has(cid)) return;
-      const r = resolved.rects.get(cid);
-      const node = layerNodesRef.current.find((x) => x.id === cid);
-      if (r) carriedOrigins.set(cid, { x: r.left, y: r.top });
-      else if (node) carriedOrigins.set(cid, { x: node.x, y: node.y });
-    };
-    const addFrameTree = (rootFid: string, includeSelf: boolean) => {
-      const subtreeFrames = getFrameSubtreeFrameIds(rootFid, curLayer.frames);
-      if (includeSelf) {
-        const rf = (curLayer.frames ?? []).find((f) => f.id === rootFid);
-        const rRect = resolved.frameRects.get(rootFid);
-        if (rRect) carriedFrameOrigins.set(rootFid, { x: rRect.x, y: rRect.y });
-        else if (rf) carriedFrameOrigins.set(rootFid, { x: rf.x, y: rf.y });
-      }
-      for (const dfId of getFrameDescendantIds(rootFid, curLayer.frames)) {
-        if (carriedFrameOrigins.has(dfId)) continue;
-        const df = (curLayer.frames ?? []).find((f) => f.id === dfId);
-        const dRect = resolved.frameRects.get(dfId);
-        if (dRect) carriedFrameOrigins.set(dfId, { x: dRect.x, y: dRect.y });
-        else if (df) carriedFrameOrigins.set(dfId, { x: df.x, y: df.y });
-      }
-      layerNodesRef.current.forEach((n) => {
-        if (n.frameId && subtreeFrames.has(n.frameId)) addCarriedNode(n.id);
-      });
-    };
-
-    if (!e.altKey || frame.collapsed) {
-      addFrameTree(frame.id, false);
-      if (isPartOfMultiSel) {
-        for (const otherFid of selState.selectedFrameIds) {
-          if (otherFid !== frame.id) addFrameTree(otherFid, true);
-        }
-        selectedIdsRef?.current.forEach((nid) => addCarriedNode(nid));
-      }
-    }
+    const shouldCarry = !e.altKey || frame.collapsed;
+    const seedFrameIds = shouldCarry
+      ? isPartOfMultiSel
+        ? new Set([frame.id, ...selState.selectedFrameIds])
+        : new Set([frame.id])
+      : new Set<string>();
+    const seedNodeIds = shouldCarry && isPartOfMultiSel ? selState.selectedIds : new Set<string>();
+    const {
+      carriedNodeIds: carriedSet,
+      carriedNodeOrigins: carriedOrigins,
+      carriedFrameOrigins,
+    } = collectHybridCarrySnapshot(curLayer, resolved, seedNodeIds, seedFrameIds, {
+      excludeSelfFrameId: frame.id,
+    });
 
     let moved = false;
     let abortedByPinch = false;
     let latestDelta: Point = { x: 0, y: 0 };
     let latestHoverTarget: string | null = null;
     let liveSession: LiveDragSession | null = null;
-    const carriedSet = new Set(carriedOrigins.keys());
     const movedFrameIds = new Set<string>([frame.id, ...carriedFrameOrigins.keys()]);
 
     activeDragDisposeRef.current?.();
@@ -204,10 +164,10 @@ export function useFrameInteraction({
             movedFrameIds,
             layer: curLayer,
             resolved,
-            worldNodeHalfSizes: worldNodeHalfSizesRef.current,
-            parallelSpreadMap: parallelSpreadMapRef.current,
+            worldNodeHalfSizes,
+            parallelSpreadMap,
             viewportRef,
-            stageSizeRef,
+            runtimeRef,
           });
         }
         if (!moved || !liveSession) return;
@@ -215,29 +175,15 @@ export function useFrameInteraction({
         const wdx = Math.round(dx / sc);
         const wdy = Math.round(dy / sc);
         latestDelta = { x: wdx, y: wdy };
-        let nextHover: string | null = null;
-        if (!isPartOfMultiSel && (curLayer.frames?.length ?? 0) > 1) {
-          const frameById = buildFrameMap(curLayer.frames);
-          let curCandId: string | undefined =
-            findFrameContainingPoint(
-              { x: origX + wdx + origW / 2, y: origY + wdy + origH / 2 },
-              curLayer,
-              resolved.frameRects,
-              frame.id,
-              frame.id
-            ) ?? undefined;
-          const seen = new Set<string>();
-          while (curCandId && !seen.has(curCandId)) {
-            seen.add(curCandId);
-            const cand = frameById.get(curCandId);
-            if (!cand) break;
-            if (!cand.collapsed && canNestStageFrame(curLayer.frames, frame.id, cand.id)) {
-              nextHover = cand.id;
-              break;
-            }
-            curCandId = cand.parentFrameId;
-          }
-        }
+        const nextHover =
+          !isPartOfMultiSel && (curLayer.frames?.length ?? 0) > 1
+            ? (findEligibleNestParentFrame(
+                { x: origX + wdx + origW / 2, y: origY + wdy + origH / 2 },
+                frame.id,
+                curLayer,
+                resolved.frameRects
+              )?.id ?? null)
+            : null;
         if (nextHover !== latestHoverTarget) {
           latestHoverTarget = nextHover;
           setFrameDropHoverId(nextHover);
@@ -293,7 +239,7 @@ export function useFrameInteraction({
     frame: StageFrame,
     dir: FrameResizeDir
   ) => {
-    if (e.button !== 0 || spaceDownRef.current || activeOrbRef.current) {
+    if (e.button !== 0 || spaceDownRef.current || runtimeRef.current.activeOrb) {
       return;
     }
     if (e.pointerType !== "touch" && isMultiSelectModifier(e)) {
@@ -306,7 +252,7 @@ export function useFrameInteraction({
     const resEl = e.currentTarget as HTMLElement;
     const sx = e.clientX;
     const sy = e.clientY;
-    const effFrame = resolvedRef.current.frameRects.get(frame.id) ?? frame;
+    const effFrame = runtimeRef.current.resolved.frameRects.get(frame.id) ?? frame;
     const { x: ox, y: oy, w: ow, h: oh } = effFrame;
     const minW = STAGE_FRAME_MIN_W;
     const minH = STAGE_FRAME_MIN_H;

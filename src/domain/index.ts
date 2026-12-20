@@ -7,6 +7,7 @@ export * from "./spatialSeparation.js";
 export * from "./treeCollision.js";
 export * from "./growthCollision.js";
 export * from "./layerGeometry.js";
+export * from "./frameMembership.js";
 export * from "./frameGrouping.js";
 export * from "./frameFlowOps.js";
 export * from "./layerTree.js";

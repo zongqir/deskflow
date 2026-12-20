@@ -14,10 +14,20 @@ import type {
 import type { BranchSide } from "../domain/branchLayout.js";
 import type { CardResizeMeta } from "../domain/cardBox.js";
 import type { computeCurvedEdge, Point, SmoothPanToFn } from "../domain/geometry.js";
+import type { ResolvedLayerGeometry } from "../domain/layerGeometry.js";
 import type { CanvasLens, LayerTopologyAnalysis } from "../domain/topology.js";
 import { getLocale, t, type Locale } from "../../shared/i18n/index.js";
 
 export type CurvedEdgeGeometry = NonNullable<ReturnType<typeof computeCurvedEdge>>;
+
+export interface CanvasRuntimeState {
+  layer: CanvasLayer;
+  resolved: ResolvedLayerGeometry;
+  stageSize: { w: number; h: number };
+  worldNodeHalfSizes: ReadonlyMap<string, { hw: number; hh: number }>;
+  parallelSpreadMap: ReadonlyMap<string, Point>;
+  activeOrb: OrbKind | null;
+}
 
 export function getFrameTintOptions(locale: Locale = getLocale()): Array<{ id: FrameTint; label: string }> {
   return [

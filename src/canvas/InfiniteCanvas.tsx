@@ -8,7 +8,7 @@ import {
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import type { BranchSide } from "../domain/branchLayout.js";
-import type { InfiniteCanvasProps } from "./canvasTypes.js";
+import type { CanvasRuntimeState, InfiniteCanvasProps } from "./canvasTypes.js";
 import { NodeCard } from "./NodeCard.js";
 import { StageFrameLayer } from "./StageFrameLayer.js";
 import { EdgeLayer } from "./EdgeLayer.js";
@@ -55,32 +55,16 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
     hasMasthead = false, isMobile = false, theme = "day",
     disableViewportCulling = false, boards = [], portalRelations = null,
   } = ui;
-  const {
-    onViewportChange, onSelectIds, onFitView, onResetZoom100, onToggleMobileZoom, onSpaceHeldChange,
-  } = viewOps;
-  const {
-    onStartEdit, onCommitEdit, onCancelEdit, onTabBranch, onToggleReadCheckbox,
-    onCreateCardAt, onSpawnFromPort, onCommitMoveNodes, onResizeNode, onPromoteHoverChange,
-    onPromoteNodesToAncestor, onAbsorbNodesIntoCard, onSetShape, onCycleShape,
-    onCycleShapeBatch, onAutoLayoutBatch, onAlignNodesBatch, onWrapNodesIntoParent,
-    onGroupIntoFrame, onToggleSpotlight, onEnterSubCanvas, onDeleteNodes, onTransferNodes,
-    onOpenDeadline, onSetDeadline, onOpenDeadlineBatch, onStampNode, onClickOrb, onClearStamp,
-    onOpenPortal, onRebindPortal, onConvertPortalToCard, onRestorePortalTrash, onOpenPortalPickerForNode,
-  } = nodeOps;
-  const {
-    onToggleEdge, onUpdateEdgeLabel, onToggleEdgeRouting, onToggleEdgeDashed,
-    onBendEdge, onResetEdgeBend, onDeleteEdge,
-  } = edgeOps;
-  const {
-    onMoveFrame, onResizeFrame, onFitFrameToContent, onRenameFrame,
-    onSetFrameTint, onToggleFramePinned, onToggleFrameCollapsed, onDeleteFrame,
-  } = frameOps;
+  const { onStartEdit, onDeleteNodes } = nodeOps;
 
-  const activeOrbRef = useRef(activeOrb);
-  const selectedIdsRef = useRef(selectedIds);
-  const layerNodesRef = useRef(layer.nodes);
-  const layerRef = useRef(layer);
-  const resolvedRef = useRef<ReturnType<typeof resolveLayerGeometry>>(null as unknown as ReturnType<typeof resolveLayerGeometry>);
+  const runtimeRef = useRef<CanvasRuntimeState>({
+    layer,
+    resolved: null as unknown as ReturnType<typeof resolveLayerGeometry>,
+    stageSize: { w: 1200, h: 760 },
+    worldNodeHalfSizes: new Map(),
+    parallelSpreadMap: new Map(),
+    activeOrb,
+  });
   const abortNodeDragRef = useRef<() => void>(() => {});
   const editBranchRef = useRef<((side?: BranchSide) => void) | null>(null);
   const spaceDownRef = useRef(false);
@@ -88,9 +72,6 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
   const pinchRef = useRef<PinchGestureState | null>(null);
   const backdropFrameRef = useRef<((vp: typeof viewport, isMoving: boolean) => void) | null>(null);
   const snapGuidesRef = useRef<SVGGElement | null>(null);
-  const stageSizeRef = useRef<{ w: number; h: number }>({ w: 1200, h: 760 });
-  const worldNodeHalfSizesRef = useRef<ReadonlyMap<string, { hw: number; hh: number }>>(new Map());
-  const parallelSpreadMapRef = useRef<ReadonlyMap<string, Point>>(new Map());
 
   const lodFlagsProxyRef = useRef<{ hasStages?: boolean; hasZones?: boolean; locked?: boolean }>({});
   const onLodChangeRef = useRef<((lod: "detail" | "macro" | "stage" | "zone") => void) | null>(null);
@@ -105,15 +86,17 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
     stageRef, viewport, viewportRef, zoomPctRef, cullingActive,
     lodFlagsRef: lodFlagsProxyRef,
     onZoomLodChange: (next) => onLodChangeRef.current?.(next),
-    onCommitViewport: onViewportChange, onLiveViewportFrameRef: backdropFrameRef,
+    onCommitViewport: viewOps.onViewportChange, onLiveViewportFrameRef: backdropFrameRef,
   });
 
   const clearSelection = useCallback(() => { useWorkspaceUiStore.getState().clearSelection(); }, []);
   const ef = useEdgeAndFrameDrag({
     stageRef, edgeSvgRef: liveVp.edgeSvgRef, edgeOverlayRef: liveVp.edgeOverlayRef,
-    stageSizeRef, worldNodeHalfSizesRef, parallelSpreadMapRef,
-    viewportRef, activeOrbRef, layerRef, layerFrames: layer.frames, layerNodesRef, selectedIdsRef, resolvedRef, spaceDownRef, touchPtsRef, pinchRef,
-    onToggleEdge, onSpawnFromPort, onUpdateEdgeLabel, onBendEdge, onMoveFrame, onResizeFrame, onToggleFrameCollapsed,
+    viewportRef, runtimeRef, layerFrames: layer.frames, spaceDownRef, touchPtsRef, pinchRef,
+    onToggleEdge: edgeOps.onToggleEdge, onSpawnFromPort: nodeOps.onSpawnFromPort,
+    onUpdateEdgeLabel: edgeOps.onUpdateEdgeLabel, onBendEdge: edgeOps.onBendEdge,
+    onMoveFrame: frameOps.onMoveFrame, onResizeFrame: frameOps.onResizeFrame,
+    onToggleFrameCollapsed: frameOps.onToggleFrameCollapsed,
   });
 
   const vpGestures = useCanvasViewportGestures({
@@ -122,32 +105,34 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
     editingEdgeId: ef.editingEdgeId, editingFrameId: ef.editingFrameId,
     selectedEdgeId: ef.selectedEdgeId, activeOrb, setSelectedEdgeId: ef.setSelectedEdgeId,
     applyLiveViewport: liveVp.applyLiveViewport, commitViewport: liveVp.commitViewport,
-    notifyGestureTakeover: liveVp.notifyGestureTakeover, onCreateCardAt,
-    onEnterSubCanvas, onDeleteEdge, onClearStamp, onSpaceHeldChange,
+    notifyGestureTakeover: liveVp.notifyGestureTakeover, onCreateCardAt: nodeOps.onCreateCardAt,
+    onEnterSubCanvas: nodeOps.onEnterSubCanvas, onDeleteEdge: edgeOps.onDeleteEdge,
+    onClearStamp: nodeOps.onClearStamp, onSpaceHeldChange: viewOps.onSpaceHeldChange,
     onAbortNodeDrag: () => abortNodeDragRef.current(),
   });
 
   const nodeDrag = useNodeDragSnap({
     stageRef, edgeSvgRef: liveVp.edgeSvgRef, edgeOverlayRef: liveVp.edgeOverlayRef,
-    snapGuidesRef, stageSizeRef, worldNodeHalfSizesRef, parallelSpreadMapRef,
-    viewportRef, activeOrbRef, selectedIdsRef, layerRef, resolvedRef,
-    spaceDownRef, touchPtsRef, pinchRef,
+    snapGuidesRef, viewportRef, runtimeRef, spaceDownRef, touchPtsRef, pinchRef,
     pinchSessionActiveRef: vpGestures.pinchSessionActiveRef,
     lastTouchTapRef: vpGestures.lastTouchTapRef, setSelectedEdgeId: ef.setSelectedEdgeId,
     applyLiveViewport: liveVp.applyLiveViewport, commitViewport: liveVp.commitViewport,
     notifyGestureTakeover: liveVp.notifyGestureTakeover,
-    onSelectIds, onStampNode, onStartEdit, onCommitMoveNodes, onMoveFrame,
-    onPromoteHoverChange, onPromoteNodesToAncestor, onAbsorbNodesIntoCard,
+    onSelectIds: viewOps.onSelectIds, onStampNode: nodeOps.onStampNode, onStartEdit,
+    onCommitMoveNodes: nodeOps.onCommitMoveNodes, onMoveFrame: frameOps.onMoveFrame,
+    onPromoteHoverChange: nodeOps.onPromoteHoverChange,
+    onPromoteNodesToAncestor: nodeOps.onPromoteNodesToAncestor,
+    onAbsorbNodesIntoCard: nodeOps.onAbsorbNodesIntoCard,
   });
 
   const nodeResize = useNodeResize({
-    viewportRef, activeOrbRef, spaceDownRef, touchPtsRef, pinchRef, onResizeNode,
+    viewportRef, runtimeRef, spaceDownRef, touchPtsRef, pinchRef, onResizeNode: nodeOps.onResizeNode,
   });
 
   const handleNodeDoubleClick = useCallback(
     (e: React.MouseEvent, n: CardNode) => {
       e.stopPropagation();
-      if (!activeOrbRef.current) onStartEdit(n.id);
+      if (!runtimeRef.current.activeOrb) onStartEdit(n.id);
     },
     [onStartEdit]
   );
@@ -216,14 +201,14 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
   }, [editingId, ef.draggingFrameId, isMultiSelect, nodeDrag.draggingNodeIds.size, nodeMap, resolved.frameRects, resolved.rects, selectedFrameIds, selectedIds, stageSize, viewport, vpGestures.marquee, vpGestures.worldNodeHalfSizes]);
 
   useLayoutEffect(() => {
-    activeOrbRef.current = activeOrb;
-    selectedIdsRef.current = selectedIds;
-    layerNodesRef.current = layer.nodes;
-    layerRef.current = layer;
-    resolvedRef.current = resolved;
-    stageSizeRef.current = stageSize;
-    worldNodeHalfSizesRef.current = vpGestures.worldNodeHalfSizes;
-    parallelSpreadMapRef.current = parallelSpreadMap;
+    runtimeRef.current = {
+      layer,
+      resolved,
+      stageSize,
+      worldNodeHalfSizes: vpGestures.worldNodeHalfSizes,
+      parallelSpreadMap,
+      activeOrb,
+    };
     abortNodeDragRef.current = nodeDrag.abortNodeDrag;
     liveVp.syncFloatingBars(singleBar?.anchor ?? null, multiBarPos);
     backdropFrameRef.current = backdrop.drawLiveViewport;
@@ -379,12 +364,12 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
           editingFrameId={ef.editingFrameId} frameDraft={ef.frameDraft}
           onStartRename={(frame) => { ef.setEditingFrameId(frame.id); ef.setFrameDraft(frame.title); }}
           onDraftChange={ef.setFrameDraft}
-          onCommitRename={(frameId, prevTitle) => { const next = ef.frameDraft.trim(); if (next !== prevTitle.trim()) onRenameFrame(frameId, next); ef.setEditingFrameId(null); }}
+          onCommitRename={(frameId, prevTitle) => { const next = ef.frameDraft.trim(); if (next !== prevTitle.trim()) frameOps.onRenameFrame(frameId, next); ef.setEditingFrameId(null); }}
           onCancelRename={() => ef.setEditingFrameId(null)}
           onFrameBarDown={ef.handleFrameBarDown} onFrameResizeDown={ef.handleFrameResizeDown}
-          onFitFrameToContent={onFitFrameToContent} onSetFrameTint={onSetFrameTint}
-          onToggleFramePinned={onToggleFramePinned} onToggleFrameCollapsed={onToggleFrameCollapsed}
-          onFocusFrame={handleFocusStageFrame} onDeleteFrame={onDeleteFrame}
+          onFitFrameToContent={frameOps.onFitFrameToContent} onSetFrameTint={frameOps.onSetFrameTint}
+          onToggleFramePinned={frameOps.onToggleFramePinned} onToggleFrameCollapsed={frameOps.onToggleFrameCollapsed}
+          onFocusFrame={handleFocusStageFrame} onDeleteFrame={frameOps.onDeleteFrame}
         />
 
       <EdgeLayer
@@ -397,9 +382,9 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
         onSelectEdge={ef.setSelectedEdgeId} onClearCardSelection={clearSelection}
         onOpenEdgeLabelEdit={ef.openEdgeLabelEdit} onEdgeDraftChange={ef.setEdgeDraft}
         onCommitEdgeLabel={ef.commitEdgeLabel} onCancelEdgeLabel={() => ef.setEditingEdgeId(null)}
-        onEdgeHandleDown={ef.handleEdgeHandleDown} onToggleEdgeRouting={onToggleEdgeRouting}
-        onToggleEdgeDashed={onToggleEdgeDashed} onResetEdgeBend={onResetEdgeBend}
-        onDeleteEdge={onDeleteEdge}
+        onEdgeHandleDown={ef.handleEdgeHandleDown} onToggleEdgeRouting={edgeOps.onToggleEdgeRouting}
+        onToggleEdgeDashed={edgeOps.onToggleEdgeDashed} onResetEdgeBend={edgeOps.onResetEdgeBend}
+        onDeleteEdge={edgeOps.onDeleteEdge}
       />
 
       <div
@@ -450,18 +435,18 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
               frameDepth={node.frameId ? semantic.frameDepthById.get(node.frameId) : undefined}
               portalView={node.portal ? (portalViews.get(node.id) ?? null) : null}
               tabBranchRef={editingId === node.id ? editBranchRef : undefined}
-              onOpenPortal={onOpenPortal}
+              onOpenPortal={nodeOps.onOpenPortal}
               onPointerDown={nodeDrag.handleNodePointerDown}
               onDoubleClick={handleNodeDoubleClick}
               onLinkPortDown={ef.handleLinkPortDown}
-              onResizeWidthDown={!activeOrb && onResizeNode ? nodeResize.handleResizePointerDown : undefined}
-              onResetWidth={!activeOrb && onResizeNode ? nodeResize.handleResetWidth : undefined}
-              onEnterSubCanvas={onEnterSubCanvas}
-              onOpenDeadline={onOpenDeadline}
-              onCommitEdit={onCommitEdit}
-              onCancelEdit={onCancelEdit}
-              onTabBranch={onTabBranch}
-              onToggleReadCheckbox={onToggleReadCheckbox}
+              onResizeWidthDown={!activeOrb && nodeOps.onResizeNode ? nodeResize.handleResizePointerDown : undefined}
+              onResetWidth={!activeOrb && nodeOps.onResizeNode ? nodeResize.handleResetWidth : undefined}
+              onEnterSubCanvas={nodeOps.onEnterSubCanvas}
+              onOpenDeadline={nodeOps.onOpenDeadline}
+              onCommitEdit={nodeOps.onCommitEdit}
+              onCancelEdit={nodeOps.onCancelEdit}
+              onTabBranch={nodeOps.onTabBranch}
+              onToggleReadCheckbox={nodeOps.onToggleReadCheckbox}
             />
           );
         })}
@@ -480,18 +465,8 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
         viewportHudState={viewportHudState} marquee={vpGestures.marquee}
         singleBarRef={liveVp.singleBarRef} singleBarSizeRef={liveVp.singleBarSizeRef}
         multiBarRef={liveVp.multiBarRef} editBranchRef={editBranchRef}
-        onMeasureSingleBar={setSingleBarSize} onFitView={onFitView} onResetZoom100={onResetZoom100}
-        onToggleMobileZoom={onToggleMobileZoom} onClickOrb={onClickOrb} onStartEdit={onStartEdit} onCancelEdit={onCancelEdit}
-        onEnterSubCanvas={onEnterSubCanvas} onSetDeadline={onSetDeadline} onOpenDeadline={onOpenDeadline}
-        onOpenDeadlineBatch={onOpenDeadlineBatch} onToggleSpotlight={onToggleSpotlight}
-        onSetShape={onSetShape} onCycleShape={onCycleShape} onCycleShapeBatch={onCycleShapeBatch}
-        onGroupIntoFrame={onGroupIntoFrame} onAutoLayoutBatch={onAutoLayoutBatch}
-        onAlignNodesBatch={onAlignNodesBatch} onWrapNodesIntoParent={onWrapNodesIntoParent}
-        onDeleteSingleNode={handleDeleteSingleNode} onDeleteNodes={onDeleteNodes}
-        onTransferNodes={onTransferNodes} onCreateCardAt={onCreateCardAt}
-        boards={boards} portalRelations={portalRelations} onOpenPortal={onOpenPortal}
-        onRebindPortal={onRebindPortal} onConvertPortalToCard={onConvertPortalToCard}
-        onRestorePortalTrash={onRestorePortalTrash} onOpenPortalPickerForNode={onOpenPortalPickerForNode}
+        onMeasureSingleBar={setSingleBarSize} onDeleteSingleNode={handleDeleteSingleNode}
+        viewOps={viewOps} nodeOps={nodeOps} boards={boards} portalRelations={portalRelations}
       />
     </div>
   );

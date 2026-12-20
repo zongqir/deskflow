@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CanvasLayer, CardNode, OrbKind, ViewportState } from "../../shared/types.js";
+import type { CardNode, ViewportState } from "../../shared/types.js";
 import {
   computeBoxSnapGuides,
-  getFrameSubtreeFrameIds,
   isMultiSelectModifier,
   resolveCardPointerSelection,
   type FrameRect,
   type Point,
-  type ResolvedLayerGeometry,
   type SnapGuidesState,
 } from "../domain/index.js";
 import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
+import type { CanvasRuntimeState } from "./canvasTypes.js";
 import { createLiveDragSession, type LiveDragSession } from "./liveDragDom.js";
 import {
   bindCapturedWindowPointer,
   buildDragSelectionSnapshot,
+  collectHybridCarrySnapshot,
   findContainingFrameId,
   hitTestAbsorbCardId,
   hitTestBreadcrumbDepth,
@@ -27,14 +27,8 @@ export interface UseNodeDragSnapParams {
   edgeSvgRef: React.RefObject<SVGSVGElement | null>;
   edgeOverlayRef: React.RefObject<HTMLDivElement | null>;
   snapGuidesRef: React.RefObject<SVGGElement | null>;
-  stageSizeRef: React.MutableRefObject<{ w: number; h: number }>;
-  worldNodeHalfSizesRef: React.MutableRefObject<ReadonlyMap<string, { hw: number; hh: number }>>;
-  parallelSpreadMapRef: React.MutableRefObject<ReadonlyMap<string, Point>>;
   viewportRef: React.MutableRefObject<ViewportState>;
-  activeOrbRef: React.MutableRefObject<OrbKind | null>;
-  selectedIdsRef: React.MutableRefObject<Set<string>>;
-  layerRef: React.MutableRefObject<CanvasLayer>;
-  resolvedRef: React.MutableRefObject<ResolvedLayerGeometry>;
+  runtimeRef: React.MutableRefObject<CanvasRuntimeState>;
   spaceDownRef: React.MutableRefObject<boolean>;
   touchPtsRef: React.MutableRefObject<Map<number, Point>>;
   pinchRef: React.MutableRefObject<unknown>;
@@ -72,14 +66,8 @@ export function useNodeDragSnap({
   edgeSvgRef,
   edgeOverlayRef,
   snapGuidesRef,
-  stageSizeRef,
-  worldNodeHalfSizesRef,
-  parallelSpreadMapRef,
   viewportRef,
-  activeOrbRef,
-  selectedIdsRef,
-  layerRef,
-  resolvedRef,
+  runtimeRef,
   spaceDownRef,
   touchPtsRef,
   pinchRef,
@@ -127,13 +115,13 @@ export function useNodeDragSnap({
       e.stopPropagation();
       setSelectedEdgeId(null);
 
-      if (activeOrbRef.current) {
+      if (runtimeRef.current.activeOrb) {
         onStampNode(node.id);
         return;
       }
 
       const targetEl = e.currentTarget as HTMLElement;
-      const curSelected = selectedIdsRef.current;
+      const curSelected = useWorkspaceUiStore.getState().selectedIds;
 
       if (isTouch && !curSelected.has(node.id)) {
         activeDragDisposeRef.current?.();
@@ -168,26 +156,14 @@ export function useNodeDragSnap({
       if (selectionChanged) onSelectIds(dragSet);
       if (!startDrag) return;
 
-      const layer = layerRef.current;
-      const resolved = resolvedRef.current;
+      const { layer, resolved, worldNodeHalfSizes, parallelSpreadMap } = runtimeRef.current;
       const activeSelectedFrameIds = useWorkspaceUiStore.getState().selectedFrameIds;
-      const carriedFrameRects = new Map<string, FrameRect>();
-      const extraFrameNodeIds = new Set<string>();
-      if (activeSelectedFrameIds.size > 0) {
-        const coveredFids = new Set<string>();
-        for (const fid of activeSelectedFrameIds) {
-          for (const sid of getFrameSubtreeFrameIds(fid, layer.frames)) coveredFids.add(sid);
-        }
-        for (const fid of coveredFids) {
-          const fr = resolved.frameRects.get(fid) ?? (layer.frames ?? []).find((f) => f.id === fid);
-          if (fr) carriedFrameRects.set(fid, { x: fr.x, y: fr.y, w: fr.w, h: fr.h });
-        }
-        for (const n of layer.nodes) {
-          if (n.frameId && coveredFids.has(n.frameId)) extraFrameNodeIds.add(n.id);
-        }
-      }
-      const combinedDragSet =
-        extraFrameNodeIds.size > 0 ? new Set([...dragSet, ...extraFrameNodeIds]) : dragSet;
+      const { carriedNodeIds: combinedDragSet, carriedFrameRects } = collectHybridCarrySnapshot(
+        layer,
+        resolved,
+        dragSet,
+        activeSelectedFrameIds
+      );
       const { primaryDragIds, visualDragIds, origins, otherRects } =
         buildDragSelectionSnapshot(combinedDragSet, layer, resolved);
       const primaryId = origins.has(node.id) ? node.id : (primaryDragIds[0] ?? node.id);
@@ -229,10 +205,10 @@ export function useNodeDragSnap({
             movedFrameIds: movedFrameIdsSet,
             layer,
             resolved,
-            worldNodeHalfSizes: worldNodeHalfSizesRef.current,
-            parallelSpreadMap: parallelSpreadMapRef.current,
+            worldNodeHalfSizes,
+            parallelSpreadMap,
             viewportRef,
-            stageSizeRef,
+            runtimeRef,
           });
           activeSessionRef.current = liveSession;
         }
@@ -372,8 +348,9 @@ export function useNodeDragSnap({
           }
         } else {
           sessionToClose?.finish();
-          if (!isTouch && ev instanceof PointerEvent && !isMultiSelectModifier(ev) && (selectedIdsRef.current.size + useWorkspaceUiStore.getState().selectedFrameIds.size) > 1) {
-            useWorkspaceUiStore.getState().selectSingleNode(node.id);
+          const uiState = useWorkspaceUiStore.getState();
+          if (!isTouch && ev instanceof PointerEvent && !isMultiSelectModifier(ev) && (uiState.selectedIds.size + uiState.selectedFrameIds.size) > 1) {
+            uiState.selectSingleNode(node.id);
           } else if (isTouch && ev instanceof PointerEvent) {
             const now = Date.now();
             const prevTap = lastTouchTapRef.current;
@@ -396,13 +373,11 @@ export function useNodeDragSnap({
       activeDragDisposeRef.current = bindCapturedWindowPointer(targetEl, e.pointerId, onMove, onUp);
     },
     [
-      activeOrbRef,
       applyLiveViewport,
       commitViewport,
       edgeOverlayRef,
       edgeSvgRef,
       lastTouchTapRef,
-      layerRef,
       notifyGestureTakeover,
       onAbsorbNodesIntoCard,
       onCommitMoveNodes,
@@ -412,19 +387,15 @@ export function useNodeDragSnap({
       onSelectIds,
       onStampNode,
       onStartEdit,
-      parallelSpreadMapRef,
       pinchRef,
       pinchSessionActiveRef,
-      resolvedRef,
-      selectedIdsRef,
+      runtimeRef,
       setSelectedEdgeId,
       snapGuidesRef,
       spaceDownRef,
       stageRef,
-      stageSizeRef,
       touchPtsRef,
       viewportRef,
-      worldNodeHalfSizesRef,
     ]
   );
 

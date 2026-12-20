@@ -6,6 +6,7 @@ import {
   getFrameSubtreeFrameIds,
   isNodeHiddenByCollapsedFrame,
   rectsIntersect,
+  type FrameRect,
   type NodeRect,
   type Point,
   type Rect,
@@ -159,104 +160,6 @@ export function collectMarqueeSelectionFromSnapshot(
   return { nodeIds, frameIds };
 }
 
-/** Collect all canvas node IDs intersecting a stage-local marquee rectangle */
-export function collectMarqueeNodeIds(
-  stageEl: HTMLElement,
-  stageRect: DOMRect,
-  box: Rect
-): Set<string> {
-  const hits = new Set<string>();
-  stageEl.querySelectorAll<HTMLElement>("[data-node-id]").forEach((el) => {
-    const id = el.dataset.nodeId;
-    if (!id) return;
-    const r = el.getBoundingClientRect();
-    const localRect: Rect = {
-      left: r.left - stageRect.left,
-      top: r.top - stageRect.top,
-      right: r.right - stageRect.left,
-      bottom: r.bottom - stageRect.top,
-    };
-    if (rectsIntersect(box, localRect)) hits.add(id);
-  });
-  return hits;
-}
-
-/**
- * Collect both StageFrame IDs and CardNode IDs hit by a stage-local marquee rectangle:
- * - Folded frames hit on any intersection.
- * - Expanded frames hit when fully enclosed OR when the marquee touches their top header bar
- *   (dragging strictly inside a frame body selects only inner cards, never hijacking the frame).
- * - Cards already covered by a selected frame's subtree are omitted from `nodeIds` to avoid double-counting.
- */
-export function collectMarqueeSelection(
-  stageEl: HTMLElement,
-  stageRect: DOMRect,
-  box: Rect,
-  layer: CanvasLayer
-): { nodeIds: Set<string>; frameIds: Set<string> } {
-  const rawFrameIds = new Set<string>();
-  stageEl.querySelectorAll<HTMLElement>("[data-frame-id]").forEach((el) => {
-    const fid = el.dataset.frameId;
-    if (!fid) return;
-    const r = el.getBoundingClientRect();
-    const fRect: Rect = {
-      left: r.left - stageRect.left,
-      top: r.top - stageRect.top,
-      right: r.right - stageRect.left,
-      bottom: r.bottom - stageRect.top,
-    };
-    if (el.dataset.folded === "true") {
-      if (rectsIntersect(box, fRect)) rawFrameIds.add(fid);
-      return;
-    }
-    const enclosed =
-      box.left <= fRect.left &&
-      box.right >= fRect.right &&
-      box.top <= fRect.top &&
-      box.bottom >= fRect.bottom;
-    if (enclosed) {
-      rawFrameIds.add(fid);
-      return;
-    }
-    const barEl = el.querySelector<HTMLElement>(':scope > [data-testid="stage-frame-bar"]');
-    if (barEl) {
-      const br = barEl.getBoundingClientRect();
-      const barRect: Rect = {
-        left: br.left - stageRect.left,
-        top: br.top - stageRect.top,
-        right: br.right - stageRect.left,
-        bottom: br.bottom - stageRect.top,
-      };
-      if (rectsIntersect(box, barRect)) rawFrameIds.add(fid);
-    }
-  });
-
-  const frames = layer.frames ?? [];
-  const frameById = buildFrameMap(frames);
-  const frameIds = new Set<string>();
-  for (const fid of rawFrameIds) {
-    const hasSelectedAncestor = getFrameAncestors(fid, frameById).some((aid) => rawFrameIds.has(aid));
-    if (!hasSelectedAncestor) frameIds.add(fid);
-  }
-
-  const coveredSubtreeFrameIds = new Set<string>();
-  for (const fid of frameIds) {
-    for (const sid of getFrameSubtreeFrameIds(fid, frames)) {
-      coveredSubtreeFrameIds.add(sid);
-    }
-  }
-
-  const nodeById = new Map(layer.nodes.map((n) => [n.id, n]));
-  const rawNodes = collectMarqueeNodeIds(stageEl, stageRect, box);
-  const nodeIds = new Set<string>();
-  for (const nid of rawNodes) {
-    const n = nodeById.get(nid);
-    if (n?.frameId && coveredSubtreeFrameIds.has(n.frameId)) continue;
-    nodeIds.add(nid);
-  }
-  return { nodeIds, frameIds };
-}
-
 export function findContainingFrameId(
   center: Point,
   layer: CanvasLayer,
@@ -305,6 +208,68 @@ export function hitTestAbsorbCardId(
     }
   });
   return found;
+}
+
+export interface HybridCarrySnapshot {
+  carriedNodeIds: Set<string>;
+  carriedNodeOrigins: Map<string, Point>;
+  carriedFrameRects: Map<string, FrameRect>;
+  carriedFrameOrigins: Map<string, Point>;
+}
+
+/**
+ * Collect the combined drag-carry snapshot for hybrid CardNode + StageFrame drags:
+ * expands each seed frame into its full descendant subtree, optionally excluding
+ * the actively dragged root frame itself, and unions subtree member cards with `seedNodeIds`.
+ */
+export function collectHybridCarrySnapshot(
+  layer: CanvasLayer,
+  resolved: ResolvedLayerGeometry,
+  seedNodeIds: ReadonlySet<string>,
+  seedFrameIds: ReadonlySet<string>,
+  opts?: { excludeSelfFrameId?: string }
+): HybridCarrySnapshot {
+  const frames = layer.frames ?? [];
+  const frameById = buildFrameMap(frames);
+  const nodeById = new Map(layer.nodes.map((n) => [n.id, n]));
+  const coveredFids = new Set<string>();
+  for (const fid of seedFrameIds) {
+    for (const sid of getFrameSubtreeFrameIds(fid, frames)) {
+      coveredFids.add(sid);
+    }
+  }
+  const carriedFrameRects = new Map<string, FrameRect>();
+  const carriedFrameOrigins = new Map<string, Point>();
+  for (const fid of coveredFids) {
+    if (fid === opts?.excludeSelfFrameId) continue;
+    const fr = resolved.frameRects.get(fid) ?? frameById.get(fid);
+    if (!fr) continue;
+    carriedFrameRects.set(fid, { x: fr.x, y: fr.y, w: fr.w, h: fr.h });
+    carriedFrameOrigins.set(fid, { x: fr.x, y: fr.y });
+  }
+  const carriedNodeIds = new Set<string>();
+  const carriedNodeOrigins = new Map<string, Point>();
+  const addNode = (nid: string) => {
+    if (carriedNodeIds.has(nid)) return;
+    const r = resolved.rects.get(nid);
+    if (r) {
+      carriedNodeIds.add(nid);
+      carriedNodeOrigins.set(nid, { x: r.left, y: r.top });
+      return;
+    }
+    const node = nodeById.get(nid);
+    if (node) {
+      carriedNodeIds.add(nid);
+      carriedNodeOrigins.set(nid, { x: node.x, y: node.y });
+    }
+  };
+  for (const nid of seedNodeIds) addNode(nid);
+  if (coveredFids.size > 0) {
+    for (const n of layer.nodes) {
+      if (n.frameId && coveredFids.has(n.frameId)) addNode(n.id);
+    }
+  }
+  return { carriedNodeIds, carriedNodeOrigins, carriedFrameRects, carriedFrameOrigins };
 }
 
 /** Build clean single-track drag selection snapshot (selected cards + non-selected snap targets) */

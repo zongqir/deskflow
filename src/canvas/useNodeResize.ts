@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CardNode, OrbKind, ViewportState } from "../../shared/types.js";
+import type { CardNode, ViewportState } from "../../shared/types.js";
 import {
   CARD_PROSE_CLAMP_H,
   clampCardHeight,
@@ -8,14 +8,14 @@ import {
 } from "../domain/index.js";
 import type { Point } from "../domain/geometry.js";
 import { bindCapturedWindowPointer } from "./nodeDragHelpers.js";
-import type { ResizeNodeMeta } from "./canvasTypes.js";
+import type { CanvasRuntimeState, ResizeNodeMeta } from "./canvasTypes.js";
 
 const AXIS_ENGAGE_PX = 10;
 const COMPACT_LINE_MAX_H = 26;
 
 export interface UseNodeResizeParams {
   viewportRef: React.MutableRefObject<ViewportState>;
-  activeOrbRef: React.MutableRefObject<OrbKind | null>;
+  runtimeRef: React.MutableRefObject<Pick<CanvasRuntimeState, "activeOrb">>;
   spaceDownRef: React.MutableRefObject<boolean>;
   touchPtsRef: React.MutableRefObject<Map<number, Point>>;
   pinchRef: React.MutableRefObject<unknown>;
@@ -55,7 +55,7 @@ function syncProseClampPreview(el: HTMLElement): void {
 
 export function useNodeResize({
   viewportRef,
-  activeOrbRef,
+  runtimeRef,
   spaceDownRef,
   touchPtsRef,
   pinchRef,
@@ -74,7 +74,7 @@ export function useNodeResize({
   const handleResizePointerDown = useCallback(
     (e: React.PointerEvent, node: CardNode) => {
       if (!onResizeNode) return;
-      if (e.button !== 0 || spaceDownRef.current || activeOrbRef.current) return;
+      if (e.button !== 0 || spaceDownRef.current || runtimeRef.current.activeOrb) return;
       if (e.pointerType === "touch" && (pinchRef.current || touchPtsRef.current.size >= 2)) return;
 
       e.stopPropagation();
@@ -240,7 +240,7 @@ export function useNodeResize({
         }
       );
     },
-    [activeOrbRef, onResizeNode, pinchRef, spaceDownRef, touchPtsRef, viewportRef]
+    [onResizeNode, pinchRef, runtimeRef, spaceDownRef, touchPtsRef, viewportRef]
   );
 
   const handleResetWidth = useCallback(
