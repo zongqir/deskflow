@@ -13,7 +13,7 @@ import {
   collectMarqueeSelectionFromSnapshot,
   snapshotMarqueeRects,
 } from "./nodeDragHelpers.js";
-import { useUiTransientStore } from "../store/useUiTransientStore.js";
+import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import { isEditableTarget } from "../hooks/useNativeTouchGuard.js";
 import { useCanvasWheelZoom } from "./useCanvasWheelZoom.js";
 import { useNodeSizeObserver } from "./useNodeSizeObserver.js";
@@ -39,7 +39,6 @@ export interface UseCanvasViewportGesturesParams {
   applyLiveViewport: (next: ViewportState) => void;
   commitViewport: (next?: ViewportState) => void;
   notifyGestureTakeover: () => void;
-  onSelectIds: (ids: Set<string>) => void;
   onCreateCardAt: (wx: number, wy: number) => void;
   onEnterSubCanvas: (nodeId: string) => void;
   onDeleteEdge: (edgeId: string) => void;
@@ -66,7 +65,6 @@ export function useCanvasViewportGestures({
   applyLiveViewport,
   commitViewport,
   notifyGestureTakeover,
-  onSelectIds,
   onCreateCardAt,
   onEnterSubCanvas,
   onDeleteEdge,
@@ -340,15 +338,13 @@ export function useCanvasViewportGestures({
             lastTouchTapRef.current = { time: now, x: ev.clientX, y: ev.clientY, targetId: null };
             if (activeOrb) onClearStamp();
             else {
-              onSelectIds(new Set());
-              useUiTransientStore.getState().clearSelectedFrameIds();
+              useWorkspaceUiStore.getState().clearSelection();
             }
             return;
           }
           if (pointerButton === 0 && !startedWithSpace) {
             setSelectedEdgeId(null);
-            onSelectIds(new Set());
-            useUiTransientStore.getState().clearSelectedFrameIds();
+            useWorkspaceUiStore.getState().clearSelection();
           }
         }
       );
@@ -381,8 +377,7 @@ export function useCanvasViewportGestures({
             if (!latestMarqueeBox) return;
             setMarquee(latestMarqueeBox);
             const hit = collectMarqueeSelectionFromSnapshot(marqueeSnapshot, latestMarqueeBox, layer);
-            onSelectIds(hit.nodeIds);
-            useUiTransientStore.getState().setSelectedFrameIds(hit.frameIds);
+            useWorkspaceUiStore.getState().selectHybrid(hit.nodeIds, hit.frameIds);
           });
         }
       },
@@ -393,8 +388,7 @@ export function useCanvasViewportGestures({
           marqueeRafId = null;
           if (!cancelled && latestMarqueeBox) {
             const hit = collectMarqueeSelectionFromSnapshot(marqueeSnapshot, latestMarqueeBox, layer);
-            onSelectIds(hit.nodeIds);
-            useUiTransientStore.getState().setSelectedFrameIds(hit.frameIds);
+            useWorkspaceUiStore.getState().selectHybrid(hit.nodeIds, hit.frameIds);
           }
         }
         setMarquee(null);

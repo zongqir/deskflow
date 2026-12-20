@@ -19,7 +19,7 @@ import { useNativeTouchGuard } from "./hooks/useNativeTouchGuard.js";
 import { useVisualViewport } from "./hooks/useVisualViewport.js";
 import { DEFAULT_VIEWPORT } from "./hooks/viewportStorage.js";
 import { useViewportNav } from "./hooks/useViewportNav.js";
-import { useSessionSync, type ToastOptions } from "./hooks/useSessionSync.js";
+import { useSessionSync } from "./hooks/useSessionSync.js";
 import { useOrbInteraction } from "./hooks/useOrbInteraction.js";
 import { useCardClipboard } from "./hooks/useCardClipboard.js";
 import { useBoardActions } from "./hooks/useBoardActions.js";
@@ -36,6 +36,7 @@ import { useShareTarget } from "./hooks/useShareTarget.js";
 import { useEditDraftRecovery } from "./hooks/useEditDraftRecovery.js";
 import { usePortalActions } from "./hooks/usePortalActions.js";
 import { useUiTransientStore } from "./store/useUiTransientStore.js";
+import { useWorkspaceUiStore } from "./store/useWorkspaceUiStore.js";
 import { useI18n } from "./hooks/useLocale.js";
 
 export const App: React.FC = () => {
@@ -45,23 +46,20 @@ export const App: React.FC = () => {
   const visualKb = useVisualViewport(isMobile);
   const ui = useCanvasUiState();
   const {
-    selectedIds, setSelectedIds, editingId, setEditingId, editOverrideText, setEditOverrideText,
-    newEditingId, setNewEditingId, canvasLens, setCanvasLens, spotlightNodeId, setSpotlightNodeId,
-    drawerOpen, setDrawerOpen, cmdOpen, setCmdOpen,
-    helpOpen, setHelpOpen, sourcesOpen, setSourcesOpen, aiComposeTarget, setAiComposeTarget,
-    transferNodeIds, setTransferNodeIds, deadlinePop, setDeadlinePop, preSpotlightVpRef,
-    selectSingleNode, closeDeadlinePop, clearSelectionAndEditing, resetForLayerJump, setFocusOnly,
-    handleStartEditNode, handleOpenSingleDeadline, handleOpenFocalDeadline, handlePrepareJump, openAiNewBoard,
+    selectedIds, setSelectedIds, editingId, canvasLens, setCanvasLens, spotlightNodeId,
+    drawerOpen, setDrawerOpen, cmdOpen, helpOpen, sourcesOpen, aiComposeTarget, setAiComposeTarget,
+    transferNodeIds, setTransferNodeIds, deadlinePop, preSpotlightVpRef,
+    selectSingleNode, clearSelectionAndEditing, resetForLayerJump, setFocusOnly,
+    handleStartEditNode, handleOpenSingleDeadline, handleOpenFocalDeadline, handlePrepareJump,
   } = ui;
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const smoothPanToRef = useRef<SmoothPanToFn | null>(null);
   const zoomPctRef = useRef<HTMLSpanElement | null>(null);
   const boardRefProxy = useRef<ReturnType<typeof useSessionSync>["board"]>(null);
-  const showToastRef = useRef<(text: string, opts?: ToastOptions) => void>(() => {});
   const triggerPopRef = useRef<(id: string, kind?: OrbKind) => void>(() => {});
-  const stableShowToast = useCallback((text: string, opts?: ToastOptions) => showToastRef.current(text, opts), []);
   const stableTriggerPop = useCallback((id: string, kind?: OrbKind) => triggerPopRef.current(id, kind), []);
+  const showToast = useWorkspaceUiStore((s) => s.showToast);
   const [activeBoardId, setActiveBoardId] = useState<string | null>(null);
   const execRightInsetRef = useRef<number>(0);
 
@@ -70,14 +68,12 @@ export const App: React.FC = () => {
 
   const resetCanvasUi = useCallback(() => {
     setPath([]);
-    setSelectedIds(new Set());
-    setEditingId(null);
-    setSpotlightNodeId(null);
     preSpotlightVpRef.current = null;
-  }, [preSpotlightVpRef, setEditingId, setPath, setSelectedIds, setSpotlightNodeId]);
+    useWorkspaceUiStore.getState().resetForBoardSwitch();
+  }, [preSpotlightVpRef, setPath]);
 
   const session = useSessionSync({
-    pathRef, setPath, pendingFocusNodeIdRef, showToast: stableShowToast, triggerPop: stableTriggerPop,
+    pathRef, setPath, pendingFocusNodeIdRef, showToast, triggerPop: stableTriggerPop,
     onInitBoardViewport: initViewportForLayer, onViewportChange: handleViewportChange,
     onClearSelectionAndEditing: clearSelectionAndEditing, onResetCanvasUi: resetCanvasUi,
     onPrepareJump: handlePrepareJump, onSelectNode: selectSingleNode, isEditing: Boolean(editingId),
@@ -96,9 +92,8 @@ export const App: React.FC = () => {
   const prefs = useAppShellPrefs(currentLayer, path.length, handleViewportChange);
   const { triggerPop, triggerLayerAnim } = prefs;
   useLayoutEffect(() => {
-    showToastRef.current = prefs.showToast;
     triggerPopRef.current = triggerPop;
-  }, [prefs.showToast, triggerPop]);
+  }, [triggerPop]);
 
   const spotlightChain = useMemo(() => {
     if (!spotlightNodeId || !currentLayer.nodes.some((n) => n.id === spotlightNodeId)) return null;
@@ -137,16 +132,16 @@ export const App: React.FC = () => {
   const handleOpenDeadlineBatch = useCallback(
     (ids: string[], rect: DOMRect) => {
       const shared = currentLayer.nodes.find((n) => ids.includes(n.id) && n.deadline)?.deadline;
-      setDeadlinePop({ nodeIds: ids, current: shared, anchor: snapshotDomRect(rect) });
+      useWorkspaceUiStore.getState().setDeadlinePop({ nodeIds: ids, current: shared, anchor: snapshotDomRect(rect) });
     },
-    [currentLayer.nodes, setDeadlinePop]
+    [currentLayer.nodes]
   );
 
   const actions = useBoardActions({
     boardRef, stageRef, smoothPanToRef, preSpotlightVpRef, path, crumbs, currentLayer, viewportRef, selectedIds,
-    focusOnly, spotlightNodeId, spotlightChain, setSelectedIds, setEditingId, setEditOverrideText, setNewEditingId,
-    setFocusOnly, setSpotlightNodeId, mutateBoard, onViewportChange: handleViewportChange,
-    onOpenDeadlineBatch: handleOpenDeadlineBatch, showToast: prefs.showToast,
+    focusOnly, spotlightNodeId, spotlightChain,
+    mutateBoard, onViewportChange: handleViewportChange,
+    onOpenDeadlineBatch: handleOpenDeadlineBatch,
   });
 
   const orbs = useOrbInteraction({
@@ -166,8 +161,8 @@ export const App: React.FC = () => {
   const clipboard = useCardClipboard({
     authState: session.authState, boardRef, isOfflineRef: session.isOfflineRef, viewportRef, path,
     currentLayer, selectedIds, editingId, cmdOpen, helpOpen: helpOpen || Boolean(aiComposeTarget) || Boolean(portal.pickerTarget),
-    setSelectedIds, mutateBoard, onDeleteNodes: actions.handleDeleteNodes,
-    onInsertPortal: portal.insertPortalCard, showToast: prefs.showToast,
+    mutateBoard, onDeleteNodes: actions.handleDeleteNodes,
+    onInsertPortal: portal.insertPortalCard,
   });
 
   const { toggleOrbOnIds } = orbs;
@@ -317,8 +312,7 @@ export const App: React.FC = () => {
   useKeyboardShortcuts({
     authState: session.authState, editingId, cmdOpen, helpOpen: helpOpen || sourcesOpen || Boolean(aiComposeTarget) || Boolean(transferNodeIds) || Boolean(portal.pickerTarget), deadlinePopOpen: Boolean(deadlinePop),
     canvasNavEnabled: showCanvasChrome && !drawerOpen, activeOrb: orbs.activeOrb, focusOnly, spotlightNodeId, spotlightChain, selectedIds, path, currentLayer, viewportRef, stageRef,
-    setCmdOpen, setHelpOpen, closeDeadlinePop, setActiveOrb: orbs.setActiveOrb, setSelectedIds,
-    setEditingId, setEditOverrideText, setNewEditingId, onCopySelected: clipboard.copySelectedNodes,
+    setActiveOrb: orbs.setActiveOrb, onCopySelected: clipboard.copySelectedNodes,
     onUndo: session.handleUndo, onRedo: session.handleRedo, onFitView: actions.handleFitView,
     onViewportChange: handleViewportChange, onExitSpotlight: actions.exitSpotlight,
     onJumpDepth: handleJumpDepth, onDeleteNodes: actions.handleDeleteNodes,
@@ -373,9 +367,8 @@ export const App: React.FC = () => {
         mobileView={prefs.mobileView} visualKb={visualKb}
         stageRef={stageRef} viewport={viewport} viewportRef={viewportRef} zoomPctRef={zoomPctRef}
         smoothPanToRef={smoothPanToRef} emptySlot={aiEmptySlot} saveState={session.saveState}
-        canUndo={session.canUndo} canRedo={session.canRedo} selectedIds={selectedIds} editingId={editingId}
-        editOverrideText={editOverrideText} newEditingId={newEditingId} layerAnim={prefs.layerAnim}
-        poppedId={prefs.poppedId} poppedKind={prefs.poppedKind} spotlightNodeId={spotlightNodeId}
+        canUndo={session.canUndo} canRedo={session.canRedo} layerAnim={prefs.layerAnim}
+        poppedId={prefs.poppedId} poppedKind={prefs.poppedKind}
         spotlightAnchorNode={spotlightAnchorNode} spotlightChain={spotlightChain} activeOrb={orbs.activeOrb}
         attachedOrbs={orbs.attachedOrbs}
         aiExpandTargetTitle={expandableSelectedNode ? (expandableSelectedNode.title.trim() || t("common.thisCard")) : null}
@@ -386,11 +379,10 @@ export const App: React.FC = () => {
         sourcesCount={sourcesCtrl.sources.length}
         aiReviewAddedIds={aiReviewAddedIds} aiReviewUpdatedIds={aiReviewUpdatedIds}
         exportingImage={imageExport.exportingImage} execPanelOpen={execPanel.execOpen}
-        onChangeMobileView={prefs.handleChangeMobileView} onToggleDrawer={() => setDrawerOpen((v) => !v)}
-        onOpenCommandPalette={() => setCmdOpen(true)}
+        onChangeMobileView={prefs.handleChangeMobileView}
         onOpenAiCompose={canUseAi ? openAiTopBar : undefined}
         onCancelAiJob={canUseAi ? () => void ai.cancelJob() : undefined}
-        onOpenSources={sourcesCtrl.sources.length > 0 ? () => setSourcesOpen(true) : undefined}
+        onOpenSources={sourcesCtrl.sources.length > 0 ? () => useWorkspaceUiStore.getState().setSourcesOpen(true) : undefined}
         onJumpDepth={handleJumpDepth}
         onClickCurrentCrumb={() => { if (orbs.activeOrb) orbs.applyOrbToCurrentSubCanvas(orbs.activeOrb); }}
         onToggleFocusOnly={handleToggleFocusOnly}
@@ -425,22 +417,21 @@ export const App: React.FC = () => {
           chrome={{
             showCanvasChrome, localBoard: board, conflictRemoteBoard: session.conflictRemoteBoard,
             conflictBaseBoard: session.conflictBaseBoard, spotlightAnchorNode,
-            spotlightChainSize: spotlightChain?.nodeIds.size ?? 0, deadlinePop, toast: prefs.toast,
+            spotlightChainSize: spotlightChain?.nodeIds.size ?? 0,
             onResolveConflictLoadRemote: session.handleResolveConflictLoadRemote,
             onResolveConflictForceLocal: () => void session.handleResolveConflictForceLocal(),
             onResolveConflictMergeLocal: session.conflictBaseBoard
               ? (choices) => void session.handleResolveConflictMergeLocal(choices)
               : undefined,
             onExitSpotlight: actions.exitSpotlight,
-            onSelectDeadline: (iso) => deadlinePop && actions.handleApplyDeadline(deadlinePop.nodeIds, iso),
-            onCloseDeadline: closeDeadlinePop, onDismissToast: () => prefs.setToast(null),
+            onSelectDeadline: actions.handleApplyDeadline,
             onUndo: session.handleUndo,
             onFlushAndReload: () => void session.flushSave().finally(() => window.location.reload()),
           }}
           drawer={{
-            open: drawerOpen, isOffline: session.isOffline, isDemo: session.isDemo, onResetDemo: session.handleResetDemo, boards: session.boards,
+            isOffline: session.isOffline, isDemo: session.isDemo, onResetDemo: session.handleResetDemo, boards: session.boards,
             activeBoardId: board?.id ?? null, authUser: session.authUser,
-            onClose: () => setDrawerOpen(false), onSelectBoard: session.handleSelectBoard,
+            onSelectBoard: session.handleSelectBoard,
             onCreateBoard: session.handleCreateBoard, onRenameBoard: session.handleRenameBoard,
             onCopyBoardMarkdown: (id) => void clipboard.handleCopyBoardMarkdown(id),
             onToggleArchive: session.handleToggleArchive, onDeleteBoard: session.handleDeleteBoard,
@@ -449,15 +440,14 @@ export const App: React.FC = () => {
             onExportBoardJson: (id) => void session.handleExportBoardJson(id),
             onExportWorkspaceZip: () => void session.handleExportWorkspaceZip(),
             onImportBoardJson: (file) => void session.handleImportBoardJson(file),
-            transferNodeIds, onCloseTransfer: () => setTransferNodeIds(null),
-            onTransferCards: async (ids, targetBoardId) => { await session.handleTransferCards(ids, targetBoardId); setSelectedIds(new Set()); },
+            onTransferCards: async (ids, targetBoardId) => { await session.handleTransferCards(ids, targetBoardId); useWorkspaceUiStore.getState().clearSelection(); },
             onOpenTransferSelected: canTransferCards && selectedIds.size > 0 ? () => openTransferModal(Array.from(selectedIds)) : undefined,
             onApplyRestoredBoard: session.handleApplyRestoredBoard,
             onInsertPortalBoard: (b) => { portal.insertPortalCard({ boardId: b.id, fallbackTitle: b.name }); setDrawerOpen(false); },
-            onOpenShortcuts: () => setHelpOpen(true), onLogout: session.handleLogout,
+            onLogout: session.handleLogout,
           }}
           palette={{
-            cmdOpen, helpOpen, theme: prefs.theme, onCloseCmd: () => setCmdOpen(false), onCloseHelp: () => setHelpOpen(false),
+            theme: prefs.theme,
             onJumpToHit: (hit) => void session.handleJumpToSearchHit(hit, handlePrepareJump, selectSingleNode),
             onQuickToggleDone: session.handleQuickToggleDoneFromPalette,
             onExportImage: showCanvasChrome ? () => void imageExport.exportCurrentLayerImage() : undefined,
@@ -465,18 +455,15 @@ export const App: React.FC = () => {
             onCreateEmptyFrame: showCanvasChrome ? () => actions.handleCreateEmptyFrame() : undefined,
             onSweepDone: currentLayer.nodes.some((n) => n.done) ? actions.handleSweepDone : undefined,
             onToggleTheme: prefs.toggleTheme, onOpenPortalPicker: portal.openCreatePortalPicker,
-            onInsertPortal: portal.insertPortalCard, onNotify: prefs.showToast, selectionOps: actions.selectionOps,
+            onInsertPortal: portal.insertPortalCard, selectionOps: actions.selectionOps,
           }}
           ai={{
-            composeTarget: aiComposeTarget, busy: ai.busy, dailyLimit: ai.dailyLimit, remaining: ai.remaining,
-            sourcesOpen, sources: sourcesCtrl.sources,
+            canCompose: canUseAi, busy: ai.busy, dailyLimit: ai.dailyLimit, remaining: ai.remaining,
+            sources: sourcesCtrl.sources,
             sourcesLoading: sourcesCtrl.loading, activeBoardName: board?.name ?? "",
             onCreateBoard: canUseAi ? (p) => void ai.createBoardWithAi(p) : undefined,
-            onOpenCompose: canUseAi ? openAiNewBoard : undefined,
-            onCloseCompose: () => setAiComposeTarget(null),
             onSubmitExpand: (nodeId, prompt) => ai.expandCardIntoSubCanvas(nodeId, prompt),
             onSubmitPatch: (prompt) => void ai.patchCurrentLayer(prompt),
-            onOpenSources: () => setSourcesOpen(true), onCloseSources: () => setSourcesOpen(false),
             onDeleteSource: (id) => void sourcesCtrl.deleteSource(id),
             patchReview: ai.patchReview,
             onAcceptPatchReview: ai.acceptPatchReview,
@@ -484,7 +471,7 @@ export const App: React.FC = () => {
           }}
           execution={{
             open: execPanel.execOpen, scope: execPanel.execScope, loading: execPanel.workspaceLoading,
-            plan: execPanel.executionPlan, activeBoard: board, currentPath: path, selectedIds,
+            plan: execPanel.executionPlan, activeBoard: board, currentPath: path,
             onChangeScope: execPanel.setExecScope, onJumpToItem: execPanel.handleJumpToItem,
             onJumpToOutlineNode: execPanel.handleJumpToNode, onJumpToOutlineStage: execPanel.handleJumpToStage,
             onEnterSubCanvasAtPath: execPanel.handleEnterSubCanvasAtPath, onToggleDone: execPanel.handleToggleDone,

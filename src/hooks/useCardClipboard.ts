@@ -20,9 +20,9 @@ import {
   sortFramesParentFirst,
   updateLayerAtPath,
 } from "../domain/index.js";
-import { useUiTransientStore } from "../store/useUiTransientStore.js";
+import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import type { CardPortalRef } from "../../shared/types.js";
-import type { AuthState, ToastOptions } from "./useSessionSync.js";
+import type { AuthState } from "./useSessionSync.js";
 
 const CLIPBOARD_STORAGE_KEY = "deskflow-card-clipboard";
 
@@ -45,11 +45,9 @@ export interface UseCardClipboardParams {
   editingId: string | null;
   cmdOpen: boolean;
   helpOpen: boolean;
-  setSelectedIds: React.Dispatch<React.SetStateAction<Set<string>>>;
   mutateBoard: (updater: (draft: Board) => Board) => void;
   onDeleteNodes: (ids: string[], opts?: { silent?: boolean }) => void;
   onInsertPortal?: (ref: CardPortalRef) => void;
-  showToast: (text: string, opts?: ToastOptions) => void;
 }
 
 export function useCardClipboard({
@@ -63,15 +61,14 @@ export function useCardClipboard({
   editingId,
   cmdOpen,
   helpOpen,
-  setSelectedIds,
   mutateBoard,
   onDeleteNodes,
   onInsertPortal,
-  showToast,
 }: UseCardClipboardParams) {
+  const showToast = useWorkspaceUiStore.getState().showToast;
   const copySelectedNodes = useCallback(
     (cut = false) => {
-      const selectedFrameIds = useUiTransientStore.getState().selectedFrameIds;
+      const selectedFrameIds = useWorkspaceUiStore.getState().selectedFrameIds;
       if (selectedIds.size === 0 && selectedFrameIds.size === 0) return;
 
       const allFrames = currentLayer.frames ?? [];
@@ -217,8 +214,7 @@ export function useCardClipboard({
         const freePastedNodeIds = cloned.nodes
           .filter((n) => !n.frameId || !clonedFrameSet.has(n.frameId))
           .map((n) => n.id);
-        setSelectedIds(new Set(freePastedNodeIds));
-        useUiTransientStore.getState().setSelectedFrameIds(new Set(topPastedFrameIds));
+        useWorkspaceUiStore.getState().selectHybrid(freePastedNodeIds, topPastedFrameIds);
         showToast(
           topPastedFrameIds.length > 0
             ? cloned.nodes.length > 0
@@ -270,13 +266,13 @@ export function useCardClipboard({
           });
         })
       );
-      setSelectedIds(new Set(createdIds));
+      useWorkspaceUiStore.getState().selectNodesExclusive(createdIds);
       showToast(
         createdIds.length > 1 ? t("toast.pastedSplit", { count: createdIds.length }) : t("toast.pastedOne"),
         { undo: true }
       );
     },
-    [boardRef, currentLayer, mutateBoard, onInsertPortal, path, setSelectedIds, showToast, viewportRef]
+    [boardRef, currentLayer, mutateBoard, onInsertPortal, path, showToast, viewportRef]
   );
 
   useEffect(() => {

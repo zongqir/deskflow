@@ -3,6 +3,7 @@ import type { Board, CanvasLayer, SweptItem, ViewportState } from "../../shared/
 import { extractTitleFromHtml } from "../../shared/markdown.js";
 import { t } from "../../shared/i18n/index.js";
 import { createId } from "../utils/id.js";
+import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import {
   absorbNodesIntoCard,
   alignNodesCleanly,
@@ -13,22 +14,13 @@ import {
   type CardBoxSize,
   type LayerBreadcrumb,
 } from "../domain/index.js";
-import type { ToastOptions } from "./useSessionSync.js";
-
 export interface UseLayerHierarchyActionsParams {
   preSpotlightVpRef: React.MutableRefObject<ViewportState | null>;
   path: string[];
   crumbs: LayerBreadcrumb[];
   currentLayer: CanvasLayer;
-  spotlightNodeId: string | null;
   measureCurrentLayerBoxes: () => Map<string, CardBoxSize>;
-  setSelectedIds: React.Dispatch<React.SetStateAction<Set<string>>>;
-  setEditingId: React.Dispatch<React.SetStateAction<string | null>>;
-  setEditOverrideText: React.Dispatch<React.SetStateAction<string | null>>;
-  setNewEditingId: React.Dispatch<React.SetStateAction<string | null>>;
-  setSpotlightNodeId: React.Dispatch<React.SetStateAction<string | null>>;
   mutateBoard: (updater: (draft: Board) => Board) => void;
-  showToast: (text: string, opts?: ToastOptions) => void;
 }
 
 export function useLayerHierarchyActions({
@@ -36,34 +28,29 @@ export function useLayerHierarchyActions({
   path,
   crumbs,
   currentLayer,
-  spotlightNodeId,
   measureCurrentLayerBoxes,
-  setSelectedIds,
-  setEditingId,
-  setEditOverrideText,
-  setNewEditingId,
-  setSpotlightNodeId,
   mutateBoard,
-  showToast,
 }: UseLayerHierarchyActionsParams) {
   const handlePromoteNodesToAncestor = useCallback(
     (targetDepth: number, ids: string[]) => {
       const targetName = crumbs[targetDepth]?.title || t("common.upperCanvas");
       mutateBoard((prev) => moveNodesToAncestorLayer(prev, path, targetDepth, ids));
-      setSelectedIds(new Set());
-      showToast(t("toast.liftedCards", { count: ids.length, target: targetName }));
+      const ui = useWorkspaceUiStore.getState();
+      ui.clearSelection();
+      ui.showToast(t("toast.liftedCards", { count: ids.length, target: targetName }));
     },
-    [crumbs, mutateBoard, path, setSelectedIds, showToast]
+    [crumbs, mutateBoard, path]
   );
 
   const handleAbsorbNodesIntoCard = useCallback(
     (targetCardId: string, ids: string[]) => {
       const targetTitle = currentLayer.nodes.find((n) => n.id === targetCardId)?.title || t("common.targetCard");
       mutateBoard((prev) => absorbNodesIntoCard(prev, path, targetCardId, ids));
-      setSelectedIds(new Set());
-      showToast(t("toast.tuckedCards", { count: ids.length, target: targetTitle }));
+      const ui = useWorkspaceUiStore.getState();
+      ui.clearSelection();
+      ui.showToast(t("toast.tuckedCards", { count: ids.length, target: targetTitle }));
     },
-    [currentLayer.nodes, mutateBoard, path, setSelectedIds, showToast]
+    [currentLayer.nodes, mutateBoard, path]
   );
 
   const handleAlignNodesBatch = useCallback(
@@ -77,7 +64,7 @@ export function useLayerHierarchyActions({
         })
       );
       if (dir) {
-        showToast(
+        useWorkspaceUiStore.getState().showToast(
           dir === "horizontal"
             ? t("toast.alignedHoriz", { count: ids.length })
             : t("toast.alignedVert", { count: ids.length }),
@@ -85,7 +72,7 @@ export function useLayerHierarchyActions({
         );
       }
     },
-    [measureCurrentLayerBoxes, mutateBoard, path, showToast]
+    [measureCurrentLayerBoxes, mutateBoard, path]
   );
 
   const handleWrapNodesIntoParent = useCallback(
@@ -93,13 +80,11 @@ export function useLayerHierarchyActions({
       if (ids.length === 0) return;
       const newParentId = createId("n");
       mutateBoard((prev) => wrapNodesIntoNewParentCard(prev, path, ids, newParentId));
-      setSelectedIds(new Set([newParentId]));
-      setEditOverrideText(null);
-      setEditingId(newParentId);
-      setNewEditingId(newParentId);
-      showToast(t("toast.wrappedParent", { count: ids.length }), { undo: true });
+      const ui = useWorkspaceUiStore.getState();
+      ui.beginNewCardEdit(newParentId);
+      ui.showToast(t("toast.wrappedParent", { count: ids.length }), { undo: true });
     },
-    [mutateBoard, path, setEditOverrideText, setEditingId, setNewEditingId, setSelectedIds, showToast]
+    [mutateBoard, path]
   );
 
   const handleSweepDone = useCallback(() => {
@@ -124,24 +109,14 @@ export function useLayerHierarchyActions({
       updated.sweptLog = [...logEntries, ...(updated.sweptLog ?? [])].slice(0, 200);
       return updated;
     });
-    setSelectedIds(new Set());
-    if (spotlightNodeId && kill.has(spotlightNodeId)) {
-      setSpotlightNodeId(null);
+    const ui = useWorkspaceUiStore.getState();
+    ui.clearSelection();
+    if (ui.spotlightNodeId && kill.has(ui.spotlightNodeId)) {
+      ui.setSpotlightNodeId(null);
       preSpotlightVpRef.current = null;
     }
-    showToast(t("toast.sweptDone", { count: doneNodes.length }), { undo: true });
-  }, [
-    crumbs,
-    currentLayer.nodes,
-    measureCurrentLayerBoxes,
-    mutateBoard,
-    path,
-    preSpotlightVpRef,
-    setSelectedIds,
-    setSpotlightNodeId,
-    showToast,
-    spotlightNodeId,
-  ]);
+    ui.showToast(t("toast.sweptDone", { count: doneNodes.length }), { undo: true });
+  }, [crumbs, currentLayer.nodes, measureCurrentLayerBoxes, mutateBoard, path, preSpotlightVpRef]);
 
   return {
     handlePromoteNodesToAncestor,

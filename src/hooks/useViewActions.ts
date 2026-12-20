@@ -13,8 +13,7 @@ import {
   type CardBoxSize,
   type SmoothPanToFn,
 } from "../domain/index.js";
-import { useUiTransientStore } from "../store/useUiTransientStore.js";
-import type { ToastOptions } from "./useSessionSync.js";
+import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import { useKbNavigationActions } from "./useKbNavigationActions.js";
 import {
   getLiveStageSize,
@@ -35,12 +34,8 @@ export interface UseViewActionsParams {
   focusOnly: boolean;
   spotlightNodeId: string | null;
   spotlightChain: { nodeIds: Set<string>; edgeIds: Set<string> } | null;
-  setSelectedIds: React.Dispatch<React.SetStateAction<Set<string>>>;
-  setFocusOnly: React.Dispatch<React.SetStateAction<boolean>>;
-  setSpotlightNodeId: React.Dispatch<React.SetStateAction<string | null>>;
   mutateBoard: (updater: (draft: Board) => Board) => void;
   onViewportChange: (vp: ViewportState) => void;
-  showToast: (text: string, opts?: ToastOptions) => void;
 }
 
 export function useViewActions({
@@ -55,12 +50,8 @@ export function useViewActions({
   focusOnly,
   spotlightNodeId,
   spotlightChain,
-  setSelectedIds,
-  setFocusOnly,
-  setSpotlightNodeId,
   mutateBoard,
   onViewportChange,
-  showToast,
 }: UseViewActionsParams) {
   const measureCurrentLayerBoxes = useCallback((): Map<string, CardBoxSize> => {
     const sizes = new Map<string, CardBoxSize>();
@@ -158,8 +149,9 @@ export function useViewActions({
 
   const handleToggleSpotlight = useCallback(
     (nodeId: string) => {
+      const ui = useWorkspaceUiStore.getState();
       if (spotlightNodeId === nodeId) {
-        setSpotlightNodeId(null);
+        ui.setSpotlightNodeId(null);
         if (preSpotlightVpRef.current) {
           glideToViewport(preSpotlightVpRef.current);
           preSpotlightVpRef.current = null;
@@ -169,9 +161,9 @@ export function useViewActions({
       if (!spotlightNodeId) {
         preSpotlightVpRef.current = { ...viewportRef.current };
       }
-      setFocusOnly(false);
-      setSpotlightNodeId(nodeId);
-      setSelectedIds(new Set([nodeId]));
+      ui.setFocusOnly(false);
+      ui.setSpotlightNodeId(nodeId);
+      ui.selectSingleNode(nodeId);
       const chain = collectCausalChain(currentLayer, nodeId);
       const litNodes = currentLayer.nodes.filter((n) => chain.nodeIds.has(n.id));
       const anchorNode = currentLayer.nodes.find((n) => n.id === nodeId) ?? null;
@@ -194,9 +186,6 @@ export function useViewActions({
       measureCurrentLayerBoxes,
       path.length,
       preSpotlightVpRef,
-      setFocusOnly,
-      setSelectedIds,
-      setSpotlightNodeId,
       spotlightNodeId,
       stageRef,
       viewportRef,
@@ -205,12 +194,12 @@ export function useViewActions({
 
   const exitSpotlight = useCallback(() => {
     if (!spotlightNodeId) return;
-    setSpotlightNodeId(null);
+    useWorkspaceUiStore.getState().setSpotlightNodeId(null);
     if (preSpotlightVpRef.current) {
       glideToViewport(preSpotlightVpRef.current);
       preSpotlightVpRef.current = null;
     }
-  }, [glideToViewport, preSpotlightVpRef, setSpotlightNodeId, spotlightNodeId]);
+  }, [glideToViewport, preSpotlightVpRef, spotlightNodeId]);
 
   const layoutBusyRef = useRef(false);
   const pathRef = useRef(path);
@@ -227,15 +216,15 @@ export function useViewActions({
     focusOnly,
     spotlightChain,
     measureCurrentLayerBoxes,
-    setSelectedIds,
+    setSelectedIds: useWorkspaceUiStore.getState().setSelectedIds,
     onViewportChange,
-    showToast,
+    showToast: useWorkspaceUiStore.getState().showToast,
   });
 
   const runAutoLayout = useCallback(
     async (explicitIds?: string[]) => {
       if (layoutBusyRef.current) return;
-      const selectedFrameIds = useUiTransientStore.getState().selectedFrameIds;
+      const { showToast, selectedFrameIds } = useWorkspaceUiStore.getState();
       let resolveAutoLayoutTargetsFn: typeof import("../domain/pinnedFrameLayout.js").resolveAutoLayoutTargets;
       try {
         ({ resolveAutoLayoutTargets: resolveAutoLayoutTargetsFn } = await import("../domain/pinnedFrameLayout.js"));
@@ -330,7 +319,7 @@ export function useViewActions({
       );
 
       if (isPartial && targetSet) {
-        showToast(t("toast.layoutPartialDone", { count: targetSet.size }), { undo: true });
+        useWorkspaceUiStore.getState().showToast(t("toast.layoutPartialDone", { count: targetSet.size }), { undo: true });
         return;
       }
 
@@ -353,7 +342,7 @@ export function useViewActions({
           glideToViewport(fitted, 210);
         }
       }
-      showToast(t("toast.layoutDone"), { undo: true });
+      useWorkspaceUiStore.getState().showToast(t("toast.layoutDone"), { undo: true });
     },
     [
       boardRef,
@@ -363,7 +352,6 @@ export function useViewActions({
       mutateBoard,
       path,
       selectedIds,
-      showToast,
       stageRef,
     ]
   );

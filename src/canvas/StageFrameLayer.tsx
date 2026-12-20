@@ -18,7 +18,7 @@ import {
   type StageFrameStats,
 } from "../domain/index.js";
 import { useDayKey } from "../store/useBoardStore.js";
-import { useUiTransientStore } from "../store/useUiTransientStore.js";
+import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import {
   getFrameTintOptions,
   type FrameResizeDir,
@@ -92,7 +92,7 @@ const StageFrameLayerInner: React.FC<StageFrameLayerProps> = ({
   const { locale, t } = useI18n();
   const tintOptions = getFrameTintOptions(locale);
   const dayKey = useDayKey();
-  const selectedFrameIds = useUiTransientStore((s) => s.selectedFrameIds);
+  const selectedFrameIds = useWorkspaceUiStore((s) => s.selectedFrameIds);
   const todayDate = useMemo(() => parseIsoDate(dayKey) ?? new Date(), [dayKey]);
   const sortedFrames = useMemo(() => sortFramesParentFirst(frames), [frames]);
   const frameById = useMemo(() => buildFrameMap(sortedFrames), [sortedFrames]);

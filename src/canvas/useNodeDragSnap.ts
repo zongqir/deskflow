@@ -10,7 +10,7 @@ import {
   type ResolvedLayerGeometry,
   type SnapGuidesState,
 } from "../domain/index.js";
-import { useUiTransientStore } from "../store/useUiTransientStore.js";
+import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import { createLiveDragSession, type LiveDragSession } from "./liveDragDom.js";
 import {
   bindCapturedWindowPointer,
@@ -158,7 +158,7 @@ export function useNodeDragSnap({
 
       const additive = !isTouch && isMultiSelectModifier(e);
       if (!additive && !curSelected.has(node.id)) {
-        useUiTransientStore.getState().clearSelectedFrameIds();
+        useWorkspaceUiStore.getState().clearSelectedFrameIds();
       }
       const { nextSelected: dragSet, selectionChanged, startDrag } = resolveCardPointerSelection(
         curSelected,
@@ -170,7 +170,7 @@ export function useNodeDragSnap({
 
       const layer = layerRef.current;
       const resolved = resolvedRef.current;
-      const activeSelectedFrameIds = useUiTransientStore.getState().selectedFrameIds;
+      const activeSelectedFrameIds = useWorkspaceUiStore.getState().selectedFrameIds;
       const carriedFrameRects = new Map<string, FrameRect>();
       const extraFrameNodeIds = new Set<string>();
       if (activeSelectedFrameIds.size > 0) {
@@ -372,9 +372,8 @@ export function useNodeDragSnap({
           }
         } else {
           sessionToClose?.finish();
-          if (!isTouch && ev instanceof PointerEvent && !isMultiSelectModifier(ev) && (selectedIdsRef.current.size + useUiTransientStore.getState().selectedFrameIds.size) > 1) {
-            onSelectIds(new Set([node.id]));
-            useUiTransientStore.getState().clearSelectedFrameIds();
+          if (!isTouch && ev instanceof PointerEvent && !isMultiSelectModifier(ev) && (selectedIdsRef.current.size + useWorkspaceUiStore.getState().selectedFrameIds.size) > 1) {
+            useWorkspaceUiStore.getState().selectSingleNode(node.id);
           } else if (isTouch && ev instanceof PointerEvent) {
             const now = Date.now();
             const prevTap = lastTouchTapRef.current;

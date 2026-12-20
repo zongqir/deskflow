@@ -1,93 +1,35 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { AIJobMode } from "../../shared/contracts.js";
-import type { CardNode, ViewportState } from "../../shared/types.js";
+import { useEffect, useRef } from "react";
+import type { ViewportState } from "../../shared/types.js";
 import { INLINE_TAG_SEARCH_EVENT, type InlineTagSearchDetail } from "../../shared/cardMeta.js";
-import type { CanvasLens } from "../domain/index.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
-import { snapshotDomRect, type AnchorBox } from "./anchorBox.js";
+import {
+  useWorkspaceUiStore,
+  type AiComposeTarget,
+  type DeadlinePopState,
+} from "../store/useWorkspaceUiStore.js";
 
-export interface AiComposeTarget {
-  mode: AIJobMode;
-  canPatch?: boolean;
-  selectedCount?: number;
-  nodeId?: string;
-  nodeTitle?: string;
-  nodeText?: string;
-  initialDraft?: string;
-}
+export type { AiComposeTarget, DeadlinePopState };
 
-export interface DeadlinePopState {
-  nodeIds: string[];
-  current?: string;
-  anchor: AnchorBox;
-}
-
-/** Owns transient canvas selection, editing, lens, spotlight, and overlay modal states. */
+/**
+ * Thin facade over `useWorkspaceUiStore` plus the window inline-tag search listener
+ * and non-reactive `preSpotlightVpRef`. Keeps zero duplicated React `useState`.
+ */
 export function useCanvasUiState() {
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editOverrideText, setEditOverrideText] = useState<string | null>(null);
-  const [newEditingId, setNewEditingId] = useState<string | null>(null);
-  const [canvasLens, setCanvasLens] = useState<CanvasLens>("all");
-  const [spotlightNodeId, setSpotlightNodeId] = useState<string | null>(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [cmdOpen, setCmdOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [sourcesOpen, setSourcesOpen] = useState(false);
-  const [aiComposeTarget, setAiComposeTarget] = useState<AiComposeTarget | null>(null);
-  const [transferNodeIds, setTransferNodeIds] = useState<string[] | null>(null);
-  const [deadlinePop, setDeadlinePop] = useState<DeadlinePopState | null>(null);
   const preSpotlightVpRef = useRef<ViewportState | null>(null);
-
-  const selectSingleNode = useCallback((id: string) => setSelectedIds(new Set([id])), []);
-  const closeDeadlinePop = useCallback(() => setDeadlinePop(null), []);
-
-  const clearSelectionAndEditing = useCallback(() => {
-    setSelectedIds(new Set());
-    setEditingId(null);
-  }, []);
-
-  const resetForLayerJump = useCallback(() => {
-    setEditingId(null);
-    setEditOverrideText(null);
-    setNewEditingId(null);
-    setSpotlightNodeId(null);
-    preSpotlightVpRef.current = null;
-    setSelectedIds(new Set());
-    setDeadlinePop(null);
-  }, []);
-
-  const setFocusOnly = useCallback<React.Dispatch<React.SetStateAction<boolean>>>((next) => {
-    setCanvasLens((prev) => {
-      const cur = prev === "focus";
-      const val = typeof next === "function" ? next(cur) : next;
-      return val ? "focus" : "all";
-    });
-  }, []);
-
-  const handleStartEditNode = useCallback((id: string) => {
-    setDeadlinePop(null);
-    setEditOverrideText(null);
-    setEditingId(id);
-  }, []);
-
-  const handleOpenSingleDeadline = useCallback((node: CardNode, rect: DOMRect) => {
-    setDeadlinePop({ nodeIds: [node.id], current: node.deadline, anchor: snapshotDomRect(rect) });
-  }, []);
-
-  const handleOpenFocalDeadline = useCallback((node: CardNode, rect: DOMRect) => {
-    setDeadlinePop({ nodeIds: ["__focal__"], current: node.deadline, anchor: snapshotDomRect(rect) });
-  }, []);
-
-  const handlePrepareJump = useCallback(() => {
-    setSpotlightNodeId(null);
-    preSpotlightVpRef.current = null;
-    setEditingId(null);
-    setDeadlinePop(null);
-    setFocusOnly(false);
-  }, [setFocusOnly]);
-
-  const openAiNewBoard = useCallback(() => setAiComposeTarget({ mode: "board" }), []);
+  const selectedIds = useWorkspaceUiStore((s) => s.selectedIds);
+  const selectedFrameIds = useWorkspaceUiStore((s) => s.selectedFrameIds);
+  const editingId = useWorkspaceUiStore((s) => s.editingId);
+  const editOverrideText = useWorkspaceUiStore((s) => s.editOverrideText);
+  const newEditingId = useWorkspaceUiStore((s) => s.newEditingId);
+  const canvasLens = useWorkspaceUiStore((s) => s.canvasLens);
+  const spotlightNodeId = useWorkspaceUiStore((s) => s.spotlightNodeId);
+  const drawerOpen = useWorkspaceUiStore((s) => s.drawerOpen);
+  const cmdOpen = useWorkspaceUiStore((s) => s.cmdOpen);
+  const helpOpen = useWorkspaceUiStore((s) => s.helpOpen);
+  const sourcesOpen = useWorkspaceUiStore((s) => s.sourcesOpen);
+  const aiComposeTarget = useWorkspaceUiStore((s) => s.aiComposeTarget);
+  const transferNodeIds = useWorkspaceUiStore((s) => s.transferNodeIds);
+  const deadlinePop = useWorkspaceUiStore((s) => s.deadlinePop);
 
   useEffect(() => {
     const onTagSearch = (ev: Event) => {
@@ -96,37 +38,59 @@ export function useCanvasUiState() {
       const store = useUiTransientStore.getState();
       store.closeCardReader();
       store.setPendingSearchQuery(tag);
-      setDeadlinePop(null);
-      setCmdOpen(true);
+      const ui = useWorkspaceUiStore.getState();
+      ui.closeDeadlinePop();
+      ui.setCmdOpen(true);
     };
     window.addEventListener(INLINE_TAG_SEARCH_EVENT, onTagSearch);
     return () => window.removeEventListener(INLINE_TAG_SEARCH_EVENT, onTagSearch);
   }, []);
 
+  const st = useWorkspaceUiStore.getState();
   return {
-    selectedIds, setSelectedIds,
-    editingId, setEditingId,
-    editOverrideText, setEditOverrideText,
-    newEditingId, setNewEditingId,
-    canvasLens, setCanvasLens,
-    spotlightNodeId, setSpotlightNodeId,
-    drawerOpen, setDrawerOpen,
-    cmdOpen, setCmdOpen,
-    helpOpen, setHelpOpen,
-    sourcesOpen, setSourcesOpen,
-    aiComposeTarget, setAiComposeTarget,
-    transferNodeIds, setTransferNodeIds,
-    deadlinePop, setDeadlinePop,
+    selectedIds,
+    selectedFrameIds,
+    setSelectedIds: st.setSelectedIds,
+    editingId,
+    setEditingId: st.setEditingId,
+    editOverrideText,
+    setEditOverrideText: st.setEditOverrideText,
+    newEditingId,
+    setNewEditingId: st.setNewEditingId,
+    canvasLens,
+    setCanvasLens: st.setCanvasLens,
+    spotlightNodeId,
+    setSpotlightNodeId: st.setSpotlightNodeId,
+    drawerOpen,
+    setDrawerOpen: st.setDrawerOpen,
+    cmdOpen,
+    setCmdOpen: st.setCmdOpen,
+    helpOpen,
+    setHelpOpen: st.setHelpOpen,
+    sourcesOpen,
+    setSourcesOpen: st.setSourcesOpen,
+    aiComposeTarget,
+    setAiComposeTarget: st.setAiComposeTarget,
+    transferNodeIds,
+    setTransferNodeIds: st.setTransferNodeIds,
+    deadlinePop,
+    setDeadlinePop: st.setDeadlinePop,
     preSpotlightVpRef,
-    selectSingleNode,
-    closeDeadlinePop,
-    clearSelectionAndEditing,
-    resetForLayerJump,
-    setFocusOnly,
-    handleStartEditNode,
-    handleOpenSingleDeadline,
-    handleOpenFocalDeadline,
-    handlePrepareJump,
-    openAiNewBoard,
+    selectSingleNode: st.selectSingleNode,
+    closeDeadlinePop: st.closeDeadlinePop,
+    clearSelectionAndEditing: st.clearSelectionAndEditing,
+    resetForLayerJump: () => {
+      preSpotlightVpRef.current = null;
+      useWorkspaceUiStore.getState().resetForLayerJump();
+    },
+    setFocusOnly: st.setFocusOnly,
+    handleStartEditNode: st.startEditNode,
+    handleOpenSingleDeadline: st.openSingleDeadline,
+    handleOpenFocalDeadline: st.openFocalDeadline,
+    handlePrepareJump: () => {
+      preSpotlightVpRef.current = null;
+      useWorkspaceUiStore.getState().prepareJump();
+    },
+    openAiNewBoard: st.openAiNewBoard,
   };
 }

@@ -14,6 +14,7 @@ import {
 import { snapshotDomRect } from "./anchorBox.js";
 import type { AuthState } from "./useSessionSync.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
+import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 
 export interface UseKeyboardShortcutsParams {
   authState: AuthState;
@@ -31,14 +32,7 @@ export interface UseKeyboardShortcutsParams {
   currentLayer: CanvasLayer;
   viewportRef: React.MutableRefObject<ViewportState>;
   stageRef?: React.RefObject<HTMLDivElement | null>;
-  setCmdOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  setHelpOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  closeDeadlinePop: () => void;
   setActiveOrb: React.Dispatch<React.SetStateAction<OrbKind | null>>;
-  setSelectedIds: React.Dispatch<React.SetStateAction<Set<string>>>;
-  setEditingId: React.Dispatch<React.SetStateAction<string | null>>;
-  setEditOverrideText: React.Dispatch<React.SetStateAction<string | null>>;
-  setNewEditingId: React.Dispatch<React.SetStateAction<string | null>>;
   onCopySelected: (cut: boolean) => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -81,14 +75,7 @@ export function useKeyboardShortcuts({
   currentLayer,
   viewportRef,
   stageRef,
-  setCmdOpen,
-  setHelpOpen,
-  closeDeadlinePop,
   setActiveOrb,
-  setSelectedIds,
-  setEditingId,
-  setEditOverrideText,
-  setNewEditingId,
   onCopySelected,
   onUndo,
   onRedo,
@@ -137,8 +124,9 @@ export function useKeyboardShortcuts({
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && authState === "ready") {
         e.preventDefault();
-        setHelpOpen(false);
-        setCmdOpen((v) => !v);
+        const ui = useWorkspaceUiStore.getState();
+        ui.setHelpOpen(false);
+        ui.setCmdOpen((v) => !v);
         return;
       }
 
@@ -197,7 +185,7 @@ export function useKeyboardShortcuts({
 
       if (e.key === "?" && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
-        setHelpOpen(true);
+        useWorkspaceUiStore.getState().setHelpOpen(true);
         return;
       }
 
@@ -213,11 +201,11 @@ export function useKeyboardShortcuts({
         e.preventDefault();
         if (activeOrb) setActiveOrb(null);
         const next = selectAllLayerNodeIds(currentLayer, focusOnly, spotlightChain);
-        if (next.size > 0) setSelectedIds(next);
+        if (next.size > 0) useWorkspaceUiStore.getState().setSelectedIds(next);
         return;
       }
 
-      const hasAnySelection = selectedIds.size > 0 || useUiTransientStore.getState().selectedFrameIds.size > 0;
+      const hasAnySelection = selectedIds.size > 0 || useWorkspaceUiStore.getState().selectedFrameIds.size > 0;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && hasAnySelection) {
         e.preventDefault();
         onCopySelected(false);
@@ -264,7 +252,7 @@ export function useKeyboardShortcuts({
           return;
         }
         if (deadlinePopOpen) {
-          closeDeadlinePop();
+          useWorkspaceUiStore.getState().closeDeadlinePop();
           return;
         }
         if (activeOrb) {
@@ -275,8 +263,8 @@ export function useKeyboardShortcuts({
           onExitSpotlight();
           return;
         }
-        const uiSel = useUiTransientStore.getState();
-        if (selectedIds.size > 0 || uiSel.selectedFrameIds.size > 0) { setSelectedIds(new Set()); uiSel.clearSelectedFrameIds(); return; }
+        const uiSel = useWorkspaceUiStore.getState();
+        if (uiSel.selectedIds.size > 0 || uiSel.selectedFrameIds.size > 0) { uiSel.clearSelection(); return; }
         if (path.length > 0) {
           onJumpDepth(path.length - 1);
         }
@@ -296,7 +284,7 @@ export function useKeyboardShortcuts({
       }
 
       if (selectedIds.size === 0) {
-        const selFrames = useUiTransientStore.getState().selectedFrameIds;
+        const selFrames = useWorkspaceUiStore.getState().selectedFrameIds;
         if ((e.key === "Delete" || e.key === "Backspace") && selFrames.size > 0) { e.preventDefault(); onDeleteNodes([]); return; }
         if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.isComposing && canvasNavEnabled && !deadlinePopOpen && !activeOrb) {
           if (e.key.toLowerCase() === "g") {
@@ -382,8 +370,9 @@ export function useKeyboardShortcuts({
         } else if (e.key === "F2") {
           e.preventDefault();
           useUiTransientStore.getState().closeCardReader();
-          setEditOverrideText(null);
-          setEditingId(onlyNode.id);
+          const ui = useWorkspaceUiStore.getState();
+          ui.setEditOverrideText(null);
+          ui.setEditingId(onlyNode.id);
         } else if (bareKey && e.key.toLowerCase() === "v" && canvasNavEnabled && !deadlinePopOpen && !isSingleBlankCard) {
           e.preventDefault();
           const store = useUiTransientStore.getState();
@@ -409,17 +398,19 @@ export function useKeyboardShortcuts({
         ) {
           if (e.key === "Process" || e.keyCode === 229 || e.isComposing) {
             flushSync(() => {
-              closeDeadlinePop();
-              setEditOverrideText("");
-              setEditingId(onlyNode.id);
-              setNewEditingId(null);
+              const ui = useWorkspaceUiStore.getState();
+              ui.closeDeadlinePop();
+              ui.setEditOverrideText("");
+              ui.setEditingId(onlyNode.id);
+              ui.setNewEditingId(null);
             });
           } else if (e.key.length === 1 && e.key !== " ") {
             e.preventDefault();
-            closeDeadlinePop();
-            setEditOverrideText(e.key);
-            setEditingId(onlyNode.id);
-            setNewEditingId(null);
+            const ui = useWorkspaceUiStore.getState();
+            ui.closeDeadlinePop();
+            ui.setEditOverrideText(e.key);
+            ui.setEditingId(onlyNode.id);
+            ui.setNewEditingId(null);
           }
         }
       }
@@ -431,7 +422,6 @@ export function useKeyboardShortcuts({
     activeOrb,
     authState,
     canvasNavEnabled,
-    closeDeadlinePop,
     cmdOpen,
     currentLayer,
     deadlinePopOpen,
@@ -465,12 +455,6 @@ export function useKeyboardShortcuts({
     path,
     selectedIds,
     setActiveOrb,
-    setCmdOpen,
-    setEditOverrideText,
-    setEditingId,
-    setHelpOpen,
-    setNewEditingId,
-    setSelectedIds,
     spotlightChain,
     spotlightNodeId,
     stageRef,

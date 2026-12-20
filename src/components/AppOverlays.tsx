@@ -1,10 +1,10 @@
-import React, { lazy, Suspense, useEffect, useState } from "react";
+import React, { lazy, Suspense, useEffect } from "react";
 import type { Board, BoardSummary, CardNode, CardPortalRef, SearchHit, SelectionPaletteOps } from "../../shared/types.js";
 import { buildCardDeepLink } from "../../shared/deepLink.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
+import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import type { AuthUserInfo, BoardSourceRecord } from "../api/client.js";
-import type { ToastState } from "../hooks/useAppShellPrefs.js";
-import type { AiComposeTarget, DeadlinePopState } from "../hooks/useCanvasUiState.js";
+import type { AiComposeTarget, DeadlinePopState, ToastState } from "../store/useWorkspaceUiStore.js";
 import type { RightPanelMode } from "../domain/boardOutline.js";
 import type { BoardExecutionPlan, ExecutionItem } from "../domain/boardExecution.js";
 import { useAnimatedValue } from "../hooks/useAnimatedMount.js";
@@ -34,27 +34,21 @@ export interface OverlayChromeProps {
   conflictBaseBoard?: Board | null;
   spotlightAnchorNode: CardNode | null;
   spotlightChainSize: number;
-  deadlinePop: DeadlinePopState | null;
-  toast: ToastState | null;
   onResolveConflictLoadRemote: () => void;
   onResolveConflictForceLocal: () => void;
   onResolveConflictMergeLocal?: (choices?: Record<string, "local" | "remote">) => void;
   onExitSpotlight: () => void;
-  onSelectDeadline: (iso: string | undefined) => void;
-  onCloseDeadline: () => void;
-  onDismissToast: () => void;
+  onSelectDeadline: (nodeIds: string[], iso: string | undefined) => void;
   onUndo: () => void;
   onFlushAndReload: () => void;
 }
 
 export interface OverlayDrawerProps {
-  open: boolean;
   isOffline: boolean;
   isDemo?: boolean;
   boards: BoardSummary[];
   activeBoardId: string | null;
   authUser: AuthUserInfo | null;
-  onClose: () => void;
   onSelectBoard: (id: string) => void;
   onCreateBoard: () => void;
   onRenameBoard: (id: string, name: string) => void;
@@ -66,8 +60,6 @@ export interface OverlayDrawerProps {
   onExportBoardJson?: (id: string) => void;
   onExportWorkspaceZip?: () => void;
   onImportBoardJson?: (file: File) => void;
-  transferNodeIds?: string[] | null;
-  onCloseTransfer?: () => void;
   onTransferCards?: (nodeIds: string[], targetBoardId: string) => Promise<void>;
   onOpenTransferSelected?: () => void;
   onApplyRestoredBoard: (
@@ -75,18 +67,13 @@ export interface OverlayDrawerProps {
     summary: BoardSummary,
     opts: { activate: boolean; toastText: string }
   ) => void;
-  onOpenShortcuts: () => void;
   onResetDemo?: () => void;
   onInsertPortalBoard?: (board: BoardSummary) => void;
   onLogout: () => void;
 }
 
 export interface OverlayPaletteProps {
-  cmdOpen: boolean;
-  helpOpen: boolean;
   theme?: "day" | "night";
-  onCloseCmd: () => void;
-  onCloseHelp: () => void;
   onJumpToHit: (hit: SearchHit) => void;
   onQuickToggleDone: (hit: SearchHit) => Promise<void>;
   onExportImage?: () => void;
@@ -96,26 +83,20 @@ export interface OverlayPaletteProps {
   onToggleTheme?: () => void;
   onOpenPortalPicker?: () => void;
   onInsertPortal?: (ref: CardPortalRef) => void;
-  onNotify?: (text: string) => void;
   selectionOps?: SelectionPaletteOps;
 }
 
 export interface OverlayAiProps {
-  composeTarget?: AiComposeTarget | null;
+  canCompose?: boolean;
   busy?: boolean;
   dailyLimit?: number;
   remaining?: number;
-  sourcesOpen?: boolean;
   sources?: BoardSourceRecord[];
   sourcesLoading?: boolean;
   activeBoardName?: string;
   onCreateBoard?: (prompt: string) => void;
-  onOpenCompose?: () => void;
-  onCloseCompose?: () => void;
   onSubmitExpand?: (nodeId: string, prompt: string) => void;
   onSubmitPatch?: (prompt: string) => void;
-  onOpenSources?: () => void;
-  onCloseSources?: () => void;
   onDeleteSource?: (sourceId: string) => void;
   patchReview?: { summary: string; addedCount: number; updatedCount: number } | null;
   onAcceptPatchReview?: () => void;
@@ -129,7 +110,6 @@ export interface OverlayExecutionProps {
   plan?: BoardExecutionPlan | null;
   activeBoard?: Board | null;
   currentPath?: string[];
-  selectedIds?: Set<string>;
   onChangeScope?: (scope: RightPanelMode) => void;
   onJumpToItem?: (item: ExecutionItem) => void;
   onJumpToOutlineNode?: (path: string[], nodeId: string) => void;
@@ -158,21 +138,32 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
   execution,
 }) => {
   const { t } = useI18n();
-  const [tokensOpen, setTokensOpen] = useState(false);
-  const [historyTarget, setHistoryTarget] = useState<{ id: string; name: string } | null>(null);
+  const drawerOpen = useWorkspaceUiStore((s) => s.drawerOpen);
+  const cmdOpen = useWorkspaceUiStore((s) => s.cmdOpen);
+  const helpOpen = useWorkspaceUiStore((s) => s.helpOpen);
+  const sourcesOpen = useWorkspaceUiStore((s) => s.sourcesOpen);
+  const tokensOpen = useWorkspaceUiStore((s) => s.tokensOpen);
+  const historyTarget = useWorkspaceUiStore((s) => s.historyTarget);
+  const aiComposeTarget = useWorkspaceUiStore((s) => s.aiComposeTarget);
+  const transferNodeIds = useWorkspaceUiStore((s) => s.transferNodeIds);
+  const deadlinePop = useWorkspaceUiStore((s) => s.deadlinePop);
+  const toast = useWorkspaceUiStore((s) => s.toast);
+  const selectedIds = useWorkspaceUiStore((s) => s.selectedIds);
+  const uiActions = useWorkspaceUiStore.getState();
+
   useEffect(() => {
     const store = useUiTransientStore.getState();
-    if (tokensOpen) store.registerBackDismiss("tokens-modal", () => setTokensOpen(false));
+    if (tokensOpen) store.registerBackDismiss("tokens-modal", () => useWorkspaceUiStore.getState().setTokensOpen(false));
     else store.unregisterBackDismiss("tokens-modal");
-    if (historyTarget) store.registerBackDismiss("history-modal", () => setHistoryTarget(null));
+    if (historyTarget) store.registerBackDismiss("history-modal", () => useWorkspaceUiStore.getState().setHistoryTarget(null));
     else store.unregisterBackDismiss("history-modal");
     return () => { store.unregisterBackDismiss("tokens-modal"); store.unregisterBackDismiss("history-modal"); };
   }, [historyTarget, tokensOpen]);
   const sources = ai.sources ?? [];
-  const toastPresence = useAnimatedValue(chrome.toast, 110);
+  const toastPresence = useAnimatedValue(toast, 110);
   const transferIds =
-    drawer.transferNodeIds && drawer.transferNodeIds.length > 0 && drawer.onTransferCards && drawer.onCloseTransfer
-      ? drawer.transferNodeIds
+    transferNodeIds && transferNodeIds.length > 0 && drawer.onTransferCards
+      ? transferNodeIds
       : null;
   const execActive = Boolean(
     execution.open &&
@@ -230,22 +221,22 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
         </div>
       )}
 
-      <ValuePresence value={chrome.deadlinePop} exitMs={105}>
+      <ValuePresence value={deadlinePop} exitMs={105}>
         {(pop) => (
           <Suspense fallback={null}>
             <DeadlinePopover
               anchor={pop.anchor}
               currentDeadline={pop.current}
               isMobile={isMobile}
-              onSelect={chrome.onSelectDeadline}
-              onClose={chrome.onCloseDeadline}
+              onSelect={(iso) => chrome.onSelectDeadline(pop.nodeIds, iso)}
+              onClose={uiActions.closeDeadlinePop}
             />
           </Suspense>
         )}
       </ValuePresence>
 
       <Suspense fallback={null}>
-        <Presence open={drawer.open} exitMs={110}>
+        <Presence open={drawerOpen} exitMs={110}>
           <BoardDrawer
             open
             isMobile={isMobile}
@@ -254,10 +245,10 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
             boards={drawer.boards}
             activeBoardId={drawer.activeBoardId}
             authUser={drawer.authUser}
-            onClose={drawer.onClose}
+            onClose={() => uiActions.setDrawerOpen(false)}
             onSelectBoard={drawer.onSelectBoard}
             onCreateBoard={drawer.onCreateBoard}
-            onOpenAiCompose={ai.onOpenCompose}
+            onOpenAiCompose={ai.canCompose ? uiActions.openAiNewBoard : undefined}
             onRenameBoard={drawer.onRenameBoard}
             onCopyBoardMarkdown={drawer.onCopyBoardMarkdown}
             onToggleArchive={drawer.onToggleArchive}
@@ -267,7 +258,7 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
             onExportBoardJson={drawer.onExportBoardJson}
             onExportWorkspaceZip={drawer.onExportWorkspaceZip}
             onImportBoardJson={drawer.onImportBoardJson}
-            onOpenHistory={drawer.isDemo ? undefined : (id, name) => setHistoryTarget({ id, name })}
+            onOpenHistory={drawer.isDemo ? undefined : (id, name) => uiActions.setHistoryTarget({ id, name })}
             onRestoreTrash={(restored, summary) =>
               drawer.onApplyRestoredBoard(restored, summary, {
                 activate: true,
@@ -275,14 +266,14 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
               })
             }
             onResetDemo={drawer.onResetDemo}
-            onOpenShortcuts={drawer.onOpenShortcuts}
-            onOpenTokens={drawer.authUser && !drawer.isDemo ? () => setTokensOpen(true) : undefined}
+            onOpenShortcuts={() => uiActions.setHelpOpen(true)}
+            onOpenTokens={drawer.authUser && !drawer.isDemo ? () => uiActions.setTokensOpen(true) : undefined}
             onInsertPortalBoard={drawer.onInsertPortalBoard}
             onLogout={drawer.onLogout}
           />
         </Presence>
 
-        <Presence open={palette.cmdOpen} exitMs={110}>
+        <Presence open={cmdOpen} exitMs={110}>
           <CommandPalette
             open
             isOffline={drawer.isOffline}
@@ -300,7 +291,7 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
               onTransferSelected: drawer.onOpenTransferSelected,
               onOpenHistory:
                 !drawer.isDemo && drawer.activeBoardId && chrome.localBoard
-                  ? () => setHistoryTarget({ id: drawer.activeBoardId!, name: chrome.localBoard!.name })
+                  ? () => uiActions.setHistoryTarget({ id: drawer.activeBoardId!, name: chrome.localBoard!.name })
                   : undefined,
               onExportJson:
                 drawer.activeBoardId && drawer.onExportBoardJson
@@ -311,16 +302,16 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
                 ? () => drawer.onCopyBoardMarkdown(drawer.activeBoardId!)
                 : undefined,
               onCopyCardDeepLink:
-                drawer.activeBoardId && execution.selectedIds?.size === 1
+                drawer.activeBoardId && selectedIds.size === 1
                   ? () => {
-                      const [nodeId] = execution.selectedIds!;
+                      const [nodeId] = selectedIds;
                       const url = buildCardDeepLink(window.location.origin, {
                         boardId: drawer.activeBoardId!,
                         path: execution.currentPath ?? [],
                         nodeId,
                       });
                       void copyTextWithFallback(url).then((ok) =>
-                        palette.onNotify?.(ok ? t("toast.copiedDeepLink") : t("toast.copyFailed"))
+                        uiActions.showToast(ok ? t("toast.copiedDeepLink") : t("toast.copyFailed"))
                       );
                     }
                   : undefined,
@@ -329,9 +320,9 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
               onSweepDone: palette.onSweepDone,
               onToggleTheme: palette.onToggleTheme,
               onOpenPortalPicker: palette.onOpenPortalPicker,
-              onOpenShortcuts: drawer.onOpenShortcuts,
+              onOpenShortcuts: () => uiActions.setHelpOpen(true),
             }}
-            onClose={palette.onCloseCmd}
+            onClose={() => uiActions.setCmdOpen(false)}
             onJumpToHit={palette.onJumpToHit}
             onInsertPortal={palette.onInsertPortal}
             onQuickToggleDone={palette.onQuickToggleDone}
@@ -339,21 +330,21 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
             onExportImage={palette.onExportImage}
           />
         </Presence>
-        <Presence open={palette.helpOpen} exitMs={110}>
-          <ShortcutModal open onClose={palette.onCloseHelp} />
+        <Presence open={helpOpen} exitMs={110}>
+          <ShortcutModal open onClose={() => uiActions.setHelpOpen(false)} />
         </Presence>
         <Presence open={tokensOpen} exitMs={110}>
-          <TokenModal open onClose={() => setTokensOpen(false)} />
+          <TokenModal open onClose={() => uiActions.setTokensOpen(false)} />
         </Presence>
         <ValuePresence value={transferIds} exitMs={110}>
           {(ids) =>
-            drawer.onTransferCards && drawer.onCloseTransfer ? (
+            drawer.onTransferCards ? (
               <MoveToBoardModal
                 nodeIds={ids}
                 activeBoardId={drawer.activeBoardId}
                 boards={drawer.boards}
                 onMove={drawer.onTransferCards}
-                onClose={drawer.onCloseTransfer}
+                onClose={() => uiActions.setTransferNodeIds(null)}
               />
             ) : null
           }
@@ -364,7 +355,7 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
               boardId={target.id}
               boardName={target.name}
               currentBoard={target.id === chrome.localBoard?.id ? chrome.localBoard : null}
-              onClose={() => setHistoryTarget(null)}
+              onClose={() => uiActions.setHistoryTarget(null)}
               onRestored={(restored, summary, rev) =>
                 drawer.onApplyRestoredBoard(restored, summary, {
                   activate: restored.id === drawer.activeBoardId,
@@ -374,17 +365,17 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
             />
           )}
         </ValuePresence>
-        <ValuePresence value={ai.composeTarget ?? null} exitMs={110}>
+        <ValuePresence value={aiComposeTarget} exitMs={110}>
           {(target) =>
-            ai.onCloseCompose && ai.onCreateBoard && ai.onSubmitExpand && ai.onSubmitPatch ? (
+            ai.onCreateBoard && ai.onSubmitExpand && ai.onSubmitPatch ? (
               <AiComposeModal
                 target={target}
                 busy={ai.busy ?? false}
                 dailyLimit={ai.dailyLimit}
                 remaining={ai.remaining}
                 sourcesCount={sources.length}
-                onOpenSources={ai.onOpenSources}
-                onClose={ai.onCloseCompose}
+                onOpenSources={() => uiActions.setSourcesOpen(true)}
+                onClose={() => uiActions.setAiComposeTarget(null)}
                 onSubmitBoard={ai.onCreateBoard}
                 onSubmitExpand={ai.onSubmitExpand}
                 onSubmitPatch={ai.onSubmitPatch}
@@ -392,14 +383,14 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
             ) : null
           }
         </ValuePresence>
-        <Presence open={Boolean(ai.sourcesOpen && ai.onCloseSources && ai.onDeleteSource)} exitMs={110}>
-          {ai.onCloseSources && ai.onDeleteSource && (
+        <Presence open={Boolean(sourcesOpen && ai.onDeleteSource)} exitMs={110}>
+          {ai.onDeleteSource && (
             <SourcesModal
               open
               boardName={ai.activeBoardName ?? ""}
               sources={sources}
               loading={ai.sourcesLoading ?? false}
-              onClose={ai.onCloseSources}
+              onClose={() => uiActions.setSourcesOpen(false)}
               onDelete={ai.onDeleteSource}
             />
           )}
@@ -421,7 +412,7 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
                 loading={execution.loading ?? false}
                 activeBoardId={drawer.activeBoardId}
                 currentPath={execution.currentPath ?? []}
-                selectedIds={execution.selectedIds ?? new Set()}
+                selectedIds={selectedIds}
                 onChangeScope={execution.onChangeScope}
                 onJumpToItem={execution.onJumpToItem}
                 onJumpToOutlineNode={execution.onJumpToOutlineNode}
@@ -452,7 +443,7 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
               type="button"
               className="df-toast-undo"
               onClick={() => {
-                chrome.onDismissToast();
+                uiActions.dismissToast();
                 chrome.onUndo();
               }}
             >
@@ -470,7 +461,7 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
               className="df-toast-undo"
               onClick={() => {
                 const fn = toastPresence.value?.onAction;
-                chrome.onDismissToast();
+                uiActions.dismissToast();
                 fn?.();
               }}
             >

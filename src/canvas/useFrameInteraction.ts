@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CanvasLayer, CardNode, OrbKind, StageFrame, ViewportState } from "../../shared/types.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
+import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import {
   buildFrameMap,
   canNestStageFrame,
@@ -35,7 +36,6 @@ export interface UseFrameInteractionParams {
   spaceDownRef: React.MutableRefObject<boolean>;
   touchPtsRef: React.MutableRefObject<Map<number, Point>>;
   pinchRef: React.MutableRefObject<unknown>;
-  onClearCardSelection?: () => void;
   onMoveFrame: (
     frameId: string,
     rect: FrameRect,
@@ -63,7 +63,6 @@ export function useFrameInteraction({
   spaceDownRef,
   touchPtsRef,
   pinchRef,
-  onClearCardSelection,
   onMoveFrame,
   onResizeFrame,
   onToggleFrameCollapsed,
@@ -109,18 +108,17 @@ export function useFrameInteraction({
     e.stopPropagation();
 
     if (e.pointerType !== "touch" && isMultiSelectModifier(e)) {
-      useUiTransientStore.getState().toggleSelectedFrameId(frame.id);
+      useWorkspaceUiStore.getState().toggleSelectedFrameId(frame.id);
       return;
     }
 
     const barEl = e.currentTarget as HTMLElement;
-    const uiState = useUiTransientStore.getState();
+    const selState = useWorkspaceUiStore.getState();
     const isPartOfMultiSel =
-      uiState.selectedFrameIds.has(frame.id) &&
-      (uiState.selectedFrameIds.size > 1 || (selectedIdsRef?.current.size ?? 0) > 0);
+      selState.selectedFrameIds.has(frame.id) &&
+      (selState.selectedFrameIds.size > 1 || (selectedIdsRef?.current.size ?? 0) > 0);
     if (!isPartOfMultiSel && !frame.collapsed) {
-      uiState.setSelectedFrameIds(new Set([frame.id]));
-      onClearCardSelection?.();
+      selState.selectSingleFrame(frame.id);
     }
 
     const sx = e.clientX;
@@ -164,7 +162,7 @@ export function useFrameInteraction({
     if (!e.altKey || frame.collapsed) {
       addFrameTree(frame.id, false);
       if (isPartOfMultiSel) {
-        for (const otherFid of uiState.selectedFrameIds) {
+        for (const otherFid of selState.selectedFrameIds) {
           if (otherFid !== frame.id) addFrameTree(otherFid, true);
         }
         selectedIdsRef?.current.forEach((nid) => addCarriedNode(nid));
@@ -282,8 +280,7 @@ export function useFrameInteraction({
             if (allowTapUnfold && frame.collapsed) {
               onToggleFrameCollapsed?.(frame.id);
             } else if (isPartOfMultiSel && !frame.collapsed) {
-              useUiTransientStore.getState().setSelectedFrameIds(new Set([frame.id]));
-              onClearCardSelection?.();
+              useWorkspaceUiStore.getState().selectSingleFrame(frame.id);
             }
           }
         }
@@ -301,7 +298,7 @@ export function useFrameInteraction({
     }
     if (e.pointerType !== "touch" && isMultiSelectModifier(e)) {
       e.stopPropagation();
-      useUiTransientStore.getState().toggleSelectedFrameId(frame.id);
+      useWorkspaceUiStore.getState().toggleSelectedFrameId(frame.id);
       return;
     }
     if (e.pointerType === "touch" && (pinchRef.current || touchPtsRef.current.size >= 2)) return;

@@ -33,6 +33,7 @@ import { ErrorBoundary } from "./ErrorBoundary.js";
 import { ValuePresence } from "./Presence.js";
 import { useI18n } from "../hooks/useLocale.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
+import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 
 const InfiniteCanvas = lazy(() =>
   import("../canvas/InfiniteCanvas.js").then((m) => ({ default: m.InfiniteCanvas }))
@@ -78,14 +79,9 @@ export interface WorkspaceStageProps {
   saveState: SaveState;
   canUndo: boolean;
   canRedo: boolean;
-  selectedIds: Set<string>;
-  editingId: string | null;
-  editOverrideText: string | null;
-  newEditingId: string | null;
   layerAnim: "in" | "out" | "fade" | null;
   poppedId: string | null;
   poppedKind?: OrbKind | null;
-  spotlightNodeId: string | null;
   spotlightAnchorNode: CardNode | null;
   spotlightChain: { nodeIds: Set<string>; edgeIds: Set<string> } | null;
   activeOrb: OrbKind | null;
@@ -107,8 +103,6 @@ export interface WorkspaceStageProps {
   edgeOps: InfiniteCanvasEdgeOps;
   frameOps: InfiniteCanvasFrameOps;
   onChangeMobileView: (mode: "list" | "canvas") => void;
-  onToggleDrawer: () => void;
-  onOpenCommandPalette: () => void;
   onOpenAiCompose?: () => void;
   onCancelAiJob?: () => void;
   onOpenSources?: () => void;
@@ -156,17 +150,22 @@ export const WorkspaceStage: React.FC<WorkspaceStageProps> = (p) => {
   const [boardFade, setBoardFade] = useState(false);
   const cardReader = useUiTransientStore((s) => s.cardReader);
   const closeCardReader = useUiTransientStore((s) => s.closeCardReader);
+  const selectedIds = useWorkspaceUiStore((s) => s.selectedIds);
+  const editingId = useWorkspaceUiStore((s) => s.editingId);
+  const editOverrideText = useWorkspaceUiStore((s) => s.editOverrideText);
+  const newEditingId = useWorkspaceUiStore((s) => s.newEditingId);
+  const spotlightNodeId = useWorkspaceUiStore((s) => s.spotlightNodeId);
   const pathKey = p.path.join("/");
 
   useEffect(() => {
     closeCardReader();
-  }, [closeCardReader, p.board?.id, p.editingId, p.mobileView, pathKey]);
+  }, [closeCardReader, p.board?.id, editingId, p.mobileView, pathKey]);
 
   const activeReader = useMemo(() => {
-    if (!cardReader || p.editingId) return null;
+    if (!cardReader || editingId) return null;
     const node = p.currentLayer.nodes.find((n) => n.id === cardReader.nodeId);
     return node ? { node, anchor: cardReader.anchor } : null;
-  }, [cardReader, p.currentLayer.nodes, p.editingId]);
+  }, [cardReader, editingId, p.currentLayer.nodes]);
 
   useEffect(() => {
     const curId = p.board?.id ?? null;
@@ -207,7 +206,7 @@ export const WorkspaceStage: React.FC<WorkspaceStageProps> = (p) => {
       exportingImage={p.exportingImage}
       canUndo={p.canUndo}
       canRedo={p.canRedo}
-      selectedCount={p.selectedIds.size}
+      selectedCount={selectedIds.size}
       scale={p.viewport.scale}
       theme={p.theme}
       saveState={p.saveState}
@@ -215,8 +214,8 @@ export const WorkspaceStage: React.FC<WorkspaceStageProps> = (p) => {
       isMobile={p.isMobile}
       mobileView={p.mobileView}
       onChangeMobileView={p.onChangeMobileView}
-      onToggleDrawer={p.onToggleDrawer}
-      onOpenCommandPalette={p.onOpenCommandPalette}
+      onToggleDrawer={useWorkspaceUiStore.getState().toggleDrawer}
+      onOpenCommandPalette={() => useWorkspaceUiStore.getState().setCmdOpen(true)}
       aiExpandTargetTitle={p.aiExpandTargetTitle}
       aiBusy={p.aiBusy}
       aiBusyStage={p.aiBusyStage}
@@ -267,8 +266,8 @@ export const WorkspaceStage: React.FC<WorkspaceStageProps> = (p) => {
             isOffline={p.isOffline}
             layer={p.currentLayer}
             crumbs={p.crumbs}
-            selectedIds={p.selectedIds}
-            editingId={p.editingId}
+            selectedIds={selectedIds}
+            editingId={editingId}
             focusOnly={p.focusOnly}
             attachedOrbs={p.attachedOrbs}
             viewportHeight={p.visualKb.height}
@@ -329,14 +328,14 @@ export const WorkspaceStage: React.FC<WorkspaceStageProps> = (p) => {
           emptySlot={p.emptySlot}
           ui={{
             layerAnim: effectiveLayerAnim,
-            selectedIds: p.selectedIds,
-            editingId: p.editingId,
-            editOverrideText: p.editOverrideText,
-            newEditingId: p.newEditingId,
+            selectedIds: selectedIds,
+            editingId: editingId,
+            editOverrideText: editOverrideText,
+            newEditingId: newEditingId,
             focusOnly: p.focusOnly,
             canvasLens: p.effectiveLens,
             layerTopology: p.layerTopology,
-            spotlightNodeId: p.spotlightNodeId,
+            spotlightNodeId: spotlightNodeId,
             spotlightChain: p.spotlightChain,
             activeOrb: p.activeOrb,
             attachedOrbs: p.attachedOrbs,
@@ -369,7 +368,7 @@ export const WorkspaceStage: React.FC<WorkspaceStageProps> = (p) => {
     {!p.isMobile && (
       <OpticalDock
         activeOrb={p.activeOrb}
-        selectedCount={p.selectedIds.size}
+        selectedCount={selectedIds.size}
         attachedOrbs={p.attachedOrbs}
         disableDrag={false}
         onClickOrb={p.onClickDockOrb}

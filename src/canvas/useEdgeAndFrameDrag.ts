@@ -28,7 +28,6 @@ export interface UseEdgeAndFrameDragParams {
   spaceDownRef: React.MutableRefObject<boolean>;
   touchPtsRef: React.MutableRefObject<Map<number, Point>>;
   pinchRef: React.MutableRefObject<unknown>;
-  onClearCardSelection?: () => void;
   onToggleEdge: (fromId: string, toId: string, fromSide?: PortSide, toSide?: PortSide) => void;
   onSpawnFromPort: (fromNode: CardNode, side: PortSide, dropWorld?: Point) => void;
   onUpdateEdgeLabel: (edgeId: string, label: string) => void;
@@ -60,7 +59,6 @@ export function useEdgeAndFrameDrag({
   spaceDownRef,
   touchPtsRef,
   pinchRef,
-  onClearCardSelection,
   onToggleEdge,
   onSpawnFromPort,
   onUpdateEdgeLabel,
@@ -93,7 +91,6 @@ export function useEdgeAndFrameDrag({
     spaceDownRef,
     touchPtsRef,
     pinchRef,
-    onClearCardSelection,
     onMoveFrame,
     onResizeFrame,
     onToggleFrameCollapsed,

@@ -17,8 +17,7 @@ import {
   type LayerBreadcrumb,
   type SmoothPanToFn,
 } from "../domain/index.js";
-import { useUiTransientStore } from "../store/useUiTransientStore.js";
-import type { ToastOptions } from "./useSessionSync.js";
+import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import { useViewActions } from "./useViewActions.js";
 import { useCardActions } from "./useCardActions.js";
 import { useLayerHierarchyActions } from "./useLayerHierarchyActions.js";
@@ -37,16 +36,9 @@ export interface UseBoardActionsParams {
   focusOnly: boolean;
   spotlightNodeId: string | null;
   spotlightChain: { nodeIds: Set<string>; edgeIds: Set<string> } | null;
-  setSelectedIds: React.Dispatch<React.SetStateAction<Set<string>>>;
-  setEditingId: React.Dispatch<React.SetStateAction<string | null>>;
-  setEditOverrideText: React.Dispatch<React.SetStateAction<string | null>>;
-  setNewEditingId: React.Dispatch<React.SetStateAction<string | null>>;
-  setFocusOnly: React.Dispatch<React.SetStateAction<boolean>>;
-  setSpotlightNodeId: React.Dispatch<React.SetStateAction<string | null>>;
   mutateBoard: (updater: (draft: Board) => Board) => void;
   onViewportChange: (vp: ViewportState) => void;
   onOpenDeadlineBatch?: (ids: string[], rect: DOMRect) => void;
-  showToast: (text: string, opts?: ToastOptions) => void;
 }
 
 export function useBoardActions(params: UseBoardActionsParams) {
@@ -62,27 +54,16 @@ export function useBoardActions(params: UseBoardActionsParams) {
     focusOnly: params.focusOnly,
     spotlightNodeId: params.spotlightNodeId,
     spotlightChain: params.spotlightChain,
-    setSelectedIds: params.setSelectedIds,
-    setFocusOnly: params.setFocusOnly,
-    setSpotlightNodeId: params.setSpotlightNodeId,
     mutateBoard: params.mutateBoard,
     onViewportChange: params.onViewportChange,
-    showToast: params.showToast,
   });
 
   const cards = useCardActions({
     boardRef: params.boardRef,
     preSpotlightVpRef: params.preSpotlightVpRef,
     path: params.path,
-    spotlightNodeId: params.spotlightNodeId,
     measureCurrentLayerBoxes: view.measureCurrentLayerBoxes,
-    setSelectedIds: params.setSelectedIds,
-    setEditingId: params.setEditingId,
-    setEditOverrideText: params.setEditOverrideText,
-    setNewEditingId: params.setNewEditingId,
-    setSpotlightNodeId: params.setSpotlightNodeId,
     mutateBoard: params.mutateBoard,
-    showToast: params.showToast,
   });
 
   const hierarchy = useLayerHierarchyActions({
@@ -90,15 +71,8 @@ export function useBoardActions(params: UseBoardActionsParams) {
     path: params.path,
     crumbs: params.crumbs,
     currentLayer: params.currentLayer,
-    spotlightNodeId: params.spotlightNodeId,
     measureCurrentLayerBoxes: view.measureCurrentLayerBoxes,
-    setSelectedIds: params.setSelectedIds,
-    setEditingId: params.setEditingId,
-    setEditOverrideText: params.setEditOverrideText,
-    setNewEditingId: params.setNewEditingId,
-    setSpotlightNodeId: params.setSpotlightNodeId,
     mutateBoard: params.mutateBoard,
-    showToast: params.showToast,
   });
 
   const flow = useFlowActions({
@@ -108,10 +82,8 @@ export function useBoardActions(params: UseBoardActionsParams) {
     smoothPanToRef: params.smoothPanToRef,
     onViewportChange: params.onViewportChange,
     selectedIds: params.selectedIds,
-    setSelectedIds: params.setSelectedIds,
     measureCurrentLayerBoxes: view.measureCurrentLayerBoxes,
     mutateBoard: params.mutateBoard,
-    showToast: params.showToast,
   });
 
   const { boardRef, mutateBoard, path, selectedIds, currentLayer, stageRef, onOpenDeadlineBatch } = params;
@@ -168,7 +140,6 @@ export function useBoardActions(params: UseBoardActionsParams) {
 
   const { measureCurrentLayerBoxes, handleAutoLayoutBatch } = view;
   const { handleDeleteNodes: deleteCardNodes } = cards;
-  const { setSelectedIds, showToast } = params;
   const handleResizeNode = useCallback(
     (
       nodeId: string,
@@ -241,7 +212,7 @@ export function useBoardActions(params: UseBoardActionsParams) {
 
   const handleDeleteNodesWithFrames = useCallback(
     (nodeIds: string[], opts?: { silent?: boolean }) => {
-      const selFrameIds = Array.from(useUiTransientStore.getState().selectedFrameIds);
+      const selFrameIds = Array.from(useWorkspaceUiStore.getState().selectedFrameIds);
       if (selFrameIds.length === 0) {
         if (nodeIds.length > 0) deleteCardNodes(nodeIds, opts);
         return;
@@ -260,10 +231,9 @@ export function useBoardActions(params: UseBoardActionsParams) {
           expandStageFramesToFit(layer, boxes);
         })
       );
-      setSelectedIds(new Set());
-      useUiTransientStore.getState().clearSelectedFrameIds();
+      useWorkspaceUiStore.getState().clearSelection();
       if (!opts?.silent) {
-        showToast(
+        useWorkspaceUiStore.getState().showToast(
           nodeIds.length === 0
             ? t("toast.removedFramesOnly", { frames: selFrameIds.length })
             : t("toast.removedNodesAndFrames", { nodes: nodeIds.length, frames: selFrameIds.length }),
@@ -271,12 +241,12 @@ export function useBoardActions(params: UseBoardActionsParams) {
         );
       }
     },
-    [deleteCardNodes, measureCurrentLayerBoxes, mutateBoard, path, setSelectedIds, showToast]
+    [deleteCardNodes, measureCurrentLayerBoxes, mutateBoard, path]
   );
 
   const handleAutoLayoutBatchWithFrames = useCallback(
     (nodeIds: string[]) => {
-      const selFrameIds = useUiTransientStore.getState().selectedFrameIds;
+      const selFrameIds = useWorkspaceUiStore.getState().selectedFrameIds;
       if (selFrameIds.size === 0) {
         handleAutoLayoutBatch(nodeIds);
         return;

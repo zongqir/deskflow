@@ -6,6 +6,7 @@ import {
   type BackdropIntent, type CardBoxSize, type Point,
 } from "../domain/index.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
+import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import type { BranchSide } from "../domain/branchLayout.js";
 import type { InfiniteCanvasProps } from "./canvasTypes.js";
 import { NodeCard } from "./NodeCard.js";
@@ -107,12 +108,12 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
     onCommitViewport: onViewportChange, onLiveViewportFrameRef: backdropFrameRef,
   });
 
-  const clearSelection = useCallback(() => { onSelectIds(new Set()); useUiTransientStore.getState().clearSelectedFrameIds(); }, [onSelectIds]);
+  const clearSelection = useCallback(() => { useWorkspaceUiStore.getState().clearSelection(); }, []);
   const ef = useEdgeAndFrameDrag({
     stageRef, edgeSvgRef: liveVp.edgeSvgRef, edgeOverlayRef: liveVp.edgeOverlayRef,
     stageSizeRef, worldNodeHalfSizesRef, parallelSpreadMapRef,
     viewportRef, activeOrbRef, layerRef, layerFrames: layer.frames, layerNodesRef, selectedIdsRef, resolvedRef, spaceDownRef, touchPtsRef, pinchRef,
-    onClearCardSelection: () => onSelectIds(new Set()), onToggleEdge, onSpawnFromPort, onUpdateEdgeLabel, onBendEdge, onMoveFrame, onResizeFrame, onToggleFrameCollapsed,
+    onToggleEdge, onSpawnFromPort, onUpdateEdgeLabel, onBendEdge, onMoveFrame, onResizeFrame, onToggleFrameCollapsed,
   });
 
   const vpGestures = useCanvasViewportGestures({
@@ -121,7 +122,7 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
     editingEdgeId: ef.editingEdgeId, editingFrameId: ef.editingFrameId,
     selectedEdgeId: ef.selectedEdgeId, activeOrb, setSelectedEdgeId: ef.setSelectedEdgeId,
     applyLiveViewport: liveVp.applyLiveViewport, commitViewport: liveVp.commitViewport,
-    notifyGestureTakeover: liveVp.notifyGestureTakeover, onSelectIds, onCreateCardAt,
+    notifyGestureTakeover: liveVp.notifyGestureTakeover, onCreateCardAt,
     onEnterSubCanvas, onDeleteEdge, onClearStamp, onSpaceHeldChange,
     onAbortNodeDrag: () => abortNodeDragRef.current(),
   });
@@ -178,7 +179,7 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
     () => computeParallelSpreadMap(layer, resolved.allEdges, resolved.rects),
     [layer, resolved.allEdges, resolved.rects]
   );
-  const selectedFrameIds = useUiTransientStore((s) => s.selectedFrameIds);
+  const selectedFrameIds = useWorkspaceUiStore((s) => s.selectedFrameIds);
   const isMultiSelect = selectedIds.size + selectedFrameIds.size > 1;
   const { stageSize } = liveVp;
   const [singleBarSize, setSingleBarSize] = useState(DEFAULT_SINGLE_BAR_SIZE);
@@ -229,7 +230,7 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
     if (selectedFrameIds.size > 0) {
       const liveIds = new Set((layer.frames ?? []).map((f) => f.id));
       const kept = Array.from(selectedFrameIds).filter((id) => liveIds.has(id));
-      if (kept.length !== selectedFrameIds.size) useUiTransientStore.getState().setSelectedFrameIds(new Set(kept));
+      if (kept.length !== selectedFrameIds.size) useWorkspaceUiStore.getState().setSelectedFrameIds(new Set(kept));
     }
     if (smoothPanToRef) smoothPanToRef.current = liveVp.animateViewportTo;
   });

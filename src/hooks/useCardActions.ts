@@ -6,6 +6,7 @@ import { escapeHtmlText, replaceCardHeadlineHtml } from "../../shared/sanitize.j
 import { extractDeadlineFromText } from "../../shared/deadline.js";
 import { sanitizeHtmlSync } from "../editor/sanitizeBridge.js";
 import { createId } from "../utils/id.js";
+import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import {
   appendBalancedChild,
   captureRootSnapshot,
@@ -33,36 +34,21 @@ import {
   type ExternalCollisionShifts,
   type Point,
 } from "../domain/index.js";
-import type { ToastOptions } from "./useSessionSync.js";
 
 export interface UseCardActionsParams {
   boardRef: React.MutableRefObject<Board | null>;
   preSpotlightVpRef: React.MutableRefObject<ViewportState | null>;
   path: string[];
-  spotlightNodeId: string | null;
   measureCurrentLayerBoxes: () => Map<string, CardBoxSize>;
-  setSelectedIds: React.Dispatch<React.SetStateAction<Set<string>>>;
-  setEditingId: React.Dispatch<React.SetStateAction<string | null>>;
-  setEditOverrideText: React.Dispatch<React.SetStateAction<string | null>>;
-  setNewEditingId: React.Dispatch<React.SetStateAction<string | null>>;
-  setSpotlightNodeId: React.Dispatch<React.SetStateAction<string | null>>;
   mutateBoard: (updater: (draft: Board) => Board) => void;
-  showToast: (text: string, opts?: ToastOptions) => void;
 }
 
 export function useCardActions({
   boardRef,
   preSpotlightVpRef,
   path,
-  spotlightNodeId,
   measureCurrentLayerBoxes,
-  setSelectedIds,
-  setEditingId,
-  setEditOverrideText,
-  setNewEditingId,
-  setSpotlightNodeId,
   mutateBoard,
-  showToast,
 }: UseCardActionsParams) {
   const pendingNewIdsRef = useRef<Set<string>>(new Set());
   const pendingSpawnShiftsRef = useRef<Map<string, ExternalCollisionShifts>>(new Map());
@@ -91,25 +77,19 @@ export function useCardActions({
           }
         })
       );
-      setSelectedIds((prev) => {
+      useWorkspaceUiStore.getState().setSelectedIds((prev) => {
         if (!prev.has(nodeId)) return prev;
         const next = new Set(prev);
         next.delete(nodeId);
         return next;
       });
     },
-    [measureCurrentLayerBoxes, mutateBoard, path, setSelectedIds]
+    [measureCurrentLayerBoxes, mutateBoard, path]
   );
 
-  const beginNewCardEdit = useCallback(
-    (id: string) => {
-      setSelectedIds(new Set([id]));
-      setEditOverrideText(null);
-      setEditingId(id);
-      setNewEditingId(id);
-    },
-    [setEditOverrideText, setEditingId, setNewEditingId, setSelectedIds]
-  );
+  const beginNewCardEdit = useCallback((id: string) => {
+    useWorkspaceUiStore.getState().beginNewCardEdit(id);
+  }, []);
 
   const createCardAt = useCallback(
     (wx: number, wy: number, linkFromIds?: string[]) => {
@@ -217,13 +197,14 @@ export function useCardActions({
           );
         })
       );
+      const { showToast } = useWorkspaceUiStore.getState();
       if (attachedParentTitle) {
         showToast(detectedDue ? t("toast.addedUnderDue", { parent: attachedParentTitle, due: detectedDue }) : t("toast.addedUnder", { parent: attachedParentTitle }));
       } else {
         showToast(detectedDue ? t("toast.capturedDue", { due: detectedDue }) : t("toast.captured"));
       }
     },
-    [measureCurrentLayerBoxes, mutateBoard, path, showToast]
+    [measureCurrentLayerBoxes, mutateBoard, path]
   );
 
   const handleCommitEdit = useCallback(
@@ -231,9 +212,7 @@ export function useCardActions({
       const cleanedHtml = sanitizeHtmlSync(nextHtml);
       const plain = htmlToPlainText(cleanedHtml).trim();
       const wasNew = pendingNewIdsRef.current.delete(nodeId);
-      setEditingId(null);
-      setEditOverrideText(null);
-      setNewEditingId(null);
+      useWorkspaceUiStore.getState().clearEditing();
 
       if (wasNew && !plain) {
         pruneEmptyNewNode(nodeId);
@@ -272,15 +251,13 @@ export function useCardActions({
         })
       );
     },
-    [boardRef, measureCurrentLayerBoxes, mutateBoard, path, pruneEmptyNewNode, setEditOverrideText, setEditingId, setNewEditingId]
+    [boardRef, measureCurrentLayerBoxes, mutateBoard, path, pruneEmptyNewNode]
   );
 
   const handleCancelEdit = useCallback(
     (nodeId: string) => {
       const wasNew = pendingNewIdsRef.current.delete(nodeId);
-      setEditingId(null);
-      setEditOverrideText(null);
-      setNewEditingId(null);
+      useWorkspaceUiStore.getState().clearEditing();
       if (wasNew) {
         const curBoard = boardRef.current;
         const curNode = curBoard
@@ -291,7 +268,7 @@ export function useCardActions({
         }
       }
     },
-    [boardRef, path, pruneEmptyNewNode, setEditOverrideText, setEditingId, setNewEditingId]
+    [boardRef, path, pruneEmptyNewNode]
   );
 
   const spawnBranchFrom = useCallback(
@@ -412,14 +389,15 @@ export function useCardActions({
       );
       if (deposited.length > 0) {
         const hiddenIds = new Set(deposited.map((d) => d.nodeId));
-        setSelectedIds((prev) => {
+        const ui = useWorkspaceUiStore.getState();
+        ui.setSelectedIds((prev) => {
           const next = new Set(Array.from(prev).filter((id) => !hiddenIds.has(id)));
           return next.size === prev.size ? prev : next;
         });
-        showToast(t("toast.depositedIntoFrame", { frame: deposited[0].frameTitle }), { undo: true });
+        ui.showToast(t("toast.depositedIntoFrame", { frame: deposited[0].frameTitle }), { undo: true });
       }
     },
-    [measureCurrentLayerBoxes, mutateBoard, path, setSelectedIds, showToast]
+    [measureCurrentLayerBoxes, mutateBoard, path]
   );
 
   const handleRenameFocalTitle = useCallback(
@@ -458,23 +436,24 @@ export function useCardActions({
           deleteNodesPreservingTrees(layer, kill, boxes);
         })
       );
-      setSelectedIds(new Set());
-      if (spotlightNodeId && kill.has(spotlightNodeId)) {
-        setSpotlightNodeId(null);
+      const ui = useWorkspaceUiStore.getState();
+      ui.clearSelection();
+      if (ui.spotlightNodeId && kill.has(ui.spotlightNodeId)) {
+        ui.setSpotlightNodeId(null);
         preSpotlightVpRef.current = null;
       }
       if (!opts?.silent) {
         if (descendantCount > 0) {
           const label = ids.length === 1 && firstTitle ? `"${firstTitle}"` : t("common.cardCount", { count: ids.length });
-          showToast(t("toast.deletedWithChildren", { label, descendants: descendantCount }), { undo: true });
+          ui.showToast(t("toast.deletedWithChildren", { label, descendants: descendantCount }), { undo: true });
         } else if (ids.length > 1) {
-          showToast(t("toast.deletedCards", { count: ids.length }), { undo: true });
+          ui.showToast(t("toast.deletedCards", { count: ids.length }), { undo: true });
         } else {
-          showToast(firstTitle ? t("toast.deletedNamed", { title: firstTitle }) : t("toast.deletedCard"), { undo: true });
+          ui.showToast(firstTitle ? t("toast.deletedNamed", { title: firstTitle }) : t("toast.deletedCard"), { undo: true });
         }
       }
     },
-    [boardRef, measureCurrentLayerBoxes, mutateBoard, path, preSpotlightVpRef, setSelectedIds, setSpotlightNodeId, showToast, spotlightNodeId]
+    [boardRef, measureCurrentLayerBoxes, mutateBoard, path, preSpotlightVpRef]
   );
 
   const handleCreateCardPlain = useCallback(

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CanvasLayer, OrbKind, ViewportState } from "../../shared/types.js";
 import { computeFitViewport } from "../domain/index.js";
+import { useWorkspaceUiStore, type ToastState } from "../store/useWorkspaceUiStore.js";
 import {
   parseStoredTheme,
   resolveInitialTheme,
@@ -8,15 +9,8 @@ import {
   THEME_STORAGE_KEY,
   type ThemeId,
 } from "./themeDefs.js";
-import type { ToastOptions } from "./useSessionSync.js";
 
-export interface ToastState {
-  text: string;
-  undo?: boolean;
-  reload?: boolean;
-  actionLabel?: string;
-  onAction?: () => void;
-}
+export type { ToastState };
 
 function systemPrefersDark(): boolean {
   try {
@@ -49,29 +43,13 @@ export function useAppShellPrefs(
     return resolveInitialTheme(saved, systemPrefersDark());
   });
 
-  const [toast, setToast] = useState<ToastState | null>(null);
+  const toast = useWorkspaceUiStore((s) => s.toast);
+  const setToast = useWorkspaceUiStore((s) => s.setToast);
+  const showToast = useWorkspaceUiStore((s) => s.showToast);
   const [poppedTarget, setPoppedTarget] = useState<{ id: string; kind?: OrbKind } | null>(null);
   const [layerAnim, setLayerAnim] = useState<"in" | "out" | "fade" | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
   const popTimerRef = useRef<number | null>(null);
   const layerAnimTimerRef = useRef<number | null>(null);
-
-  const showToast = useCallback((text: string, opts?: ToastOptions) => {
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    setToast({
-      text,
-      undo: opts?.undo,
-      reload: opts?.reload,
-      actionLabel: opts?.actionLabel,
-      onAction: opts?.onAction,
-    });
-    if (opts?.reload) {
-      toastTimerRef.current = null;
-      return;
-    }
-    const duration = opts?.actionLabel ? 6500 : opts?.undo ? 4200 : 2200;
-    toastTimerRef.current = window.setTimeout(() => setToast(null), duration);
-  }, []);
 
   const triggerPop = useCallback((id: string, kind?: OrbKind) => {
     if (popTimerRef.current !== null) window.clearTimeout(popTimerRef.current);

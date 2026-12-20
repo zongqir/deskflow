@@ -12,7 +12,7 @@ import { CardShapeGlyph } from "../components/CardShapeGlyph.js";
 import type { FrameTint } from "../../shared/types.js";
 import type { Point } from "../domain/geometry.js";
 import { useWarmTooltip } from "../hooks/useWarmTooltip.js";
-import { useUiTransientStore } from "../store/useUiTransientStore.js";
+import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import { useI18n } from "../hooks/useLocale.js";
 import { getFrameTintOptions } from "./canvasTypes.js";
 
@@ -54,7 +54,7 @@ export const MultiSelectBar: React.FC<MultiSelectBarProps> = ({
   const { locale, t } = useI18n();
   const tintOptions = getFrameTintOptions(locale);
   const barTip = useWarmTooltip(localRef);
-  const selectedFrameIds = useUiTransientStore((s) => s.selectedFrameIds);
+  const selectedFrameIds = useWorkspaceUiStore((s) => s.selectedFrameIds);
   const hasFramesSelected = selectedFrameIds.size > 0;
   const totalSelectedCount = selectedIds.size + selectedFrameIds.size;
   const ids = Array.from(selectedIds);

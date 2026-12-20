@@ -3,6 +3,7 @@ import type { Board, CardShape, FrameTint, PortSide, StageFrame, ViewportState }
 import { t } from "../../shared/i18n/index.js";
 import { createId } from "../utils/id.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
+import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import {
   applyFrameRenameGeometry,
   computeEnsureNodeVisibleViewport,
@@ -31,10 +32,8 @@ export interface UseFlowActionsParams {
   smoothPanToRef?: React.MutableRefObject<SmoothPanToFn | null>;
   onViewportChange?: (vp: ViewportState) => void;
   selectedIds: Set<string>;
-  setSelectedIds: React.Dispatch<React.SetStateAction<Set<string>>>;
   measureCurrentLayerBoxes: () => Map<string, CardBoxSize>;
   mutateBoard: (updater: (draft: Board) => Board) => void;
-  showToast?: (msg: string) => void;
 }
 
 export function useFlowActions({
@@ -44,10 +43,8 @@ export function useFlowActions({
   smoothPanToRef,
   onViewportChange,
   selectedIds,
-  setSelectedIds,
   measureCurrentLayerBoxes,
   mutateBoard,
-  showToast,
 }: UseFlowActionsParams) {
   const handleToggleEdge = useCallback(
     (fromId: string, toId: string, fromSide?: PortSide, toSide?: PortSide) => {
@@ -186,7 +183,7 @@ export function useFlowActions({
 
   const handleGroupSelectedIntoFrame = useCallback(
     (tint?: FrameTint) => {
-      const selectedFrameIds = useUiTransientStore.getState().selectedFrameIds;
+      const selectedFrameIds = useWorkspaceUiStore.getState().selectedFrameIds;
       if (selectedIds.size + selectedFrameIds.size < 1) return;
       const newId = createId("f");
       const boxes = measureCurrentLayerBoxes();
@@ -205,14 +202,13 @@ export function useFlowActions({
         return outcome.current.ok ? next : prev;
       });
       if (outcome.current.ok) {
-        setSelectedIds(new Set());
-        useUiTransientStore.getState().clearSelectedFrameIds();
+        useWorkspaceUiStore.getState().clearSelection();
         useUiTransientStore.getState().requestRenameFrame(outcome.current.frameId);
       } else if (outcome.current.reason === "max-depth") {
-        showToast?.(t("toast.frameMaxDepth"));
+        useWorkspaceUiStore.getState().showToast(t("toast.frameMaxDepth"));
       }
     },
-    [measureCurrentLayerBoxes, mutateBoard, path, selectedIds, setSelectedIds, showToast]
+    [measureCurrentLayerBoxes, mutateBoard, path, selectedIds]
   );
 
   const handleCreateEmptyFrame = useCallback(
@@ -233,8 +229,7 @@ export function useFlowActions({
           });
         })
       );
-      setSelectedIds(new Set());
-      useUiTransientStore.getState().clearSelectedFrameIds();
+      useWorkspaceUiStore.getState().clearSelection();
       useUiTransientStore.getState().requestRenameFrame(newId);
       if (created && stageRef?.current && viewportRef) {
         const f = created as StageFrame;
@@ -252,7 +247,7 @@ export function useFlowActions({
         }
       }
     },
-    [measureCurrentLayerBoxes, mutateBoard, onViewportChange, path, setSelectedIds, smoothPanToRef, stageRef, viewportRef]
+    [measureCurrentLayerBoxes, mutateBoard, onViewportChange, path, smoothPanToRef, stageRef, viewportRef]
   );
 
   const handleSetFrameTint = useCallback(
@@ -387,15 +382,15 @@ export function useFlowActions({
           sanitizeLayerOwnership(layer);
         })
       );
-      const cur = useUiTransientStore.getState().selectedFrameIds;
+      const cur = useWorkspaceUiStore.getState().selectedFrameIds;
       if (cur.has(frameId)) {
         const next = new Set(cur);
         next.delete(frameId);
-        useUiTransientStore.getState().setSelectedFrameIds(next);
+        useWorkspaceUiStore.getState().setSelectedFrameIds(next);
       }
-      showToast?.(t("toast.frameRemoved"));
+      useWorkspaceUiStore.getState().showToast(t("toast.frameRemoved"));
     },
-    [mutateBoard, path, showToast]
+    [mutateBoard, path]
   );
 
   const handleDeleteFramesBatch = useCallback(
@@ -410,7 +405,7 @@ export function useFlowActions({
           sanitizeLayerOwnership(layer);
         })
       );
-      useUiTransientStore.getState().clearSelectedFrameIds();
+      useWorkspaceUiStore.getState().clearSelectedFrameIds();
     },
     [mutateBoard, path]
   );

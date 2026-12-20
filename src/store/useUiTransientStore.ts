@@ -26,7 +26,6 @@ interface UiTransientState {
   pendingFocusQuickCapture: boolean;
   pendingRenameFrameId: string | null;
   pendingSearchQuery: string | null;
-  selectedFrameIds: Set<string>;
   activeModalCount: number;
   setOrbTargetId: (id: string | null) => void;
   setOrbPeekKind: (kind: OrbKind | null) => void;
@@ -45,9 +44,6 @@ interface UiTransientState {
   clearPendingRenameFrame: () => void;
   setPendingSearchQuery: (query: string | null) => void;
   clearPendingSearchQuery: () => void;
-  setSelectedFrameIds: (ids: Set<string>) => void;
-  toggleSelectedFrameId: (frameId: string) => void;
-  clearSelectedFrameIds: () => void;
   pushModal: () => void;
   popModal: () => void;
   resetOrbTargets: () => void;
@@ -71,7 +67,6 @@ export const useUiTransientStore = create<UiTransientState>((set) => ({
   pendingFocusQuickCapture: false,
   pendingRenameFrameId: null,
   pendingSearchQuery: null,
-  selectedFrameIds: new Set<string>(),
   activeModalCount: 0,
   setOrbTargetId: (orbTargetId) =>
     set((s) => (s.orbTargetId === orbTargetId ? s : { orbTargetId })),
@@ -112,22 +107,6 @@ export const useUiTransientStore = create<UiTransientState>((set) => ({
   setPendingSearchQuery: (pendingSearchQuery) => set({ pendingSearchQuery }),
   clearPendingSearchQuery: () =>
     set((s) => (s.pendingSearchQuery !== null ? { pendingSearchQuery: null } : s)),
-  setSelectedFrameIds: (ids) =>
-    set((s) => {
-      if (s.selectedFrameIds.size === ids.size && Array.from(ids).every((id) => s.selectedFrameIds.has(id))) {
-        return s;
-      }
-      return { selectedFrameIds: new Set(ids) };
-    }),
-  toggleSelectedFrameId: (frameId) =>
-    set((s) => {
-      const next = new Set(s.selectedFrameIds);
-      if (next.has(frameId)) next.delete(frameId);
-      else next.add(frameId);
-      return { selectedFrameIds: next };
-    }),
-  clearSelectedFrameIds: () =>
-    set((s) => (s.selectedFrameIds.size === 0 ? s : { selectedFrameIds: new Set<string>() })),
   pushModal: () => set((s) => ({ activeModalCount: s.activeModalCount + 1 })),
   popModal: () => set((s) => ({ activeModalCount: Math.max(0, s.activeModalCount - 1) })),
   resetOrbTargets: () =>
