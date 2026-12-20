@@ -110,7 +110,7 @@ self.addEventListener("fetch", (event) => {
   // Non-hashed static assets (icons, etc.): stale-while-revalidate properly bound to event.waitUntil
   event.respondWith(
     caches.match(req).then((cached) => {
-      const networkFetch = fetch(req)
+      const networkFetch = fetch(new Request(req, { cache: "no-cache" }))
         .then((res) => {
           if (res.ok) {
             const copy = res.clone();

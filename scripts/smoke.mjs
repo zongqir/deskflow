@@ -93,6 +93,22 @@ async function main() {
     indexHtml.includes('data-cfasync="false"'),
     'dist/index.html entry module script must carry data-cfasync="false" against Cloudflare Rocket Loader'
   );
+  const iconTagMatch = indexHtml.match(/href="\/icon\.svg\?v=([0-9a-f]{8})"/);
+  assert.ok(iconTagMatch, "dist/index.html must version /icon.svg with an 8-char content hash");
+  const iconTag = iconTagMatch[1];
+  assert.ok(
+    indexHtml.includes(`href="/apple-touch-icon.png?v=${iconTag}"`),
+    `dist/index.html must version /apple-touch-icon.png with v=${iconTag}`
+  );
+  const manifestText = await fs.readFile(path.join(DIST_DIR, "manifest.webmanifest"), "utf8");
+  assert.ok(
+    manifestText.includes(`"/icon-512.png?v=${iconTag}"`) && manifestText.includes(`"/icon.svg?v=${iconTag}"`),
+    `dist/manifest.webmanifest must version icon URLs with v=${iconTag}`
+  );
+  assert.ok(
+    swText.includes(`deskflow-shell-${buildTag}-${iconTag}`) && swText.includes(`"/icon.svg?v=${iconTag}"`),
+    `dist/sw.js must rotate cache name and precache versioned icon URLs with ${iconTag}`
+  );
 
   // 2. Smoke-test Go CLI user management subcommand against an isolated temp env file
   const tmpData = await fs.mkdtemp(path.join(os.tmpdir(), "deskflow-smoke-"));

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
@@ -20,11 +21,32 @@ function injectSwBuildVersion(): Plugin {
       const html = fs.readFileSync(indexPath, "utf8");
       const match = html.match(/assets\/index-([A-Za-z0-9_-]+)\.js/);
       const buildTag = match ? match[1] : Date.now().toString(36);
+      const iconHasher = crypto.createHash("sha256");
+      for (const rel of ["icon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png"]) {
+        const p = path.join(distDir, rel);
+        if (fs.existsSync(p)) {
+          iconHasher.update(rel);
+          iconHasher.update(fs.readFileSync(p));
+        }
+      }
+      const iconTag = iconHasher.digest("hex").slice(0, 8);
       const nextHtml = html
         .replace(/__DESKFLOW_BUILD__/g, buildTag)
+        .replace(/href="\/(icon\.svg|apple-touch-icon\.png)"/g, `href="/$1?v=${iconTag}"`)
         .replace(/<script type="module" /g, '<script data-cfasync="false" type="module" ');
       if (nextHtml !== html) {
         fs.writeFileSync(indexPath, nextHtml, "utf8");
+      }
+      const manifestPath = path.join(distDir, "manifest.webmanifest");
+      if (fs.existsSync(manifestPath)) {
+        const manifestSource = fs.readFileSync(manifestPath, "utf8");
+        const nextManifest = manifestSource.replace(
+          /"\/(icon\.svg|icon-192\.png|icon-512\.png)"/g,
+          `"/$1?v=${iconTag}"`
+        );
+        if (nextManifest !== manifestSource) {
+          fs.writeFileSync(manifestPath, nextManifest, "utf8");
+        }
       }
       const CRITICAL_PREFIXES = [
         "index-",
@@ -73,7 +95,9 @@ function injectSwBuildVersion(): Plugin {
       }
       const swSource = fs.readFileSync(swPath, "utf8");
       const stamped = swSource
+        .replace(/deskflow-shell-__DESKFLOW_BUILD__/g, `deskflow-shell-${buildTag}-${iconTag}`)
         .replace(/__DESKFLOW_BUILD__/g, buildTag)
+        .replace(/"\/(icon\.svg|icon-192\.png|icon-512\.png)"/g, `"/$1?v=${iconTag}"`)
         .replace(/\/\*__DESKFLOW_PRECACHE__\*\/\[\]/g, JSON.stringify(precacheAssets))
         .replace(/\/\*__DESKFLOW_DEFERRED_PRECACHE__\*\/\[\]/g, JSON.stringify(deferredPrecacheAssets));
       if (stamped !== swSource) {
