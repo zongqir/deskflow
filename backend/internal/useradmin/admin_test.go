@@ -60,7 +60,7 @@ func TestUserAdminLifecycleAnd0600Permissions(t *testing.T) {
 		t.Fatalf("remove bob: %v", err)
 	}
 	// Refuses deleting the last remaining user
-	if _, err := RemoveEnvUser(envPath, "alice"); err == nil || !strings.Contains(err.Error(), "最后一个账号") {
+	if _, err := RemoveEnvUser(envPath, "alice"); err == nil || !strings.Contains(err.Error(), "last remaining") {
 		t.Fatalf("expected last-user guard error, got: %v", err)
 	}
 }

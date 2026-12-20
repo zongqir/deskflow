@@ -44,12 +44,13 @@ const BOOLEAN_FLAGS = new Set([
   "activate",
   "undo",
   "as-template",
+  "help",
 ]);
 
 export function parseCliArgs(argv: string[]): ParsedCliArgs {
-  const options: Record<string, { type: "string" | "boolean" }> = {};
+  const options: Record<string, { type: "string" | "boolean"; short?: string }> = {};
   for (const name of STRING_FLAGS) options[name] = { type: "string" };
-  for (const name of BOOLEAN_FLAGS) options[name] = { type: "boolean" };
+  for (const name of BOOLEAN_FLAGS) options[name] = name === "help" ? { type: "boolean", short: "h" } : { type: "boolean" };
 
   const { values, positionals } = parseArgs({
     args: argv,

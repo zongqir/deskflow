@@ -61,7 +61,7 @@ func AddEnvToken(envPath, rawUserID, rawLabel string) (TokenSummary, string, err
 		}
 	}
 	if !userExists {
-		return TokenSummary{}, "", newAdminErr(fmt.Sprintf("账号 %q 不存在，请先使用 desk-flow user add 创建", userID))
+		return TokenSummary{}, "", newAdminErr(fmt.Sprintf("user %q does not exist; create it first with desk-flow user add", userID))
 	}
 
 	tokID, rawToken, hash, err := auth.GenerateAPIToken()
@@ -94,7 +94,7 @@ func RevokeEnvToken(envPath, rawTokenID string) (TokenSummary, error) {
 	}
 	tokID := strings.ToLower(strings.TrimSpace(rawTokenID))
 	if !auth.TokenIDRe.MatchString(tokID) {
-		return TokenSummary{}, newAdminErr("Token ID 格式不合法")
+		return TokenSummary{}, newAdminErr("invalid token ID format")
 	}
 	content, err := readEnvOrEmpty(envPath)
 	if err != nil {
@@ -111,7 +111,7 @@ func RevokeEnvToken(envPath, rawTokenID string) (TokenSummary, error) {
 		remaining = append(remaining, t)
 	}
 	if removed == nil {
-		return TokenSummary{}, newAdminErr(fmt.Sprintf("未找到 Token %q", tokID))
+		return TokenSummary{}, newAdminErr(fmt.Sprintf("token %q not found", tokID))
 	}
 	next := UpsertEnvKey(content, "AUTH_API_TOKENS", auth.SerializeAPITokens(remaining))
 	if err := WriteEnvFileAtomic(envPath, next); err != nil {
@@ -123,7 +123,7 @@ func RevokeEnvToken(envPath, rawTokenID string) (TokenSummary, error) {
 // RunTokenCLI executes `desk-flow token <list|add|revoke> [flags...]`.
 func RunTokenCLI(args []string) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
-		fmt.Fprintln(os.Stderr, "用法: desk-flow token <list|add|revoke> [--user <账号>] [--label <备注>] [--env <路径>] [--json] [--no-restart]")
+		fmt.Fprintln(os.Stderr, "Usage: desk-flow token <list|add|revoke> [--user <username>] [--label <label>] [--env <path>] [--json] [--no-restart]")
 		return 1
 	}
 
@@ -166,7 +166,7 @@ func RunTokenCLI(args []string) int {
 	case "list":
 		tokens, err := ListEnvTokens(envPath)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "错误：", err)
+			fmt.Fprintln(os.Stderr, "error:", err)
 			return 1
 		}
 		if jsonOut {
@@ -175,10 +175,10 @@ func RunTokenCLI(args []string) int {
 			return 0
 		}
 		if len(tokens) == 0 {
-			fmt.Println("当前未配置任何 API Token。")
+			fmt.Println("No API tokens configured.")
 			return 0
 		}
-		fmt.Printf("已配置 %d 个 API Token（%s）：\n", len(tokens), envPath)
+		fmt.Printf("Configured %d API token(s) (%s):\n", len(tokens), envPath)
 		for _, t := range tokens {
 			fmt.Printf("  - %-14s user=%-14s (%s)\n", t.ID, t.UserID, t.Label)
 		}
@@ -189,12 +189,12 @@ func RunTokenCLI(args []string) int {
 			userID = positional[0]
 		}
 		if userID == "" {
-			fmt.Fprintln(os.Stderr, "错误：请通过 --user <账号> 指定绑定的用户")
+			fmt.Fprintln(os.Stderr, "error: specify the owning user with --user <username>")
 			return 1
 		}
 		summary, rawToken, err := AddEnvToken(envPath, userID, label)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "错误：", err)
+			fmt.Fprintln(os.Stderr, "error:", err)
 			return 1
 		}
 		if jsonOut {
@@ -206,8 +206,8 @@ func RunTokenCLI(args []string) int {
 			}, "", "  ")
 			fmt.Println(string(b))
 		} else {
-			fmt.Printf("已创建 Token %s（绑定账号：%s，备注：%s）。\n", summary.ID, summary.UserID, summary.Label)
-			fmt.Printf("明文 Token（仅此一次显示，请妥善写入 0600 配置文件）：\n%s\n", rawToken)
+			fmt.Printf("Created token %s (user: %s, label: %s).\n", summary.ID, summary.UserID, summary.Label)
+			fmt.Printf("Plaintext token (shown once — save to a 0600 config file):\n%s\n", rawToken)
 		}
 		if !noRestart {
 			restartDeskFlowService()
@@ -216,19 +216,19 @@ func RunTokenCLI(args []string) int {
 
 	case "revoke":
 		if len(positional) < 1 {
-			fmt.Fprintln(os.Stderr, "错误：用法 desk-flow token revoke <tokenId>")
+			fmt.Fprintln(os.Stderr, "error: usage: desk-flow token revoke <tokenId>")
 			return 1
 		}
 		removed, err := RevokeEnvToken(envPath, positional[0])
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "错误：", err)
+			fmt.Fprintln(os.Stderr, "error:", err)
 			return 1
 		}
 		if jsonOut {
 			b, _ := json.MarshalIndent(removed, "", "  ")
 			fmt.Println(string(b))
 		} else {
-			fmt.Printf("已吊销 Token %s（原绑定账号：%s）。\n", removed.ID, removed.UserID)
+			fmt.Printf("Revoked token %s (user: %s).\n", removed.ID, removed.UserID)
 		}
 		if !noRestart {
 			restartDeskFlowService()
@@ -236,7 +236,7 @@ func RunTokenCLI(args []string) int {
 		return 0
 
 	default:
-		fmt.Fprintf(os.Stderr, "错误：未知子命令 %q\n", sub)
+		fmt.Fprintf(os.Stderr, "error: unknown subcommand %q\n", sub)
 		return 1
 	}
 }

@@ -1,22 +1,32 @@
 services:
   desk-flow:
-    build: .
-    image: desk-flow:latest
+    image: ghcr.io/zongqir/deskflow:latest
+    # To build from source instead of pulling the prebuilt image, uncomment:
+    # build: .
     container_name: desk-flow
     user: "1000:1000"
     restart: unless-stopped
     ports:
       - "4321:4321"
     volumes:
-      # 首次启动前建议在宿主机先执行 mkdir -p ./data，避免 Docker 以 root 建目录
-      - ./data:/data
+      # Named volume works out of the box with zero host permission issues.
+      # For host-visible live .md mirror files, swap to a bind mount owned by UID 1000:
+      #   mkdir -p ./data && chown 1000:1000 ./data
+      #   - ./data:/data
+      - deskflow_data:/data
     environment:
-      TZ: Asia/Shanghai
-      # 可选：启用网页 AI 一键生图（OpenAI 兼容接口或 Gemini OpenAI 兼容网关）
+      # Optional timezone (defaults to UTC)
+      # TZ: UTC
+      # Optional: enforce fail-closed failure if DESKFLOW_ENV_FILE is missing
+      # DESKFLOW_ENV_STRICT: "1"
+      # Optional: enable in-app AI canvas generation (OpenAI-compatible endpoint)
       # AI_API_BASE: https://generativelanguage.googleapis.com/v1beta/openai
       # AI_API_KEY: your_api_key
       # AI_MODEL: gemini-3-flash-preview
-      # 若容器需访问宿主机上的本地代理或网关，取消下面注释并配合 extra_hosts：
+      # Optional: proxy for outbound AI API calls from inside the container
       # AI_PROXY: http://host.docker.internal:7890
     # extra_hosts:
     #   - "host.docker.internal:host-gateway"
+
+volumes:
+  deskflow_data:

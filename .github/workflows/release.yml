@@ -1,0 +1,131 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
+
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  binaries:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Go 1.25
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache-dependency-path: backend/go.sum
+
+      - name: Build frontend
+        run: |
+          npm ci
+          npm run build:web
+
+      - name: Build embedded standalone binaries & archives
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          rm -rf release-out backend/internal/webui/dist
+          mkdir -p release-out
+          cp -r dist backend/internal/webui/dist
+          find backend/internal/webui/dist -name '*.map' -delete
+
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            GOOS="${target%/*}"
+            GOARCH="${target#*/}"
+            EXT=""
+            if [ "$GOOS" = "windows" ]; then EXT=".exe"; fi
+            STAGE="release-out/stage-${GOOS}-${GOARCH}"
+            mkdir -p "$STAGE"
+            echo "Building ${GOOS}/${GOARCH}..."
+            (
+              cd backend
+              CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
+                go build -tags embed_dist -trimpath -ldflags="-s -w" \
+                -o "../${STAGE}/desk-flow${EXT}" ./cmd/desk-flow
+            )
+            cp LICENSE README.md "$STAGE/"
+            if [ "$GOOS" = "windows" ]; then
+              (cd "$STAGE" && zip -qr "../deskflow-${TAG}-${GOOS}-${GOARCH}.zip" .)
+            else
+              tar -czf "release-out/deskflow-${TAG}-${GOOS}-${GOARCH}.tar.gz" -C "$STAGE" .
+            fi
+            rm -rf "$STAGE"
+          done
+
+          rm -rf backend/internal/webui/dist
+          npx esbuild cli/index.ts --bundle --platform=node --format=esm \
+            --banner:js='import { createRequire as __dfCreateRequire } from "node:module"; const require = __dfCreateRequire(import.meta.url);' \
+            --outfile=release-out/desk-cli.mjs
+          (cd release-out && sha256sum deskflow-* desk-cli.mjs > SHA256SUMS.txt)
+          ls -lh release-out
+
+      - name: Publish GitHub Release assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release-out/deskflow-*.tar.gz
+            release-out/deskflow-*.zip
+            release-out/desk-cli.mjs
+            release-out/SHA256SUMS.txt
+          generate_release_notes: true

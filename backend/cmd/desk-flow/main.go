@@ -19,6 +19,7 @@ import (
 	"github.com/zongqir/deskflow/backend/internal/auth"
 	"github.com/zongqir/deskflow/backend/internal/httpapi"
 	"github.com/zongqir/deskflow/backend/internal/useradmin"
+	"github.com/zongqir/deskflow/backend/internal/webui"
 )
 
 func resolveProjectRoot() string {
@@ -83,6 +84,31 @@ func loadAIJobManagerFromEnv(dataDir string, fileVars map[string]string) *aiplan
 	})
 }
 
+func loadStartupEnv(envFile string, lookup func(string) string, logger *slog.Logger) (map[string]string, auth.Config, error) {
+	if lookup == nil {
+		lookup = os.Getenv
+	}
+	trimmed := strings.TrimSpace(envFile)
+	if trimmed == "" {
+		return nil, auth.LoadConfigFromEnv(lookup), nil
+	}
+	if _, statErr := os.Stat(trimmed); errors.Is(statErr, os.ErrNotExist) && strings.TrimSpace(lookup("DESKFLOW_ENV_STRICT")) != "1" {
+		if logger != nil {
+			logger.Info("env_file_absent_watching", "path", trimmed)
+		}
+		return nil, auth.LoadConfigFromEnv(lookup), nil
+	}
+	fileVars, err := auth.ReadEnvFileStrict(trimmed)
+	if err != nil {
+		return nil, auth.Config{}, err
+	}
+	loaded, err := auth.LoadConfigFromEnvFileStrict(trimmed, lookup)
+	if err != nil {
+		return nil, auth.Config{}, err
+	}
+	return fileVars, loaded, nil
+}
+
 func runServe() int {
 	root := resolveProjectRoot()
 	dataDir := os.Getenv("DESKFLOW_DATA_DIR")
@@ -104,28 +130,17 @@ func runServe() int {
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	envFile := strings.TrimSpace(os.Getenv("DESKFLOW_ENV_FILE"))
-	var fileVars map[string]string
-	var authCfg auth.Config
-	if envFile != "" {
-		var err error
-		if fileVars, err = auth.ReadEnvFileStrict(envFile); err != nil {
-			logger.Error("env_file_load_failed", "path", envFile, "error", err.Error())
-			return 1
-		}
-		loaded, err := auth.LoadConfigFromEnvFileStrict(envFile, os.Getenv)
-		if err != nil {
-			logger.Error("env_file_load_failed", "path", envFile, "error", err.Error())
-			return 1
-		}
-		authCfg = loaded
-	} else {
-		authCfg = auth.LoadConfigFromEnv(os.Getenv)
+	fileVars, authCfg, err := loadStartupEnv(envFile, os.Getenv, logger)
+	if err != nil {
+		logger.Error("env_file_load_failed", "path", envFile, "error", err.Error())
+		return 1
 	}
 	aiJobs := loadAIJobManagerFromEnv(dataDir, fileVars)
 	app := httpapi.NewApp(dataDir, httpapi.Options{
 		Auth:        &authCfg,
 		AuthEnvFile: envFile,
 		DistDir:     distDir,
+		EmbedFS:     webui.DistFS(),
 		AIJobs:      aiJobs,
 		Logger:      logger,
 	})
@@ -231,11 +246,11 @@ func main() {
 			os.Exit(useradmin.RunTokenCLI(os.Args[2:]))
 		case "-h", "--help", "help":
 			fmt.Println("DeskFlow Go Server & User/Token CLI")
-			fmt.Println("用法:")
-			fmt.Println("  desk-flow serve                       启动 HTTP/API 与静态文件服务")
-			fmt.Println("  desk-flow healthcheck                 探测本地 /api/health 状态")
-			fmt.Println("  desk-flow user <list|add|passwd|...>  管理 0600 密钥文件账号")
-			fmt.Println("  desk-flow token <list|add|revoke>     管理 0600 密钥文件 API Token")
+			fmt.Println("Usage:")
+			fmt.Println("  desk-flow serve                       Start the HTTP/API server and static frontend")
+			fmt.Println("  desk-flow healthcheck                 Probe local /api/health endpoint")
+			fmt.Println("  desk-flow user <list|add|passwd|...>  Manage accounts in a 0600 env file")
+			fmt.Println("  desk-flow token <list|add|revoke>     Manage API tokens in a 0600 env file")
 			os.Exit(0)
 		}
 	}

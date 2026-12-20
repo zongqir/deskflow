@@ -22,6 +22,19 @@ resolve_root() {
 REPO_ROOT="$(resolve_root)"
 BUNDLE="$REPO_ROOT/dist-cli/desk-cli.mjs"
 
+if ! command -v argc >/dev/null 2>&1; then
+  if [ ! -f "$BUNDLE" ]; then
+    (cd "$REPO_ROOT" && npm run --silent build:cli >/dev/null)
+  fi
+  for _arg in "$@"; do
+    if [ "$_arg" = "snapshot" ]; then
+      unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+      break
+    fi
+  done
+  NODE_NO_WARNINGS=1 exec node "$BUNDLE" "$@"
+fi
+
 run_node() {
   if [ ! -f "$BUNDLE" ]; then
     (cd "$REPO_ROOT" && npm run --silent build:cli >/dev/null)

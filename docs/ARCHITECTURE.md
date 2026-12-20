@@ -1,6 +1,6 @@
 # DeskFlow 架构说明
 
-本文档描述 DeskFlow `v0.6.0` 的双语言（Go 1.25 后端 + TypeScript/React 前端）前后端分离契约、模块分层、核心数据流、布局几何模型与 CI/可回滚发布链路，作为 [AGENTS.md](../AGENTS.md) 的工程细化参考。
+本文档描述 DeskFlow `v0.6.0` 的双语言（Go 1.25 后端 + TypeScript/React 前端）前后端分离契约、模块分层、核心数据流、布局几何模型与 CI/可回滚发布链路。
 
 ## 1. 单仓强边界双栈架构与跨语言契约
 

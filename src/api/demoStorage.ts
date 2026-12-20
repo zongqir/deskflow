@@ -1,6 +1,12 @@
 import { createStarterBoard, STARTER_BOARD_NAMES } from "../../shared/starterBoard.js";
+import {
+  createDemoShowcaseBoards,
+  DEMO_SHOWCASE_IDS,
+  SHOWCASE_BOARD_NAMES,
+} from "../../shared/demoShowcaseBoards.js";
 import { getLocale, type Locale } from "../../shared/i18n/index.js";
 import type { Board } from "../../shared/types.js";
+import { isStandaloneDemo } from "./demoState.js";
 
 const DEMO_STORAGE_KEY = "deskflow_demo_v1:state";
 const DEMO_STARTER_ID = "demo-starter";
@@ -98,31 +104,60 @@ function clearStateInIdb(): void {
   });
 }
 
-export function makeFreshDemoState(locale: Locale = getLocale()): DemoWorkspaceState {
-  const starter = createStarterBoard(DEMO_STARTER_ID, new Date(), locale);
+export function makeFreshDemoState(
+  locale: Locale = getLocale(),
+  includeShowcase: boolean = isStandaloneDemo()
+): DemoWorkspaceState {
+  const now = new Date();
+  const starter = createStarterBoard(DEMO_STARTER_ID, now, locale);
+  const boards: Record<string, Board> = { [starter.id]: starter };
+  const order: string[] = [starter.id];
+  if (includeShowcase) {
+    for (const extra of createDemoShowcaseBoards(now, locale)) {
+      boards[extra.id] = extra;
+      order.push(extra.id);
+    }
+  }
   return {
     activeBoardId: starter.id,
-    order: [starter.id],
-    boards: { [starter.id]: starter },
+    order,
+    boards,
   };
 }
 
+const DEFAULT_DEMO_IDS = new Set<string>([DEMO_STARTER_ID, ...DEMO_SHOWCASE_IDS]);
+
 export function isUntouchedDemoStarter(state: DemoWorkspaceState): boolean {
-  if (state.order.length !== 1 || state.order[0] !== DEMO_STARTER_ID) return false;
-  const b = state.boards[DEMO_STARTER_ID];
-  if (!b) return false;
-  return (b.rev ?? 1) <= 1 && STARTER_BOARD_NAMES.has(b.name);
+  const matchesStarterOnly = state.order.length === 1 && state.order[0] === DEMO_STARTER_ID;
+  const matchesWithShowcase =
+    state.order.length === 1 + DEMO_SHOWCASE_IDS.length &&
+    state.order[0] === DEMO_STARTER_ID &&
+    state.order.every((id) => DEFAULT_DEMO_IDS.has(id));
+  if (!matchesStarterOnly && !matchesWithShowcase) return false;
+  for (const id of state.order) {
+    const b = state.boards[id];
+    if (!b || (b.rev ?? 1) > 1) return false;
+    if (id === DEMO_STARTER_ID) {
+      if (!STARTER_BOARD_NAMES.has(b.name)) return false;
+    } else if (!SHOWCASE_BOARD_NAMES.has(b.name)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**
- * If the sandbox still holds only the untouched starter board in another language,
- * regenerate it in `locale` without ever touching user-modified workspaces.
+ * If the sandbox still holds only untouched starter/showcase boards in another language,
+ * regenerate them in `locale` without ever touching user-modified workspaces.
  */
 export function syncUntouchedDemoStarterLocale(locale: Locale = getLocale()): DemoWorkspaceState | null {
   const cur = loadDemoState();
   if (!isUntouchedDemoStarter(cur)) return null;
-  const fresh = makeFreshDemoState(locale);
+  const includeShowcase = cur.order.length > 1;
+  const fresh = makeFreshDemoState(locale, includeShowcase);
   if (cur.boards[DEMO_STARTER_ID]?.name === fresh.boards[DEMO_STARTER_ID]?.name) return null;
+  fresh.activeBoardId =
+    cur.activeBoardId && fresh.boards[cur.activeBoardId] ? cur.activeBoardId : DEMO_STARTER_ID;
   persistDemoState(fresh);
   return fresh;
 }

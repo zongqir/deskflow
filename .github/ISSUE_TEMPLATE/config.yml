@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & Ideas (Discussions)
+    url: https://github.com/zongqir/deskflow/discussions
+    about: Ask deployment questions, share workflow tips, or discuss ideas before opening an issue.

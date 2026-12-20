@@ -2,54 +2,81 @@
 
 # DeskFlow
 
-**Lay out the mess in your head.**
+**Mind-map keyboard flow meets a freeform whiteboard — without a single form.**
 
-A restrained, zero-form spatial scratchpad and lightweight execution canvas: combining a **freeform whiteboard**, **mind-map `Tab`/`Enter` keyboard flow with automatic collision avoidance**, **2×4 orthogonal optical status orbs**, and a **single-binary Go self-hosted backend + AI CLI control plane** on one clean sheet of paper.
+Sketch fast with `Tab`/`Enter` branching and automatic collision avoidance, drag cards freely anywhere, and drop 6 optical status orbs straight onto cards to turn rough thoughts into an execution board. Run it 100% locally in your browser, self-host a zero-database Go binary in 10 seconds, or wire it up as a visual control plane for coding agents.
 
-👉 **Try it live with zero sign-up (100% browser-local mode, no server required)**: **[https://deskflow.zongqir.com](https://deskflow.zongqir.com)**
+[![CI](https://github.com/zongqir/deskflow/actions/workflows/ci.yml/badge.svg)](https://github.com/zongqir/deskflow/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/zongqir/deskflow)](https://github.com/zongqir/deskflow/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Live Demo](https://img.shields.io/badge/demo-try_live-0ea5e9)](https://deskflow.zongqir.com)
 
-![DeskFlow Preview](docs/assets/preview.png)
+> **Try it now with zero sign-up (100% browser-local IndexedDB)**: **[https://deskflow.zongqir.com](https://deskflow.zongqir.com)** — includes interactive starter and real-world showcase boards.
 
----
-
-## Why DeskFlow?
-
-- **Mind maps are too rigid**: locked to a single central tree, making multiple independent threads, cross-links, and free spatial grouping awkward.
-- **General whiteboards are too heavy**: full of manual box alignment, sprawling diagramming toolbars, and heavyweight team wiki concepts.
-- **DeskFlow's sweet spot**: double-click anywhere to write, press `Tab` to branch right, `Enter` to grow a balanced sibling with automatic collision avoidance, and freely reposition or connect cards from any edge. Once things click, drop the bottom **optical orbs** straight onto cards to turn a rough sketch into an actionable plan.
+![DeskFlow Live Workflow](docs/assets/demo-workflow.gif)
 
 ---
 
-## Core Features
+## Real Views: Light, Dark & Mobile Companion
 
-- **Zero-Form 2×4 Orthogonal Optical Orbs**: six matte orbs along two orthogonal axes — **Weight** (`Core` / `Dim`) and **Flow** (`Active` / `Fuzzy` / `Blocked` / `Done`). Drag-and-drop onto cards or tap to toggle; weight and flow compose freely with zero pill badges and zero configuration forms on cards.
-- **Freeform Canvas + Mind-Map Keyboard Flow**: `Tab` to extend a branch, `Enter` to add a sibling, automatic anti-overlap and hybrid auto-layout (symmetric tree layout + ELK layered layout for multi-parent DAGs and cycles), 6px magnetic snapping, and 4-port obstacle-aware connectors (straight / S-curve / elbow / dashed / manual bend).
-- **Two-Level Deep Focus**: press `Space` to dive into a card's own sub-canvas (parent cards show stacked paper depth + micro status radar; drag sub-cards back to the top breadcrumbs to promote them); press `Ctrl+.` to spotlight a card's upstream and downstream causal chain.
-- **Light Markdown & Bilingual Natural Deadlines**: supports `#/##/###`, bold, highlight, inline code, strikethrough, links, and clickable checklists right in read mode, plus automatic English & Chinese deadline recognition (`today` / `tomorrow` / `next fri` / `Dec 25` / `今天` / `本周五` / `12月25日`) with overdue highlighting.
-- **Built-in English & Simplified Chinese i18n**: auto-detects language via `?lang=` → saved preference → browser locale (`en` / `zh-CN`), with instant switching in the overflow menu, login screen, or command palette (`>`). Go API error messages, first-run starter boards, and AI canvas prompts follow your language automatically.
-- **Mobile Companion Outline + Offline PWA**: narrow screens switch seamlessly between a continuous paper outline and a touch canvas, complete with `Cmd/Ctrl + K` cross-board search, today triage, and JSON / Markdown / Retina PNG export.
-- **Two Deployment Modes from One Codebase**:
-  1. **Serverless Browser-Local Mode** (`npm run build:pages`, deploy free to Cloudflare Pages): zero accounts, zero backend, stored in browser IndexedDB with instant JSON / Markdown / PNG export.
-  2. **Single-Binary Go Self-Hosted Full Edition** (Docker / standalone binary): unlocks **real-time multi-device SSE sync**, **live `.md` mirror files**, **isolated multi-user auth (`scrypt` + HMAC)**, **automatic snapshots & trash**, **web AI canvas planning**, and the **`desk-cli` human-in-the-loop control plane**.
+| Light · Product Launch Board | Dark · AI Agent Refactor Board |
+| :---: | :---: |
+| ![DeskFlow Light Preview](docs/assets/preview.png) | ![DeskFlow Dark Preview](docs/assets/preview-dark.png) |
+
+<p align="center">
+  <img src="docs/assets/preview-mobile.png" alt="DeskFlow Mobile Outline and Touch Canvas" width="760" />
+</p>
 
 ---
 
-## Quick Self-Hosting (Docker · 30 Seconds)
+## How DeskFlow Compares
 
-The self-hosted edition compiles into a single Go binary + static assets (zero external database, zero Node.js runtime dependency, tiny memory footprint):
+| Dimension | XMind / MindNode | Excalidraw / tldraw | Obsidian Canvas | DeskFlow |
+| :--- | :--- | :--- | :--- | :--- |
+| Idea capture speed | Fast `Tab`/`Enter`, locked to one tree | Freeform, manual alignment drag | Document-centric, light keyboard flow | **`Tab`/`Enter` flow + freeform positioning + auto-avoid** |
+| Execution state | Sticker/icon clutter | No native task states | External YAML/plugin forms | **6 orthogonal optical orbs, zero forms or pill badges** |
+| AI agent steering | None | No deterministic diff/patch | File-based only | **YAML compile + orb stop-gates + node-level `patch`** |
+| Self-hosting | Closed apps / cloud sync | Canvas only / custom backend | Local vault / heavy sync plugins | **Single Go binary, zero DB, live `.md` mirrors, offline PWA** |
+| Honest non-goals | Slide decks & presentations | Freehand drawing & multi-user whiteboarding | Full team wiki / relational DB | **Focused on solo / per-user execution — no heavy CRDT team suite** |
+
+---
+
+## Self-Host in 10 Seconds
+
+Zero external database, zero Node.js runtime dependency, low memory footprint (~30–60 MB RAM).
+
+### 1. One-line Docker Run
 
 ```bash
-git clone https://github.com/zongqir/deskflow.git
-cd deskflow
-mkdir -p ./data
-docker compose up -d --build
+docker run -d \
+  --name desk-flow \
+  -p 4321:4321 \
+  -v deskflow_data:/data \
+  --restart unless-stopped \
+  ghcr.io/zongqir/deskflow:latest
 ```
 
-Open `http://localhost:4321` and start working (runs as a single local workspace without login until you add users).
+Open `http://localhost:4321`. On first boot with an empty volume, DeskFlow opens immediately in single-workspace mode.
 
-### Enable Account Login (Recommended for Public Hosting)
+### 2. Docker Compose
 
-No open public sign-up. Manage users atomically in a `0600` credentials file using the same binary (hot-reloaded automatically):
+```bash
+curl -fsSLO https://raw.githubusercontent.com/zongqir/deskflow/main/docker-compose.yml
+docker compose up -d
+```
+
+### 3. Prebuilt Single Binary (Linux / macOS / Windows)
+
+Download the embedded binary archive for your platform from [GitHub Releases](https://github.com/zongqir/deskflow/releases):
+
+```bash
+tar -xzf deskflow-v0.6.0-linux-amd64.tar.gz
+./desk-flow serve
+```
+
+### Enable Login (Recommended for Public Hosting)
+
+No open public sign-up. Adding the first user enables `scrypt` + HMAC authentication automatically via hot-reload:
 
 ```bash
 docker compose exec desk-flow desk-flow user add alice --label "Main Workspace"
@@ -57,32 +84,46 @@ docker compose exec desk-flow desk-flow user list
 docker compose exec desk-flow desk-flow user passwd alice
 ```
 
-The sign-in page includes a built-in **Try Locally** sandbox button — visitor data stays strictly inside their browser without touching your server disk or private boards.
+The sign-in page keeps a **Try Locally** button so visitors can explore in their own browser without touching `/data`.
+
+Full environment variable reference, Caddy/Nginx/Cloudflare Tunnel reverse proxy configs (including SSE rules for `/api/events`), and backup/upgrade guides live in [`docs/SELF-HOSTING.md`](docs/SELF-HOSTING.md).
 
 ---
 
-## Deploy Your Own Serverless Edition (Cloudflare Pages)
+## Visual Control Plane for AI Agents (`desk-cli`)
 
-If you only need a browser-local spatial scratchpad without cross-device sync or a backend:
+Long-running coding agents lose track inside walls of plain-text TODO lists. DeskFlow gives humans a clean spatial map to steer agents visually with optical orbs:
 
-```bash
-npm ci
-npm run build:pages
-npx wrangler pages deploy dist-pages --project-name deskflow
+```mermaid
+flowchart LR
+  A["1. Agent compiles YAML plan"] --> B["2. DeskFlow lays out zero-overlap canvas"]
+  B --> C["3. Human drags cards & drops optical orbs"]
+  C --> D{"Orb gate check"}
+  D -->|"Core / Active"| E["Execute & node-level patch"]
+  D -->|"Fuzzy"| F["Pause & clarify with human"]
+  D -->|"Waiting"| G["Report external blocker"]
 ```
+
+### Three-Step Setup
+
+1. **Mint an API Token**: open DeskFlow -> top-left drawer -> **API Tokens** -> create and copy `dfk_...` (or run `desk-flow token add --user alice --label agent`).
+2. **Authenticate `desk-cli`** (runs on Node.js 22+ with zero extra tools required):
+   ```bash
+   ./bin/desk-cli auth --token dfk_xxx --url http://localhost:4321
+   ```
+   Using a Release bundle? Run `node desk-cli.mjs auth --token dfk_xxx --url http://localhost:4321`.
+3. **Install the skill**: copy [`skill/SKILL.md`](skill/SKILL.md) (or [`skill/SKILL.zh-CN.md`](skill/SKILL.zh-CN.md)) into your agent's skills directory (for example `~/.claude/skills/desk-flow/SKILL.md`).
 
 ---
 
-## Local Development & Verification
+## Core Highlights
 
-Requirements: Node.js 22+, Go 1.25+.
-
-```bash
-npm ci
-npm run dev       # Vite frontend (:5173) + Go API (:4321)
-npm run ci        # Full 7-step dual-stack gate (typecheck / lint / arch / go test -race / vitest / build / smoke)
-npm start         # Run production Go single binary (default :4321)
-```
+- **6 Optical Orbs (2 Orthogonal Axes)**: combine **Weight** (`Core` / `Dim`) with **Flow** (`Active` / `Fuzzy` / `Blocked` / `Done`) by dropping orbs directly onto cards — zero forms, zero pill clutter.
+- **Hybrid Freeform + Auto-Layout**: `Tab` branches right, `Enter` grows balanced siblings with automatic collision avoidance, and `Alt+L` runs symmetric tree layout or ELK layered layout for DAGs and cycles.
+- **Two-Level Deep Focus**: press `Space` to dive into any card's sub-canvas (drag sub-cards back to breadcrumbs to lift them out); press `Ctrl+.` to spotlight a card's upstream/downstream causal chain.
+- **Light Markdown & Bilingual Deadlines**: supports `#/##/###`, bold, highlight, inline code, links, and clickable checklists in read mode, plus English & Chinese natural date recognition (`tomorrow`, `next fri`, `今天`, `本周五`).
+- **Two Modes from One Codebase**: free static browser-local mode (`npm run build:pages`) or full Go self-hosted edition with live SSE sync, `.md` mirrors, snapshots, trash restore, and in-app AI canvas generation.
+- **Built-in English & Simplified Chinese**: switches seamlessly via `?lang=`, saved preference, or browser locale across UI, API errors, starter boards, and AI prompts.
 
 ---
 
@@ -90,25 +131,38 @@ npm start         # Run production Go single binary (default :4321)
 
 | Shortcut | Action |
 | :--- | :--- |
-| `Double-click blank` | Create a card (start typing immediately when selected) |
-| `Tab` / `Enter` | Branch right (child) / add a sibling below |
-| `Space` | Hold to pan canvas; tap on a single selected card to open sub-canvas |
+| `Double-click blank` | Create a card (start typing immediately) |
+| `Tab` / `Enter` | Branch right (child) / add sibling below |
+| `Space` | Hold to pan; tap on a selected card to enter sub-canvas |
 | `Ctrl/Cmd + K` | Cross-board search, today triage, and commands (`>`) |
 | `Ctrl + .` | Toggle causal chain spotlight (`Esc` to exit) |
-| `Alt + L` | Auto-arrange entire canvas or selected cards |
+| `Alt + L` | Auto-arrange canvas or selected cards |
 | `Ctrl/Cmd + Z` | Undo / redo |
-| `?` | Open the full shortcuts & gestures reference |
+| `?` | Full shortcuts & gestures reference |
 
 ---
 
-## AI Collaboration Protocol (`desk-cli`)
+## Local Development & Serverless Pages Deploy
 
-Self-hosted mode ships with the deterministic CLI `bin/desk-cli` and companion agent skill ([`skill/SKILL.md`](skill/SKILL.md)): compile a YAML plan into a zero-overlap canvas, let humans drag cards and drop optical orbs to calibrate (`core` focus / `fuzzy` pause to clarify / `waiting` external blocker), then have agents incrementally read human edits via `export --diff` and write back node-level progress via `patch`.
+```bash
+# Local dev (Node.js 22+ & Go 1.25+)
+npm ci
+npm run dev          # Vite frontend (:5173) + Go API (:4321)
+npm run ci           # Full 7-step dual-stack gate
+npm run build:single # Standalone single binary with embedded frontend
+
+# Optional: deploy your own zero-backend edition to Cloudflare Pages
+npm run build:pages
+npx wrangler pages deploy dist-pages --project-name deskflow
+```
 
 ---
 
-## Documentation & License
+## Documentation & Community
 
+- Self-Hosting Guide: [`docs/SELF-HOSTING.md`](docs/SELF-HOSTING.md)
 - Architecture: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-- Product Design & Performance Guardrails: [`docs/DESIGN.md`](docs/DESIGN.md)
+- Design & Performance Guardrails: [`docs/DESIGN.md`](docs/DESIGN.md)
+- Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md) · Security: [`SECURITY.md`](SECURITY.md)
+- Questions & Ideas: [GitHub Discussions](https://github.com/zongqir/deskflow/discussions)
 - License: [MIT License](LICENSE)

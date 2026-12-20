@@ -63,3 +63,40 @@ jobs:
           go install golang.org/x/vuln/cmd/govulncheck@latest
           govulncheck ./...
         continue-on-error: true
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t deskflow:ci .
+
+      - name: Verify empty-volume boot and user hot-reload
+        run: |
+          set -euo pipefail
+          VOL="deskflow_ci_data"
+          CID="deskflow_ci_smoke"
+          cleanup() {
+            docker rm -f "$CID" >/dev/null 2>&1 || true
+            docker volume rm "$VOL" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker volume create "$VOL" >/dev/null
+          docker run -d --name "$CID" -p 127.0.0.1:4321:4321 -v "$VOL:/data" deskflow:ci
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:4321/api/health >/dev/null; then
+              break
+            fi
+            sleep 0.5
+          done
+          curl -sf http://127.0.0.1:4321/api/health
+          CODE_BEFORE="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4321/api/boards)"
+          echo "GET /api/boards before user add: $CODE_BEFORE"
+          test "$CODE_BEFORE" = "200"
+          printf 'SmokePass-2026!\n' | docker exec -i "$CID" desk-flow user add smoke --password-stdin --no-restart
+          sleep 3.5
+          CODE_AFTER="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4321/api/boards)"
+          echo "GET /api/boards after user add: $CODE_AFTER"
+          test "$CODE_AFTER" = "401"

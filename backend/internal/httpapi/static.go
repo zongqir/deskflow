@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -27,31 +28,50 @@ var (
 )
 
 type StaticHandler struct {
-	distDir       string
-	distPrefix    string
-	assetsPrefix  string
-	mu            sync.Mutex
-	cachedTag     string
-	tagCheckedAt  time.Time
+	distDir      string
+	distPrefix   string
+	assetsPrefix string
+	embedFS      fs.FS
+	mu           sync.Mutex
+	cachedTag    string
+	tagCheckedAt time.Time
 }
 
 func NewStaticHandler(distDir string) *StaticHandler {
-	if distDir == "" {
+	return NewStaticHandlerWithFS(distDir, nil)
+}
+
+func NewStaticHandlerWithFS(distDir string, embedFS fs.FS) *StaticHandler {
+	if distDir == "" && embedFS == nil {
 		return nil
 	}
-	abs, err := filepath.Abs(distDir)
-	if err != nil {
-		abs = filepath.Clean(distDir)
-	}
-	prefix := abs
-	if !strings.HasSuffix(prefix, string(filepath.Separator)) {
-		prefix += string(filepath.Separator)
+	var abs, prefix, assetsPrefix string
+	if distDir != "" {
+		var err error
+		abs, err = filepath.Abs(distDir)
+		if err != nil {
+			abs = filepath.Clean(distDir)
+		}
+		prefix = abs
+		if !strings.HasSuffix(prefix, string(filepath.Separator)) {
+			prefix += string(filepath.Separator)
+		}
+		assetsPrefix = filepath.Join(abs, "assets") + string(filepath.Separator)
 	}
 	return &StaticHandler{
 		distDir:      abs,
 		distPrefix:   prefix,
-		assetsPrefix: filepath.Join(abs, "assets") + string(filepath.Separator),
+		assetsPrefix: assetsPrefix,
+		embedFS:      embedFS,
 	}
+}
+
+func (s *StaticHandler) hasDiskIndex() bool {
+	if s.distDir == "" {
+		return false
+	}
+	st, err := os.Stat(filepath.Join(s.distDir, "index.html"))
+	return err == nil && !st.IsDir()
 }
 
 func (s *StaticHandler) GetBuildTag() string {
@@ -64,7 +84,15 @@ func (s *StaticHandler) GetBuildTag() string {
 		return s.cachedTag
 	}
 	s.tagCheckedAt = time.Now()
-	raw, err := os.ReadFile(filepath.Join(s.distDir, "index.html"))
+	var raw []byte
+	var err error
+	if s.hasDiskIndex() {
+		raw, err = os.ReadFile(filepath.Join(s.distDir, "index.html"))
+	} else if s.embedFS != nil {
+		raw, err = fs.ReadFile(s.embedFS, "index.html")
+	} else {
+		raw, err = os.ReadFile(filepath.Join(s.distDir, "index.html"))
+	}
 	if err != nil {
 		s.cachedTag = "dev"
 		return s.cachedTag
@@ -84,6 +112,14 @@ func (s *StaticHandler) ServeStatic(w http.ResponseWriter, r *http.Request, deco
 	}
 	if strings.ContainsRune(decodedPath, '\x00') || strings.ContainsRune(decodedPath, '\\') {
 		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+	if s.embedFS != nil && !s.hasDiskIndex() {
+		s.serveEmbed(w, r, decodedPath)
+		return
+	}
+	if s.distDir == "" {
+		http.Error(w, "API-only mode (no static distDir mounted).", http.StatusNotFound)
 		return
 	}
 

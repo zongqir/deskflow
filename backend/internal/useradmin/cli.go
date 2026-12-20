@@ -28,14 +28,14 @@ func readPasswordInput(passwordStdin bool, promptText string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		fmt.Fprint(os.Stderr, "再次确认密码: ")
+		fmt.Fprint(os.Stderr, "Confirm password: ")
 		b2, err := term.ReadPassword(fd)
 		fmt.Fprintln(os.Stderr)
 		if err != nil {
 			return "", err
 		}
 		if string(b1) != string(b2) {
-			return "", newAdminErr("两次输入的密码不一致")
+			return "", newAdminErr("passwords do not match")
 		}
 		return string(b1), nil
 	}
@@ -43,34 +43,34 @@ func readPasswordInput(passwordStdin bool, promptText string) (string, error) {
 	if scanner.Scan() {
 		return strings.TrimRight(scanner.Text(), "\r\n"), nil
 	}
-	return "", newAdminErr("未读取到密码输入")
+	return "", newAdminErr("no password input read from stdin")
 }
 
 func restartDeskFlowService() {
 	if strings.TrimSpace(os.Getenv("DESKFLOW_NO_SYSTEMCTL")) != "" {
-		fmt.Println("密钥文件已更新（已跳过 systemd 重载）。")
+		fmt.Println("Env file updated (skipped systemd reload).")
 		return
 	}
 	if _, err := os.Stat("/.dockerenv"); err == nil {
-		fmt.Println("密钥文件已更新（容器服务将在数秒内自动热加载，或可重启容器立即生效）。")
+		fmt.Println("Env file updated (container hot-reloads within a few seconds, or restart to apply immediately).")
 		return
 	}
 	if _, err := exec.LookPath("systemctl"); err != nil {
-		fmt.Println("密钥文件已更新（当前环境无 systemctl，若服务启用了 DESKFLOW_ENV_FILE 将自动热加载，否则请重启服务生效）。")
+		fmt.Println("Env file updated (systemctl unavailable; running server hot-reloads DESKFLOW_ENV_FILE automatically, otherwise restart manually).")
 		return
 	}
 	cmd := exec.Command("systemctl", "--user", "restart", "desk-flow.service")
 	if out, err := cmd.CombinedOutput(); err != nil {
-		fmt.Fprintf(os.Stderr, "警告：密钥文件已更新，但重启 desk-flow.service 失败：%v (%s)\n", err, strings.TrimSpace(string(out)))
+		fmt.Fprintf(os.Stderr, "Warning: env file updated, but failed to restart desk-flow.service: %v (%s)\n", err, strings.TrimSpace(string(out)))
 		return
 	}
-	fmt.Println("已重启 desk-flow.service，新配置已生效。")
+	fmt.Println("Restarted desk-flow.service; new configuration is active.")
 }
 
 // RunCLI executes `desk-flow user <subcommand> [args...]`.
 func RunCLI(args []string) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
-		fmt.Fprintln(os.Stderr, "用法: desk-flow user <list|add|passwd|rename|rm> [参数]")
+		fmt.Fprintln(os.Stderr, "Usage: desk-flow user <list|add|passwd|rename|rm> [flags] [args]")
 		return 1
 	}
 
@@ -110,7 +110,7 @@ func RunCLI(args []string) int {
 	case "list":
 		users, err := ListEnvUsers(envPath)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "错误：", err)
+			fmt.Fprintln(os.Stderr, "error:", err)
 			return 1
 		}
 		if jsonOut {
@@ -119,10 +119,10 @@ func RunCLI(args []string) int {
 			return 0
 		}
 		if len(users) == 0 {
-			fmt.Println("当前未配置任何账号。")
+			fmt.Println("No users configured.")
 			return 0
 		}
-		fmt.Printf("已配置 %d 个账号（%s）：\n", len(users), envPath)
+		fmt.Printf("Configured %d user(s) (%s):\n", len(users), envPath)
 		for _, u := range users {
 			fmt.Printf("  - %-16s (%s)\n", u.ID, u.Label)
 		}
@@ -130,20 +130,20 @@ func RunCLI(args []string) int {
 
 	case "add":
 		if len(positional) < 1 {
-			fmt.Fprintln(os.Stderr, "错误：缺少账号参数")
+			fmt.Fprintln(os.Stderr, "error: missing username argument")
 			return 1
 		}
-		pass, err := readPasswordInput(passwordStdin, fmt.Sprintf("为账号 %s 设置密码（至少 %d 位）: ", positional[0], MinPasswordLen))
+		pass, err := readPasswordInput(passwordStdin, fmt.Sprintf("Password for %s (min %d chars): ", positional[0], MinPasswordLen))
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "错误：", err)
+			fmt.Fprintln(os.Stderr, "error:", err)
 			return 1
 		}
 		u, err := AddEnvUser(envPath, positional[0], label, pass)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "错误：", err)
+			fmt.Fprintln(os.Stderr, "error:", err)
 			return 1
 		}
-		fmt.Printf("已新增账号 %s（显示名：%s）。\n", u.ID, u.Label)
+		fmt.Printf("Added user %s (label: %s).\n", u.ID, u.Label)
 		if !noRestart {
 			restartDeskFlowService()
 		}
@@ -151,20 +151,20 @@ func RunCLI(args []string) int {
 
 	case "passwd":
 		if len(positional) < 1 {
-			fmt.Fprintln(os.Stderr, "错误：缺少账号参数")
+			fmt.Fprintln(os.Stderr, "error: missing username argument")
 			return 1
 		}
-		pass, err := readPasswordInput(passwordStdin, fmt.Sprintf("为账号 %s 输入新密码（至少 %d 位）: ", positional[0], MinPasswordLen))
+		pass, err := readPasswordInput(passwordStdin, fmt.Sprintf("New password for %s (min %d chars): ", positional[0], MinPasswordLen))
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "错误：", err)
+			fmt.Fprintln(os.Stderr, "error:", err)
 			return 1
 		}
 		u, err := UpdateEnvUserPassword(envPath, positional[0], pass)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "错误：", err)
+			fmt.Fprintln(os.Stderr, "error:", err)
 			return 1
 		}
-		fmt.Printf("已更新账号 %s 密码（旧设备会话将在服务重载后吊销）。\n", u.ID)
+		fmt.Printf("Updated password for %s (existing sessions revoke on reload).\n", u.ID)
 		if !noRestart {
 			restartDeskFlowService()
 		}
@@ -172,15 +172,15 @@ func RunCLI(args []string) int {
 
 	case "rename":
 		if len(positional) < 2 {
-			fmt.Fprintln(os.Stderr, "错误：用法 desk-flow user rename <账号> <新显示名>")
+			fmt.Fprintln(os.Stderr, "error: usage: desk-flow user rename <username> <new-label>")
 			return 1
 		}
 		u, err := RenameEnvUserLabel(envPath, positional[0], positional[1])
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "错误：", err)
+			fmt.Fprintln(os.Stderr, "error:", err)
 			return 1
 		}
-		fmt.Printf("已将账号 %s 显示名更新为「%s」。\n", u.ID, u.Label)
+		fmt.Printf("Updated label for %s to %q.\n", u.ID, u.Label)
 		if !noRestart {
 			restartDeskFlowService()
 		}
@@ -188,22 +188,22 @@ func RunCLI(args []string) int {
 
 	case "rm":
 		if len(positional) < 1 {
-			fmt.Fprintln(os.Stderr, "错误：缺少账号参数")
+			fmt.Fprintln(os.Stderr, "error: missing username argument")
 			return 1
 		}
 		u, err := RemoveEnvUser(envPath, positional[0])
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "错误：", err)
+			fmt.Fprintln(os.Stderr, "error:", err)
 			return 1
 		}
-		fmt.Printf("已移除账号 %s（磁盘数据目录已保留）。\n", u.ID)
+		fmt.Printf("Removed user %s (on-disk workspace data preserved).\n", u.ID)
 		if !noRestart {
 			restartDeskFlowService()
 		}
 		return 0
 
 	default:
-		fmt.Fprintf(os.Stderr, "错误：未知子命令 %q\n", sub)
+		fmt.Fprintf(os.Stderr, "error: unknown subcommand %q\n", sub)
 		return 1
 	}
 }

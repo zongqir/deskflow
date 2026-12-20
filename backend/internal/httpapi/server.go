@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -24,6 +25,7 @@ type Options struct {
 	AuthEnvFile string
 	RateLimiter *auth.LoginRateLimiter
 	DistDir     string
+	EmbedFS     fs.FS
 	AIJobs      *aiplan.JobManager
 	Logger      *slog.Logger
 }
@@ -92,7 +94,7 @@ func NewApp(dataDir string, opts Options) *App {
 		rateLimiter:      limiter,
 		bearerLimiter:    auth.NewLoginRateLimiter(20, 5*time.Minute, 5*time.Minute),
 		clientErrLimiter: auth.NewLoginRateLimiter(10, time.Minute, time.Minute),
-		static:           NewStaticHandler(opts.DistDir),
+		static:           NewStaticHandlerWithFS(opts.DistDir, opts.EmbedFS),
 		tokenStore:  storage.NewTokenStore(dataDir),
 		aiJobs:      opts.AIJobs,
 		events:      newEventBroker(),

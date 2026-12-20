@@ -7,7 +7,9 @@
 .gitignore
 node_modules
 dist
+dist-pages
 dist-cli
+backend/internal/webui/dist
 bin
 data
 docs

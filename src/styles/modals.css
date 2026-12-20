@@ -544,3 +544,8 @@
   flex-shrink: 0;
 }
 
+.df-selfhost-cmd { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--chrome-bd); background: var(--chrome-hover); font-size: 12px; }
+.df-selfhost-cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
+.df-selfhost-perks { margin: 12px 0 14px; padding-left: 18px; display: grid; gap: 6px; font-size: 12.5px; color: var(--ink-muted); }
+.df-selfhost-links { display: flex; gap: 10px; flex-wrap: wrap; }
+

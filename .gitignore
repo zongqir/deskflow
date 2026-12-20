@@ -3,6 +3,7 @@ dist/
 dist-pages/
 dist-cli/
 dist-server/
+backend/internal/webui/dist/
 bin/desk-flow
 .releases/
 .tmp/

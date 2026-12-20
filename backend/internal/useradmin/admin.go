@@ -18,7 +18,7 @@ const (
 )
 
 // ResolveDefaultEnvPath selects the auth env file path in order:
-// DESKFLOW_ENV_FILE -> legacy NAS secrets path (if present) -> <DESKFLOW_DATA_DIR>/desk-flow.env -> data/desk-flow.env.
+// DESKFLOW_ENV_FILE -> DefaultEnvPath (if present or parent exists) -> <DESKFLOW_DATA_DIR>/desk-flow.env -> data/desk-flow.env.
 func ResolveDefaultEnvPath() string {
 	if p := strings.TrimSpace(os.Getenv("DESKFLOW_ENV_FILE")); p != "" {
 		return p
@@ -49,7 +49,7 @@ func newAdminErr(msg string) error { return &AdminError{Msg: msg} }
 func ValidateUsername(raw string) (string, error) {
 	id := auth.NormalizeUsername(raw)
 	if !auth.IsValidUsername(id) {
-		return "", newAdminErr("账号仅支持 1-32 位小写字母、数字、下划线或短横线")
+		return "", newAdminErr("username must be 1-32 lowercase letters, digits, underscores, or hyphens")
 	}
 	return id, nil
 }
@@ -60,20 +60,20 @@ func ValidateLabel(raw, fallbackID string) (string, error) {
 		label = fallbackID
 	}
 	if len([]rune(label)) > 32 {
-		return "", newAdminErr("显示名最长 32 个字符")
+		return "", newAdminErr("label must be at most 32 characters")
 	}
 	if strings.ContainsAny(label, ",|\r\n\"'\x00") {
-		return "", newAdminErr("显示名不能包含逗号、竖线、引号或换行")
+		return "", newAdminErr("label cannot contain commas, pipes, quotes, or newlines")
 	}
 	return label, nil
 }
 
 func ValidatePassword(password string) (string, error) {
 	if strings.ContainsAny(password, "\r\n\x00") {
-		return "", newAdminErr("密码不能包含换行或控制字符")
+		return "", newAdminErr("password cannot contain newlines or null bytes")
 	}
 	if len(password) < MinPasswordLen {
-		return "", newAdminErr(fmt.Sprintf("密码长度至少 %d 位", MinPasswordLen))
+		return "", newAdminErr(fmt.Sprintf("password must be at least %d characters", MinPasswordLen))
 	}
 	return password, nil
 }
@@ -225,7 +225,7 @@ func AddEnvUser(envPath, username, label, password string) (auth.SessionInfo, er
 	users := ParseUsersFromEnvContent(content)
 	for _, u := range users {
 		if u.ID == id {
-			return auth.SessionInfo{}, newAdminErr(fmt.Sprintf("账号 %q 已存在；如需改密请运行 passwd", id))
+			return auth.SessionInfo{}, newAdminErr(fmt.Sprintf("user %q already exists; use passwd to rotate its password", id))
 		}
 	}
 	hash, err := auth.HashPassword(cleanPass)
@@ -264,7 +264,7 @@ func UpdateEnvUserPassword(envPath, username, password string) (auth.SessionInfo
 		}
 	}
 	if idx < 0 {
-		return auth.SessionInfo{}, newAdminErr(fmt.Sprintf("账号 %q 不存在", id))
+		return auth.SessionInfo{}, newAdminErr(fmt.Sprintf("user %q does not exist", id))
 	}
 	hash, err := auth.HashPassword(cleanPass)
 	if err != nil {
@@ -302,7 +302,7 @@ func RenameEnvUserLabel(envPath, username, newLabel string) (auth.SessionInfo, e
 		}
 	}
 	if idx < 0 {
-		return auth.SessionInfo{}, newAdminErr(fmt.Sprintf("账号 %q 不存在", id))
+		return auth.SessionInfo{}, newAdminErr(fmt.Sprintf("user %q does not exist", id))
 	}
 	users[idx].Label = cleanLabel
 	if err := WriteEnvFileAtomic(envPath, finalizeEnvContent(content, users)); err != nil {
@@ -335,10 +335,10 @@ func RemoveEnvUser(envPath, username string) (auth.SessionInfo, error) {
 		}
 	}
 	if target == nil {
-		return auth.SessionInfo{}, newAdminErr(fmt.Sprintf("账号 %q 不存在", id))
+		return auth.SessionInfo{}, newAdminErr(fmt.Sprintf("user %q does not exist", id))
 	}
 	if len(users) <= 1 {
-		return auth.SessionInfo{}, newAdminErr("禁止删除最后一个账号：清空 AUTH_USERS 会导致公网鉴权关闭")
+		return auth.SessionInfo{}, newAdminErr("cannot remove the last remaining user: clearing AUTH_USERS would disable authentication")
 	}
 	tokens := ParseTokensFromEnvContent(content)
 	if len(tokens) > 0 {

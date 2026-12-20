@@ -10,6 +10,7 @@ import {
   refreshDemoStarterForLocale,
   resetDemoSandbox,
 } from "../src/api/demoSandbox.js";
+import { isUntouchedDemoStarter, makeFreshDemoState } from "../src/api/demoStorage.js";
 
 function boxesOverlap(
   a: { x: number; y: number; w: number; h: number },
@@ -129,5 +130,36 @@ describe("demoSandbox runtime", () => {
 
     exitDemoMode({ updateUrl: false });
     expect(isDemoMode()).toBe(false);
+  });
+
+  it("includes two localized showcase boards in standalone demo mode", () => {
+    const enState = makeFreshDemoState("en", true);
+    expect(enState.order).toEqual(["demo-starter", "demo-launch", "demo-agent"]);
+    expect(enState.activeBoardId).toBe("demo-starter");
+    expect(enState.boards["demo-launch"].name).toBe("Product Launch · v1.0");
+    expect(enState.boards["demo-agent"].name).toBe("AI Agent · Auth Refactor");
+    expect(enState.boards["demo-launch"].root.nodes.length).toBeGreaterThanOrEqual(6);
+    expect(enState.boards["demo-agent"].root.frames?.length).toBe(3);
+    expect(isUntouchedDemoStarter(enState)).toBe(true);
+
+    const zhState = makeFreshDemoState("zh-CN", true);
+    expect(zhState.boards["demo-launch"].name).toBe("版本发布作战图");
+    expect(zhState.boards["demo-agent"].name).toBe("AI 协同 · 鉴权改造");
+    expect(isUntouchedDemoStarter(zhState)).toBe(true);
+
+    for (const state of [enState, zhState]) {
+      for (const id of ["demo-launch", "demo-agent"]) {
+        const nodes = state.boards[id].root.nodes;
+        const boxes = nodes.map((n) => ({ id: n.id, ...estimateCardBox(n) }));
+        for (let i = 0; i < boxes.length; i++) {
+          for (let j = i + 1; j < boxes.length; j++) {
+            expect(
+              boxesOverlap(boxes[i], boxes[j]),
+              `${id} overlap between ${boxes[i].id} and ${boxes[j].id}`
+            ).toBe(false);
+          }
+        }
+      }
+    }
   });
 });

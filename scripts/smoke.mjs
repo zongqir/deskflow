@@ -358,6 +358,28 @@ async function main() {
     const aiStatus = JSON.parse(runDeskCli(["status", aiCreated.id, "--json"], cliEnv));
     assert.equal(aiStatus.rev, 3);
 
+    // Verify bin/desk-cli works cleanly even when `argc` is absent from PATH
+    const nodeBinDir = path.dirname(process.execPath);
+    const argcLookup = spawnSync("which", ["argc"], { encoding: "utf8" });
+    const argcDir = argcLookup.status === 0 ? path.dirname(argcLookup.stdout.trim()) : "";
+    const noArgcPath = (process.env.PATH || "")
+      .split(path.delimiter)
+      .filter((dir) => dir && dir !== argcDir)
+      .concat([nodeBinDir])
+      .join(path.delimiter);
+    const noArgcHelp = execFileSync(CLI_WRAPPER, ["--help"], {
+      env: { ...cliEnv, PATH: noArgcPath, DESKFLOW_LOCALE: "en" },
+      encoding: "utf8",
+    });
+    assert.ok(noArgcHelp.includes("desk-cli") && noArgcHelp.includes("Global flags:"), "bin/desk-cli --help failed without argc");
+    const noArgcStatus = JSON.parse(
+      execFileSync(CLI_WRAPPER, ["--url", baseUrl, "status", aiCreated.id, "--json"], {
+        env: { ...cliEnv, PATH: noArgcPath },
+        encoding: "utf8",
+      })
+    );
+    assert.equal(noArgcStatus.rev, 3, "bin/desk-cli global flag + status failed without argc");
+
     const aiMapRaw = runDeskCli(["map", aiCreated.id, "--json"], cliEnv);
     const aiExportRaw = runDeskCli(["export", aiCreated.id, "--json"], cliEnv);
     for (const [label, rawText] of [["map", aiMapRaw], ["export", aiExportRaw]]) {

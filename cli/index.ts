@@ -51,44 +51,54 @@ function splitCsvFlag(val: string | boolean | undefined): string[] {
     .filter(Boolean);
 }
 
+function formatCliHelp(locale: "zh-CN" | "en"): string {
+  const header =
+    locale === "zh-CN"
+      ? ["desk-cli — DeskFlow AI 语义画布编译、校验与渐进读写 CLI", "子命令:"]
+      : ["desk-cli — DeskFlow AI semantic canvas compiler, validator, and patch CLI", "Commands:"];
+  const globalNote =
+    locale === "zh-CN"
+      ? ["全局参数: [--url <URL>] [--token <dfk_...>] [--config <PATH>] [--json] [-h|--help]"]
+      : ["Global flags: [--url <URL>] [--token <dfk_...>] [--config <PATH>] [--json] [-h|--help]"];
+  return [
+    ...header,
+    "  auth --token <dfk_...> [--url ...] [--public-url ...] [--no-verify] [--json]",
+    "  list [--archived] [--json]",
+    "  status <boardId> [--json]",
+    "  map <boardId> [--max-depth N] [--json]",
+    "  export <boardId> [--path a/b] [--expand n1,n2] [--max-nodes 25] [--diff] [--include-done] [--no-auto-inline] [--json]",
+    "  query <boardId> [--orb fuzzy,core] [--changed] [--urgent] [--text kw] [--json]",
+    "  validate <file|-> [--strict] [--json]",
+    "  create <file|-> [--activate] [--json]",
+    "  patch <boardId> [--ops <file|->] [--expected-rev N] [--node <id> --path a/b --orb ... --md ... --append-md ...] [--json]",
+    "  archive <boardId> [--undo] [--json]",
+    "  triage [--json]",
+    "  snapshots <boardId> [--json]",
+    "  restore <boardId> <snapId> [--json]",
+    "  trash [--restore <trashId>] [--json]",
+    "  duplicate <boardId> [--as-template] [--json]",
+    "  import <file.json|file.zip|-> [--json]",
+    "  backup [--out <file.zip>] [--json]",
+    "  search <query> [--json]",
+    "  transfer <srcBoardId> --to <dstBoardId> --nodes <id1,id2> [--path a/b] [--json]",
+    "  doctor [--json]",
+    "  snapshot <boardId> --out <file.png> [--viewport desktop|mobile] [--json]",
+    ...globalNote,
+  ].join("\n") + "\n";
+}
+
 async function main() {
-  const [cmd, ...rest] = process.argv.slice(2);
-  if (!cmd || cmd === "-h" || cmd === "--help" || cmd === "help") {
-    process.stdout.write(
-      [
-        "desk-cli — DeskFlow AI 语义画布编译、校验与渐进读写 CLI",
-        "子命令:",
-        "  auth --token <dfk_...> [--url ...] [--public-url ...] [--no-verify] [--json]",
-        "  list [--archived] [--json]",
-        "  status <boardId> [--json]",
-        "  map <boardId> [--max-depth N] [--json]",
-        "  export <boardId> [--path a/b] [--expand n1,n2] [--max-nodes 25] [--diff] [--include-done] [--no-auto-inline] [--json]",
-        "  query <boardId> [--orb fuzzy,core] [--changed] [--urgent] [--text kw] [--json]",
-        "  validate <file|-> [--strict] [--json]",
-        "  create <file|-> [--activate] [--json]",
-        "  patch <boardId> [--ops <file|->] [--expected-rev N] [--node <id> --path a/b --orb ... --md ... --append-md ...] [--json]",
-        "  archive <boardId> [--undo] [--json]",
-        "  triage [--json]",
-        "  snapshots <boardId> [--json]",
-        "  restore <boardId> <snapId> [--json]",
-        "  trash [--restore <trashId>] [--json]",
-        "  duplicate <boardId> [--as-template] [--json]",
-        "  import <file.json|file.zip|-> [--json]",
-        "  backup [--out <file.zip>] [--json]",
-        "  search <query> [--json]",
-        "  transfer <srcBoardId> --to <dstBoardId> --nodes <id1,id2> [--path a/b] [--json]",
-        "  doctor [--json]",
-        "  snapshot <boardId> --out <file.png> [--viewport desktop|mobile] [--json]",
-      ].join("\n") + "\n"
-    );
+  const locale = resolveCliLocale();
+  const { positional: rawPositional, flags } = parseCliArgs(process.argv.slice(2));
+  const [cmd, ...positional] = rawPositional;
+  if (!cmd || cmd === "help" || flags.help) {
+    process.stdout.write(formatCliHelp(locale));
     return;
   }
 
-  const locale = resolveCliLocale();
   await loadLocaleMessages(locale);
   setLocale(locale);
 
-  const { positional, flags } = parseCliArgs(rest);
   const asJson = Boolean(flags.json);
   const cfg = loadCliConfig({
     url: typeof flags.url === "string" ? flags.url : undefined,
@@ -101,13 +111,21 @@ async function main() {
   switch (cmd) {
     case "auth": {
       if (!cfg.token) {
-        throw new Error("auth requires --token <dfk_...> (可在 DeskFlow 抽屉左下角「API 密钥」一键生成)");
+        throw new Error(
+          locale === "zh-CN"
+            ? "auth 需要 --token <dfk_...>（可在 DeskFlow 抽屉左下角「API 密钥」一键生成）"
+            : "auth requires --token <dfk_...> (mint one in DeskFlow drawer -> API Tokens)"
+        );
       }
       let user: { id: string; label: string } | null = null;
       if (!flags["no-verify"]) {
         const me = await client.authMe();
         if (me.authEnabled && !me.authenticated) {
-          throw new Error("Token 校验失败（401），请确认密钥未被吊销且服务地址正确");
+          throw new Error(
+            locale === "zh-CN"
+              ? "Token 校验失败（401），请确认密钥未被吊销且服务地址正确"
+              : "Token verification failed (401); check that the token is active and --url is correct"
+          );
         }
         user = me.user;
       }
