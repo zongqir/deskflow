@@ -3,6 +3,7 @@ import { isDeadlineUrgent } from "../../shared/deadline.js";
 import { t } from "../../shared/i18n/index.js";
 import { summarizeUntitledStageFrame } from "./frameTree.js";
 import { collectAllLayerEdges } from "./layerGeometry.js";
+import { partitionLayerFramesForOutline } from "./outlineCommon.js";
 
 export type MobileLens = "outline" | "focus" | "stage";
 
@@ -375,31 +376,22 @@ export function buildMobileOutline(
 
   if (lens === "stage" && summary.hasFrames && layer.frames) {
     const groups: OutlineGroup[] = [];
-    const assigned = new Set<string>();
-    const spatialSort = (a: (typeof layer.frames)[number], b: (typeof layer.frames)[number]) =>
-      Math.abs(a.y - b.y) > 24 ? a.y - b.y : a.x - b.x;
-    const frameIds = new Set(layer.frames.map((f) => f.id));
-    const collectFrameCards = (f: (typeof layer.frames)[number]) => {
-      const inside = activeNodes.filter((n) => !assigned.has(n.id) && n.frameId === f.id);
-      inside.forEach((n) => assigned.add(n.id));
-      return inside;
-    };
-    const rootFrames = layer.frames.filter((f) => !f.parentFrameId || !frameIds.has(f.parentFrameId)).sort(spatialSort);
+    const { rootFrames, childFramesByParent, nodesByFrame, unframed } =
+      partitionLayerFramesForOutline(layer, activeNodes);
     for (const rf of rootFrames) {
-      const childFrames = layer.frames.filter((cf) => cf.parentFrameId === rf.id).sort(spatialSort);
+      const childFrames = childFramesByParent.get(rf.id) ?? [];
       const childGroups: OutlineGroup[] = [];
       for (const cf of childFrames) {
-        const cInside = collectFrameCards(cf);
+        const cInside = nodesByFrame.get(cf.id) ?? [];
         if (cInside.length > 0) childGroups.push({ ...projectStageGroup(`stage-${cf.id}`, summarizeUntitledStageFrame(cf, cInside), cInside, allEdges, cf.tint), stageDepth: 1 });
       }
-      const rInside = collectFrameCards(rf);
+      const rInside = nodesByFrame.get(rf.id) ?? [];
       if (rInside.length > 0 || childGroups.length > 0) {
         groups.push({ ...projectStageGroup(`stage-${rf.id}`, summarizeUntitledStageFrame(rf, rInside), rInside, allEdges, rf.tint), stageDepth: 0 });
         groups.push(...childGroups);
       }
     }
-    const ungrouped = activeNodes.filter((n) => !assigned.has(n.id));
-    if (ungrouped.length > 0) groups.push(projectStageGroup("stage-ungrouped", t("outline.groupUngrouped"), ungrouped, allEdges));
+    if (unframed.length > 0) groups.push(projectStageGroup("stage-ungrouped", t("outline.groupUngrouped"), unframed, allEdges));
     return { summary, groups, doneNodes };
   }
 

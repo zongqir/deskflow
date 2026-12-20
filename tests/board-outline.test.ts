@@ -7,6 +7,7 @@ import {
   filterVisibleOutlineRows,
   resolveActiveOutlinePreset,
 } from "../src/domain/boardOutline.js";
+import { buildMobileOutline } from "../src/domain/mobileOutline.js";
 import {
   computeCameraGlideDuration,
   computeMacroFrameTitleScale,
@@ -199,6 +200,38 @@ describe("buildBoardOutline", () => {
     const initial = computeInitialOutlineCollapsed(dense);
     expect(resolveActiveOutlinePreset(dense, initial)).toBe("skeleton");
     expect(filterVisibleOutlineRows(dense.rows, initial).map((r) => r.nodeId)).toEqual(["root"]);
+  });
+
+  it("shares identical StageFrame reading order and explicit-only membership with mobile stage lens", () => {
+    const frames: StageFrame[] = [
+      { id: "f-right", title: "右侧同带框", x: 520, y: 75, w: 260, h: 180 },
+      { id: "f-left", title: "左侧同带框", x: 20, y: 10, w: 260, h: 180 },
+      { id: "f-child", title: "内嵌子框", x: 40, y: 60, w: 180, h: 100, parentFrameId: "f-left" },
+      { id: "f-next-row", title: "次行框", x: 10, y: 360, w: 260, h: 180 },
+    ];
+    const nodes: CardNode[] = [
+      makeCard("n-left", { title: "左卡", frameId: "f-left", x: 30, y: 20 }),
+      makeCard("n-child", { title: "子卡", frameId: "f-child", x: 60, y: 80 }),
+      makeCard("n-right", { title: "右卡", frameId: "f-right", x: 540, y: 90 }),
+      makeCard("n-row2", { title: "次行卡", frameId: "f-next-row", x: 20, y: 380 }),
+      // Geometrically inside f-right without explicit frameId -> must land in unframed on BOTH views
+      makeCard("n-free", { title: "未显式归属", x: 560, y: 120 }),
+    ];
+    const board = makeBoard(nodes, [], frames);
+
+    const desktop = buildBoardOutline(board, FIXED_NOW);
+    const desktopStageTitles = desktop.rows
+      .filter((r) => r.kind === "stage")
+      .map((r) => r.title);
+    const mobile = buildMobileOutline(board.root, "stage", FIXED_NOW);
+    const mobileStageTitles = mobile.groups.map((g) => g.title);
+
+    // Expect identical band-ordered stage sequence: f-left -> f-child -> f-right -> f-next-row -> unframed
+    expect(desktopStageTitles).toEqual(["左侧同带框", "内嵌子框", "右侧同带框", "次行框", "Free canvas"]);
+    expect(mobileStageTitles).toEqual(["左侧同带框", "内嵌子框", "右侧同带框", "次行框", "Ungrouped"]);
+
+    expect(desktop.rows.find((r) => r.nodeId === "n-free")?.parentRowId).toBe("unframed:");
+    expect(mobile.groups.at(-1)?.rows.map((r) => r.node.id)).toEqual(["n-free"]);
   });
 });
 

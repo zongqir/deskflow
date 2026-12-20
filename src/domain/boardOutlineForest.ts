@@ -1,4 +1,4 @@
-import type { CanvasLayer, CardNode, EdgeItem, StageFrame, Weight } from "../../shared/types.js";
+import type { CanvasLayer, CardNode, EdgeItem, Weight } from "../../shared/types.js";
 import { t } from "../../shared/i18n/index.js";
 import { bySpatialOrder } from "./mobileOutline.js";
 
@@ -33,16 +33,6 @@ export function makeOutlineCardKey(path: readonly string[], nodeId: string): str
 export function outlineCardLabel(node: CardNode): string {
   const txt = node.title.trim();
   return txt.length > 0 ? txt : t("common.untitledCard");
-}
-
-export function sortFramesSpatial(frames: readonly StageFrame[]): StageFrame[] {
-  return [...frames].sort((a, b) => {
-    const rowBandA = Math.round(a.y / 180);
-    const rowBandB = Math.round(b.y / 180);
-    if (rowBandA !== rowBandB) return rowBandA - rowBandB;
-    if (Math.abs(a.x - b.x) > 12) return a.x - b.x;
-    return a.y !== b.y ? a.y - b.y : a.id.localeCompare(b.id);
-  });
 }
 
 export function countActiveInLayer(layer: CanvasLayer, depth = 0): number {

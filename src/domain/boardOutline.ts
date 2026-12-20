@@ -9,6 +9,7 @@ import type {
 import { resolveCardDeadlineView, type DeadlineUrgency } from "../../shared/deadline.js";
 import { t } from "../../shared/i18n/index.js";
 import { summarizeUntitledStageFrame } from "./frameTree.js";
+import { partitionLayerFramesForOutline } from "./outlineCommon.js";
 import {
   buildForestForSubset,
   collectLayerDoneItems,
@@ -16,7 +17,6 @@ import {
   makeOutlineCardKey,
   MAX_OUTLINE_DEPTH,
   outlineCardLabel,
-  sortFramesSpatial,
   type BoardOutlineDoneItem,
   type BoardOutlineRef,
   type ForestItem,
@@ -235,33 +235,15 @@ function emitLayer(
     return count;
   };
 
-  const frames = sortFramesSpatial(layer.frames ?? []);
+  const {
+    frames,
+    rootFrames,
+    childFramesByParent,
+    nodesByFrame: byFrame,
+    unframed,
+  } = partitionLayerFramesForOutline(layer);
   if (frames.length === 0) {
     return emitSubset(layer.nodes, depth, parentRowId, ancestorRowIds, trail, defaultOrigin);
-  }
-
-  const validFrameIds = new Set(frames.map((f) => f.id));
-  const byFrame = new Map<string, CardNode[]>();
-  for (const f of frames) byFrame.set(f.id, []);
-  const unframed: CardNode[] = [];
-  for (const n of layer.nodes) {
-    if (n.frameId && validFrameIds.has(n.frameId)) {
-      byFrame.get(n.frameId)!.push(n);
-    } else {
-      unframed.push(n);
-    }
-  }
-
-  const childFramesByParent = new Map<string, typeof frames>();
-  const rootFrames: typeof frames = [];
-  for (const frame of frames) {
-    if (frame.parentFrameId && validFrameIds.has(frame.parentFrameId)) {
-      const list = childFramesByParent.get(frame.parentFrameId);
-      if (list) list.push(frame);
-      else childFramesByParent.set(frame.parentFrameId, [frame]);
-    } else {
-      rootFrames.push(frame);
-    }
   }
 
   let totalEmitted = 0;

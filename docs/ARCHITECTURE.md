@@ -19,14 +19,14 @@ flowchart LR
 
   subgraph cluster_domain ["src/domain/ 纯前端领域层（无 React / DOM）"]
     D1["layerTree · orbMutations · causalGraph · topology · boardExecution"]
-    D2["branchLayout · growthCollision · autoLayout (elkjs)"]
-    D3["coordinates · edgeRouting · wheelPhysics · 语义缩放 LOD"]
+    D2["scopedCollision · frameMembership · branchLayout · growthCollision · autoLayout (elkjs)"]
+    D3["outlineCommon · boardOutline · mobileOutline · coordinates · edgeRouting · 语义缩放 LOD"]
     D4["offlineCache & offlineIdb & boardMerge · IDB 离线镜像与三方合并"]
   end
 
   subgraph cluster_state ["src/api & store & hooks 状态与同步层"]
     H1["src/api/client.ts · 唯一强类型 HTTP 客户端"]
-    H2["src/store/useBoardStore.ts · Zustand + Zundo Undo/Redo"]
+    H2["useBoardStore (Zustand+Zundo) · useWorkspaceUiStore · useUiTransientStore"]
     H3["useAuthSession · useBoardSync · useBoardCrud · useAiGenerate"]
     H4["useCardActions · useFlowActions · useViewActions · 快捷键"]
   end
@@ -84,9 +84,9 @@ flowchart LR
 
 ## 4. 画布坐标与布局模型
 
-- **单轨左上角坐标与通用膨胀避让**：全栈统一为 `schemaVersion: 2` 左上角 `(x, y)` 世界坐标与单轨 `layer.edges` 边模型（仅 `frameId` 表达阶段底框归属，历史 v1 中心点与旧 `parentId` 由 `migrateBoardToV2` 无损迁移）；实时宽高由 `InfiniteCanvas` 的增量 `ResizeObserver` 测定，编辑态尺寸增长由 `growthCollision.ts`（`resolveGrowthCollisions`）跨纯树、多父 DAG 与阶段底框统一做 AABB 推让。
-- **拖拽 60fps 零全树重渲染热路径**：单卡/多选卡片及阶段底框拖拽期间通过 `src/canvas/liveDragDom.ts` 预缓存受拖拽节点 DOM 与关联 SVG 边，在 `requestAnimationFrame` 内直接应用合成层 `translate3d`、仅重算关联边路径并直写吸附参考线，松手提交前同步清零 `transform` 写回终态坐标（零 1 帧回弹、拖拽外零 `will-change` 残留）。
-- **拓扑前沿透镜、双端跨盘分诊、2 层嵌套底框与四档语义缩放及跨盘传送门**：`topology.ts` 与 `boardExecution.ts` 实现单轨实线阻塞判定、Plan 2B 纯分类总根自动识别、递归子画布穿透（叶子防重复）与高信号阀门 3-V1；Go 后端 `GET /api/triage`（`internal/storage/triage.go`）提供跨盘同源分诊真源，由桌面右侧可收起 `ExecutionPanel`（「总览 | 推进 | 全空间」）与手机清单页 `MobileWorkspaceTriage`（「全空间」）共同消费；`StageFrame` 支持显式 2 层嵌套（`parentFrameId`）与方案 A1 手动折叠（`collapsed`），`useCanvasLiveViewport` + `stageOverview.ts` 在缩放热路径按四档互斥迟滞区间（`detail` / `macro` / `stage` / `zone`）零 CLS 切换 `data-zoom-lod` 并由同一套 LCA 代理边引擎聚合跨阶段连线；跨盘活传送门（`CardNode.portal`）仅持单真源只读投影，由后端 `GET /api/boards/{id}/relations`（`internal/storage/relations.go`）与离线兜底派生双向反链与回收站复原状态。
+- **单轨左上角坐标与通用膨胀避让**：全栈统一为 `schemaVersion: 2` 左上角 `(x, y)` 世界坐标、单轨 `layer.edges` 边模型与显式 `frameId` 阶段底框归属（历史 v1 中心点、旧 `parentId` 与零显式 `frameId` 旧层由 `boardMigration.ts` 仅在迁移入口一次性物化，运行时零空间猜测回退）；实时宽高由 `InfiniteCanvas` 的增量 `ResizeObserver` 测定，碰撞避让统一收敛于 `scopedCollision.ts` + `growthCollision.ts`（跨纯树、多父 DAG 与两层嵌套阶段底框统一做作用域 frontier AABB 推让与容器外扩传播），底框成员与嵌套父子同步统一由 `frameMembership.ts` 维护。
+- **单一工作区 UI 状态源与拖拽 60fps 热路径**：选区（`selectedIds` / `selectedFrameIds`）、编辑态、聚焦透镜、浮层弹窗与 Toast 统一收口于 `src/store/useWorkspaceUiStore.ts`（消除跨层 prop-drilling 与双轨选区竞态）；单卡/多选卡片及阶段底框拖拽通过 `CanvasRuntimeState` 单一 `runtimeRef`、`collectHybridCarrySnapshot`、`computeSingleEdgeGeometry` 与 `src/canvas/liveDragDom.ts` 预缓存受拖拽节点 DOM 与关联 SVG 边，在 `requestAnimationFrame` 内直接应用合成层 `translate3d`、仅重算关联边路径并直写吸附参考线，松手提交前同步清零 `transform` 写回终态坐标（零 1 帧回弹、拖拽外零 `will-change` 残留）。
+- **拓扑前沿透镜、双端同源大纲、跨盘分诊、2 层嵌套底框与四档语义缩放及跨盘传送门**：`topology.ts` 与 `boardExecution.ts` 实现单轨实线阻塞判定、Plan 2B 纯分类总根自动识别、递归子画布穿透（叶子防重复）与高信号阀门 3-V1；桌面与手机阶段大纲统一复用 `outlineCommon.ts`（`sortFramesSpatial` 与 `partitionLayerFramesForOutline`）保证排序与显式 `frameId` 分区完全同源；Go 后端 `GET /api/triage`（`internal/storage/triage.go`）提供跨盘同源分诊真源，由桌面右侧可收起 `ExecutionPanel`（「总览 | 推进 | 全空间」）与手机清单页 `MobileWorkspaceTriage`（「全空间」）共同消费；`StageFrame` 支持显式 2 层嵌套（`parentFrameId`）与方案 A1 手动折叠（`collapsed`），`useCanvasLiveViewport` + `stageOverview.ts` 在缩放热路径按四档互斥迟滞区间（`detail` / `macro` / `stage` / `zone`）零 CLS 切换 `data-zoom-lod` 并由同一套 LCA 代理边引擎聚合跨阶段连线；跨盘活传送门（`CardNode.portal`）仅持单真源只读投影，由后端 `GET /api/boards/{id}/relations`（`internal/storage/relations.go`）与离线兜底派生双向反链与回收站复原状态。
 - `Tab` / `Shift+Tab` / `Enter` 与卡片左右端口轻点/拖空白扩展分支走 `branchLayout.ts`（`appendBalancedChild` / `spawnChildAtPort`）：支持左右双向平衡生长与方向继承（左侧子卡续按 `Tab`/`Enter` 自动保持向左；右支左缘对齐、左支右缘对齐），按真实子树包围盒布局并向上冒泡及跨树级联避让。
 - 一键“整理”（顶栏「整理」或框选浮条「局部整理」）走 `autoLayout.ts` + `elkLayout.ts` + `treeLayout.ts` + `layoutComponents.ts`：纯单根树支持单侧（左/右）及双侧保边对称排布，多阶段跨底框流程与一般多父 DAG/环通过按需懒加载的 `elkjs` 分层排布，零散卡片网格归拢并重新贴合阶段底框。
 - **AI 语义画布协同层与画布级预览审批**：Go 后端支持静态环境变量 Token 与每用户零重启 `data/users/<userId>/tokens.json`（`0600` 仅存 SHA-256 哈希，由浏览器 Cookie 专属 `/api/auth/tokens` 与抽屉左下角懒加载 `TokenModal` 管理）、纯包 `internal/aiplan/` 校验与轻 Markdown 编译、`POST /api/boards/from-plan`、节点级 `PATCH /api/boards/{id}/ops` 与轻量 `GET /api/boards/{id}/meta`；Web 端增量「融入当前画布」完成后先在画布上以新增/更新卡片环高亮预览并弹出 `AiPatchReviewBar`（「接受融入 / 放弃」），确认后按单步可撤销落盘并归档溯源；本机 `bin/desk-cli`（`argc` + `cli/` 打包为 `dist-cli/desk-cli.mjs`）提供 `auth` 一键绑定、YAML/简写边编译、全树穿透 Diff、渐进式多层子画布展开（`map` / `export` / `query`）与单并发锁 CDP `snapshot`，配 `skill/SKILL.md` 薄协议供外部 CLI Agent 协同。
