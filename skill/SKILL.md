@@ -12,12 +12,14 @@ All validation, light-Markdown compilation, multi-stage layout, and API writes g
 ## 0. Three-Step Setup (First Run)
 
 1. **Mint an API Token**: open DeskFlow -> top-left drawer -> bottom-left **API Tokens** -> create and copy `dfk_...` (or run `desk-flow token add --user alice --label agent`).
-2. **Authenticate `desk-cli`** (Node.js 22+, zero runtime dependencies):
+2. **Download & authenticate `desk-cli`** (Node.js 22+, single file, zero runtime dependencies):
    ```bash
-   npx -y deskflow-cli auth --token dfk_xxx --url http://localhost:4321
-   # Or install globally: npm i -g deskflow-cli
+   mkdir -p ~/.local/bin
+   curl -fsSL https://github.com/zongqir/deskflow/releases/latest/download/desk-cli.mjs -o ~/.local/bin/desk-cli
+   chmod +x ~/.local/bin/desk-cli
+   desk-cli auth --token dfk_xxx --url http://localhost:4321
    ```
-   Alternatives: `./bin/desk-cli auth ...` inside the repo, or `node desk-cli.mjs auth ...` with the Release bundle.
+   Or run directly via `node desk-cli.mjs auth ...` (Windows/any shell) or `./bin/desk-cli auth ...` inside a cloned repo.
 3. **Install this skill into your coding agent**:
    ```bash
    mkdir -p ~/.claude/skills/desk-flow   # adjust path for Cursor / Codex / etc.
