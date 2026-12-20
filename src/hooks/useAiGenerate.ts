@@ -7,6 +7,7 @@ import { resolveLayerChain } from "../domain/index.js";
 import type { AiPatchReviewState } from "./aiJobApply.js";
 import type { AiComposeTarget } from "./useCanvasUiState.js";
 import { useAiPatchReview } from "./useAiPatchReview.js";
+import { useAiStatusSync } from "./useAiStatusSync.js";
 import {
   buildExpandNodeRequest,
   buildPatchLayerRequest,
@@ -269,82 +270,14 @@ export function useAiGenerate({
     (jobId: string, targetBoardId: string, targetPath: string[], delayMs?: number) => void
   >(() => {});
   pollJobByIdRef.current = pollJobById;
-  const consumedBootstrapSeqRef = useRef<number | null>(null);
 
-  const applyAiStatus = useCallback((res: AIStatusResponse) => {
-    setEnabled(Boolean(res.enabled));
-    setModel(res.model ?? "");
-    setDailyLimit(res.dailyLimit ?? 0);
-    setRemaining(res.remaining ?? 0);
-
-    for (const pj of res.pendingJobs ?? []) {
-      if (pj.status === "done" && pj.targetBoardId) {
-        unclaimedJobsRef.current.set(pj.id, pj);
-      } else if ((pj.status === "pending" || pj.status === "running") && !activeJobIdRef.current) {
-        busyRef.current = true;
-        setBusy(true);
-        setBusyStage(pj.stage ?? "generating");
-        setBusyMode(pj.mode);
-        setBusyBoardId(pj.targetBoardId ?? null);
-        setBusyPathKey(pathKey(pj.targetPath ?? []));
-        pollJobByIdRef.current(pj.id, pj.targetBoardId ?? "", pj.targetPath ?? [], 300);
-      }
-    }
-  }, []);
-
-  // Sync status & recover active/unclaimed jobs on login or page reload (skips request when seeded by /api/bootstrap)
-  useEffect(() => {
-    if (authState !== "ready" || isOffline) {
-      setEnabled(false);
-      return;
-    }
-    if (bootPending) return;
-    if (bootstrapStatus && typeof bootstrapSeq === "number" && consumedBootstrapSeqRef.current !== bootstrapSeq) {
-      consumedBootstrapSeqRef.current = bootstrapSeq;
-      applyAiStatus(bootstrapStatus);
-      return;
-    }
-    if (bootstrapStatus && typeof bootstrapSeq === "number" && consumedBootstrapSeqRef.current === bootstrapSeq) {
-      return;
-    }
-    let cancelled = false;
-    api
-      .aiStatus()
-      .then((res) => {
-        if (cancelled || unmountedRef.current) return;
-        applyAiStatus(res);
-      })
-      .catch(() => {
-        if (!cancelled && !unmountedRef.current) setEnabled(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [applyAiStatus, authState, bootPending, bootstrapSeq, bootstrapStatus, isOffline]);
-
-  // Auto-claim completed jobs whenever the user switches back to targetBoardId
-  useEffect(() => {
-    if (!boardId || authState !== "ready" || isOffline) return;
-    const match = Array.from(unclaimedJobsRef.current.values()).find(
-      (j) => j.targetBoardId === boardId && !j.claimed
-    );
-    if (!match) return;
-
-    let cancelled = false;
-    const hydrate = async () => {
-      const fullJob = match.result ? match : (await api.getAiJob(match.id)).job;
-      if (cancelled || unmountedRef.current) return;
-      await tryApplyJob(fullJob);
-    };
-    void hydrate().catch((err: unknown) => {
-      if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
-        unclaimedJobsRef.current.delete(match.id);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [authState, boardId, isOffline, tryApplyJob]);
+  useAiStatusSync({
+    authState, bootPending, bootstrapStatus, bootstrapSeq, isOffline, boardId,
+    activeJobIdRef, busyRef, unmountedRef, unclaimedJobsRef, pollJobByIdRef,
+    setEnabled, setModel, setDailyLimit, setRemaining,
+    setBusy, setBusyStage, setBusyMode, setBusyBoardId, setBusyPathKey,
+    tryApplyJob,
+  });
 
   const startJob = useCallback(
     async (req: AIStartJobRequest, targetBoardId: string, targetPath: string[]) => {
@@ -462,16 +395,6 @@ export function useAiGenerate({
       // Ignore cancel race if job already finished
     }
   }, [resetBusy]);
-
-  useEffect(() => {
-    const onProgress = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ jobId?: string; status?: string; stage?: string }>).detail;
-      if (!detail?.jobId || detail.jobId !== activeJobIdRef.current) return;
-      if (detail.stage) setBusyStage(detail.stage);
-    };
-    window.addEventListener("deskflow:ai-job-progress", onProgress);
-    return () => window.removeEventListener("deskflow:ai-job-progress", onProgress);
-  }, []);
 
   return {
     enabled, model, dailyLimit, remaining, busy, busyStage, busyMode, busyBoardId, busyPathKey, error,

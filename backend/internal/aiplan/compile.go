@@ -144,9 +144,10 @@ func ValidateAndCompile(plan Plan) (*CompileResult, error) {
 	}
 
 	globalIDs := make(map[string]bool)
-	stageMembers := make(map[string][]string)
-	usedFrameIDs := make(map[string]bool)
-	frameSeq := 0
+	stageState := &stageCompileState{
+		usedFrameIDs: make(map[string]bool),
+		stageMembers: make(map[string][]string),
+	}
 
 	var compileLayer func(layer PlanLayer, layerPath string, depth int) model.CanvasLayer
 	compileLayer = func(layer PlanLayer, layerPath string, depth int) model.CanvasLayer {
@@ -304,171 +305,7 @@ func ValidateAndCompile(plan Plan) (*CompileResult, error) {
 			}
 		}
 
-		childStageCount := make(map[string]int)
-		rawStageParent := make(map[string]string)
-		seenRawStageIDs := make(map[string]bool)
-		for i, st := range layer.Stages {
-			rawID := strings.TrimSpace(st.ID)
-			rawParent := strings.TrimSpace(st.Parent)
-			if rawID != "" {
-				if seenRawStageIDs[rawID] {
-					errs = append(errs, Issue{
-						Severity: "error",
-						Path:     fmt.Sprintf("%s.stages[%d].id", layerPath, i),
-						Message:  fmt.Sprintf("duplicate stage id %q", rawID),
-					})
-				} else {
-					seenRawStageIDs[rawID] = true
-					rawStageParent[rawID] = rawParent
-				}
-			}
-			if rawParent != "" {
-				childStageCount[rawParent]++
-			}
-		}
-
-		claimed := make(map[string]bool)
-		rawToFinalStageID := make(map[string]string, len(layer.Stages))
-		pendingParents := make([]struct {
-			idx    int
-			sp     string
-			parent string
-		}, 0)
-		for i, st := range layer.Stages {
-			sp := fmt.Sprintf("%s.stages[%d]", layerPath, i)
-			if len([]rune(st.Title)) > 240 {
-				errs = append(errs, Issue{Severity: "error", Path: sp + ".title", Message: "stage title exceeds 240 chars"})
-				continue
-			}
-			if !isValidTint(st.Tint) {
-				errs = append(errs, Issue{Severity: "error", Path: sp + ".tint", Message: fmt.Sprintf("invalid stage tint %q", st.Tint)})
-				continue
-			}
-			rawID := strings.TrimSpace(st.ID)
-			hasChildren := rawID != "" && childStageCount[rawID] > 0
-			if len(st.Nodes) == 0 && !hasChildren {
-				errs = append(errs, Issue{Severity: "error", Path: sp + ".nodes", Message: "stage requires at least one node id"})
-				continue
-			}
-			stageOK := true
-			for _, nid := range st.Nodes {
-				if !localIDs[nid] {
-					errs = append(errs, Issue{Severity: "error", Path: sp + ".nodes", Message: fmt.Sprintf("unknown stage node %q", nid)})
-					stageOK = false
-				} else if claimed[nid] {
-					errs = append(errs, Issue{Severity: "error", Path: sp + ".nodes", Message: fmt.Sprintf("node %q is assigned to multiple stages", nid)})
-					stageOK = false
-				} else {
-					claimed[nid] = true
-				}
-			}
-			if !stageOK {
-				continue
-			}
-
-			fid := rawID
-			if fid == "" {
-				for {
-					frameSeq++
-					cand := fmt.Sprintf("st-%d", frameSeq)
-					if !usedFrameIDs[cand] {
-						fid = cand
-						break
-					}
-				}
-			} else if !edgeIDRe.MatchString(fid) {
-				errs = append(errs, Issue{Severity: "error", Path: sp + ".id", Message: fmt.Sprintf("invalid stage id %q", fid)})
-				continue
-			} else if usedFrameIDs[fid] {
-				for {
-					frameSeq++
-					cand := fmt.Sprintf("%s-%d", fid, frameSeq)
-					if !usedFrameIDs[cand] {
-						fid = cand
-						break
-					}
-				}
-			}
-			usedFrameIDs[fid] = true
-			if rawID != "" {
-				rawToFinalStageID[rawID] = fid
-			}
-			if len(st.Nodes) > 0 {
-				stageMembers[fid] = append([]string(nil), st.Nodes...)
-			}
-			memberSet := make(map[string]bool, len(st.Nodes))
-			for _, nid := range st.Nodes {
-				memberSet[nid] = true
-			}
-			for ni := range out.Nodes {
-				if memberSet[out.Nodes[ni].ID] {
-					out.Nodes[ni].FrameID = fid
-				}
-			}
-
-			var rect Rect
-			if st.Rect != nil {
-				if !isFinite(st.Rect.X) || !isFinite(st.Rect.Y) || !isFinite(st.Rect.W) || !isFinite(st.Rect.H) || st.Rect.W <= 0 || st.Rect.H <= 0 {
-					errs = append(errs, Issue{Severity: "error", Path: sp + ".rect", Message: "invalid stage rect"})
-					continue
-				}
-				rect = *st.Rect
-			} else if len(st.Nodes) > 0 {
-				minX, maxX := math.Inf(1), math.Inf(-1)
-				minY, maxY := math.Inf(1), math.Inf(-1)
-				for _, nid := range st.Nodes {
-					p := nodeCoords[nid]
-					minX = math.Min(minX, p.X)
-					maxX = math.Max(maxX, p.X+220)
-					minY = math.Min(minY, p.Y)
-					maxY = math.Max(maxY, p.Y+80)
-				}
-				rect = Rect{
-					X: math.Round(minX - 28),
-					Y: math.Round(minY - 44),
-					W: math.Max(180, math.Round(maxX-minX+56)),
-					H: math.Max(110, math.Round(maxY-minY+68)),
-				}
-			} else {
-				rect = Rect{X: 0, Y: 0, W: 240, H: 140}
-			}
-
-			frameIdx := len(out.Frames)
-			out.Frames = append(out.Frames, model.StageFrame{
-				ID:        fid,
-				Title:     strings.TrimSpace(st.Title),
-				X:         rect.X,
-				Y:         rect.Y,
-				W:         rect.W,
-				H:         rect.H,
-				Tint:      st.Tint,
-				Collapsed: st.Collapsed,
-			})
-			if rawP := strings.TrimSpace(st.Parent); rawP != "" {
-				pendingParents = append(pendingParents, struct {
-					idx    int
-					sp     string
-					parent string
-				}{idx: frameIdx, sp: sp, parent: rawP})
-			}
-		}
-
-		for _, pp := range pendingParents {
-			finalParent, ok := rawToFinalStageID[pp.parent]
-			if !ok {
-				errs = append(errs, Issue{Severity: "error", Path: pp.sp + ".parent", Message: fmt.Sprintf("unknown parent stage %q", pp.parent)})
-				continue
-			}
-			if finalParent == out.Frames[pp.idx].ID {
-				errs = append(errs, Issue{Severity: "error", Path: pp.sp + ".parent", Message: fmt.Sprintf("stage %q cannot parent itself", pp.parent)})
-				continue
-			}
-			if rawStageParent[pp.parent] != "" {
-				errs = append(errs, Issue{Severity: "error", Path: pp.sp + ".parent", Message: fmt.Sprintf("stage nesting exceeds max depth 2 (parent %q already nested)", pp.parent)})
-				continue
-			}
-			out.Frames[pp.idx].ParentFrameID = finalParent
-		}
+		compileLayerStages(layer.Stages, layerPath, localIDs, nodeCoords, &out, stageState)
 
 		return out
 	}
@@ -478,6 +315,7 @@ func ValidateAndCompile(plan Plan) (*CompileResult, error) {
 		Edges:  plan.Edges,
 		Stages: plan.Stages,
 	}, "root", 0)
+	errs = append(errs, stageState.errs...)
 
 	if len(errs) > 0 {
 		return nil, &ValidationError{Issues: errs}
@@ -489,7 +327,7 @@ func ValidateAndCompile(plan Plan) (*CompileResult, error) {
 	return &CompileResult{
 		Name:         name,
 		Root:         root,
-		StageMembers: stageMembers,
+		StageMembers: stageState.stageMembers,
 		Warnings:     warns,
 	}, nil
 }

@@ -1,0 +1,180 @@
+/* Stage & Zone LOD: leaf frames (stage) and root outer zones (zone) become clickable architectural poster tiles */
+.df-stage[data-zoom-lod="stage"] .df-frame:is([data-has-children="false"], .is-folded) {
+  border-width: 1.25px;
+  --frame-surface-bd: var(--frame-lod-bd);
+  overflow: visible;
+}
+.df-stage[data-zoom-lod="zone"] .df-frame[data-depth="1"] {
+  opacity: 0 !important;
+  visibility: hidden;
+  pointer-events: none;
+}
+.df-stage[data-zoom-lod="zone"] .df-frame[data-depth="0"] {
+  border-width: 1.5px;
+  --frame-surface-bd: var(--frame-lod-bd);
+  overflow: visible;
+}
+.df-stage[data-zoom-lod="stage"] .df-frame:not(.tint-none)[data-has-children="false"]:not(.is-folded),
+.df-stage[data-zoom-lod="zone"] .df-frame:not(.tint-none)[data-depth="0"]:not(.is-folded) {
+  --frame-surface-bd: color-mix(in srgb, var(--frame-edge-hue) var(--frame-lod-tint-bd), transparent);
+}
+.df-stage[data-zoom-lod="stage"] .df-frame[data-has-children="false"]:not(.is-folded).has-blocked:not(.is-all-done),
+.df-stage[data-zoom-lod="zone"] .df-frame[data-depth="0"]:not(.is-folded).has-blocked:not(.is-all-done) {
+  border-color: var(--waiting-card-bd);
+}
+.df-stage[data-zoom-lod="stage"] .df-frame:is([data-has-children="false"], .is-folded) > :is(.df-frame-bar, .df-frame-folded-body, .df-frame-resize, .df-frame-edge),
+.df-stage[data-zoom-lod="zone"] .df-frame[data-depth="0"] > :is(.df-frame-bar, .df-frame-folded-body, .df-frame-resize, .df-frame-edge) {
+  opacity: 0;
+  pointer-events: none;
+}
+.df-stage[data-zoom-lod="stage"] .df-frame:is([data-has-children="false"], .is-folded) > .df-frame-poster,
+.df-stage[data-zoom-lod="zone"] .df-frame[data-depth="0"] > .df-frame-poster {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.df-stage[data-zoom-lod="stage"] .df-frame[data-has-children="false"]:not(.is-folded):has(> .df-frame-poster:hover),
+.df-stage[data-zoom-lod="zone"] .df-frame[data-depth="0"]:not(.is-folded):has(> .df-frame-poster:hover) {
+  border-color: var(--frame-surface-bd-hover);
+  box-shadow: var(--card-shadow);
+}
+.df-stage[data-zoom-lod="stage"] .df-frame[data-has-children="true"]:not(.is-folded) > .df-frame-bar {
+  padding: 5px 22px 0 22px;
+  align-items: flex-start;
+}
+.df-stage[data-zoom-lod="stage"] .df-frame[data-has-children="true"]:not(.is-folded) > .df-frame-bar .df-frame-title {
+  transform-origin: left top;
+  transform: scale(var(--macro-frame-scale, 2.55));
+  max-width: calc((100% - 32px) / var(--macro-frame-scale, 2.55));
+  color: color-mix(in srgb, var(--ink) 74%, var(--ink-muted));
+  font-weight: 600;
+}
+.df-stage[data-zoom-lod="stage"] .df-frame[data-has-children="true"]:not(.is-folded) > .df-frame-bar :is(.df-frame-fold, .df-frame-actions) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Folded frames in stage/zone LOD drop their outer box so the compact poster pill is the sole single-layer surface */
+.df-stage[data-zoom-lod="stage"] .df-frame.is-folded,
+.df-stage[data-zoom-lod="zone"] .df-frame.is-folded[data-depth="0"] {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.df-stage[data-zoom-lod="stage"] .df-frame.is-folded.has-blocked:not(.is-all-done) > .df-frame-poster .df-frame-poster-inner,
+.df-stage[data-zoom-lod="zone"] .df-frame.is-folded[data-depth="0"].has-blocked:not(.is-all-done) > .df-frame-poster .df-frame-poster-inner {
+  border-color: var(--waiting-card-bd);
+}
+.df-stage[data-zoom-lod="stage"] .df-frame.is-folded > .df-frame-poster:hover .df-frame-poster-inner,
+.df-stage[data-zoom-lod="zone"] .df-frame.is-folded[data-depth="0"] > .df-frame-poster:hover .df-frame-poster-inner {
+  border-color: var(--card-bd-hover);
+  box-shadow: var(--card-shadow-hover);
+}
+.df-stage[data-zoom-lod="stage"] .df-frame.is-folded:not(.tint-none) > .df-frame-poster:hover .df-frame-poster-inner,
+.df-stage[data-zoom-lod="zone"] .df-frame.is-folded[data-depth="0"]:not(.tint-none) > .df-frame-poster:hover .df-frame-poster-inner {
+  border-color: color-mix(in srgb, var(--frame-edge-hue) 34%, transparent);
+}
+
+/* ==================== Card Macro Title Overlay (Zero-CLS Compact Title Capsule) ==================== */
+.df-node-macro {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+.df-node-macro-inner {
+  width: 100%;
+  height: 100%;
+  padding: 4px 10px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.df-node.shape-decision .df-node-macro-inner { padding-left: 20px; padding-right: 20px; }
+.df-node-macro .df-glyph { margin-top: 0; flex-shrink: 0; }
+.df-node-macro-text {
+  min-width: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.24;
+  color: inherit;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+.df-node.w-1:not(.is-done) .df-node-macro-text { font-size: 15.5px; font-weight: 700; }
+
+/* Tall multi-line cards visually collapse into a tight title capsule centered in-place (0px DOM box shift) */
+.df-node[data-macro-compact="true"] .df-node-macro-inner {
+  width: fit-content;
+  max-width: 100%;
+  height: auto;
+  padding: 8px 14px;
+  border-radius: 12px;
+  justify-content: center;
+  text-align: center;
+  background: var(--card-surface);
+  border: 1px solid var(--card-bd);
+  box-shadow: var(--card-shadow);
+}
+.df-node[data-macro-compact="true"].shape-pill .df-node-macro-inner { border-radius: 999px; }
+.df-node[data-macro-compact="true"].w-1:not(.is-done) .df-node-macro-inner {
+  background: var(--core-surface);
+  border-color: var(--core-bd);
+  box-shadow: var(--core-shadow);
+  color: var(--core-ink);
+}
+.df-node[data-macro-compact="true"].w--1:not(.is-done) .df-node-macro-inner {
+  background: var(--recede-bg);
+  border-color: var(--recede-bd);
+  box-shadow: none;
+  color: var(--recede-ink);
+}
+.df-node[data-macro-compact="true"].f-active:not(.is-done) .df-node-macro-inner { border-color: var(--active-card-bd); }
+.df-node[data-macro-compact="true"].f-fuzzy:not(.is-done) .df-node-macro-inner {
+  border-style: dashed;
+  border-color: var(--fuzzy-bd);
+}
+.df-node[data-macro-compact="true"].f-waiting:not(.is-done) .df-node-macro-inner {
+  background: var(--waiting-card-bg);
+  border-color: var(--waiting-card-bd);
+}
+.df-node[data-macro-compact="true"].is-done .df-node-macro-inner {
+  background: var(--done-bg);
+  border-color: var(--done-bd);
+  box-shadow: none;
+}
+.df-node[data-macro-compact="true"]:is(.selected, .multi-selected, .orb-target, .drop-target, .is-spotlight-anchor) .df-node-macro-inner {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent), var(--card-shadow);
+}
+.df-stage[data-zoom-lod="macro"] .df-node[data-macro-compact="true"]:not(.editing),
+.df-stage:is([data-zoom-lod="stage"], [data-zoom-lod="zone"]) .df-node[data-in-frame="false"][data-macro-compact="true"]:not(.editing) {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  pointer-events: none;
+}
+.df-stage[data-zoom-lod="macro"] .df-node[data-macro-compact="true"]:not(.editing)::before,
+.df-stage:is([data-zoom-lod="stage"], [data-zoom-lod="zone"]) .df-node[data-in-frame="false"][data-macro-compact="true"]:not(.editing)::before {
+  opacity: 0;
+}
+.df-stage[data-zoom-lod="macro"] .df-node[data-macro-compact="true"]:not(.editing) .df-node-macro-inner,
+.df-stage:is([data-zoom-lod="stage"], [data-zoom-lod="zone"]) .df-node[data-in-frame="false"][data-macro-compact="true"]:not(.editing) .df-node-macro-inner {
+  pointer-events: auto;
+}
+.df-stage[data-zoom-lod="macro"] .df-node:not(.editing) .df-node-body,
+.df-stage[data-zoom-lod="macro"] .df-node:not(.editing) .df-node-foot { opacity: 0; }
+.df-stage[data-zoom-lod="macro"] .df-node:not(.editing) .df-node-macro { opacity: 1; }
+.df-stage[data-zoom-lod="macro"] .df-node.w--1:not(.selected):not(.editing) { opacity: 0.48; }
+.df-stage[data-zoom-lod="macro"] .df-node.is-done:not(.selected):not(.editing) { opacity: 0.42; }

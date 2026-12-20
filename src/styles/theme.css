@@ -4,6 +4,7 @@
 @import "./canvas.css";
 @import "./stage-frames.css";
 @import "./semantic-zoom.css";
+@import "./semantic-zoom-lod.css";
 @import "./cards.css";
 @import "./portals.css";
 @import "./prose.css";
@@ -15,6 +16,7 @@
 @import "./login.css";
 @import "./modals.css";
 @import "./mobile-chrome.css";
+@import "./mobile-quick-capture.css";
 @import "./mobile-list.css";
 @import "./mobile-canvas.css";
 @import "./ai-sources.css";
