@@ -1,6 +1,6 @@
 [English](README.md) | **简体中文**
 
-# DeskFlow
+# <img src="public/icon.svg" width="34" height="34" align="absmiddle" alt="DeskFlow icon" /> DeskFlow
 
 **把思维导图的键盘速度，放进一张自由白板——且不填一张表单。**
 

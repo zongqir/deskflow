@@ -1,6 +1,6 @@
 **English** | [简体中文](README.zh-CN.md)
 
-# DeskFlow
+# <img src="public/icon.svg" width="34" height="34" align="absmiddle" alt="DeskFlow icon" /> DeskFlow
 
 **Mind-map keyboard flow meets a freeform whiteboard — without a single form.**
 

@@ -1,16 +1,32 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <filter id="fuzzyBlur" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="8" />
-    </filter>
+    <linearGradient id="df-obsidian" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1f232c" />
+      <stop offset="100%" stop-color="#101218" />
+    </linearGradient>
+    <linearGradient id="df-card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#eef2f6" />
+    </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="116" fill="#f4f5f7" />
-  <rect x="28" y="28" width="456" height="456" rx="92" fill="none" stroke="#dfe3ea" stroke-width="6" />
-  <!-- Subtle spatial connection curve -->
-  <path d="M 156 276 C 218 276, 218 196, 276 196" fill="none" stroke="#c4c8d1" stroke-width="10" stroke-linecap="round" />
-  <path d="M 156 276 C 228 276, 228 332, 326 332" fill="none" stroke="#c4c8d1" stroke-width="10" stroke-linecap="round" />
-  <!-- Three signature matte optical tokens: Core graphite, Fuzzy amber, Clear emerald -->
-  <circle cx="152" cy="276" r="56" fill="#18191d" />
-  <circle cx="318" cy="196" r="46" fill="#d97706" opacity="0.92" filter="url(#fuzzyBlur)" />
-  <circle cx="352" cy="332" r="40" fill="#10b981" />
+
+  <!-- Obsidian surface (squircle for SVG/favicon contexts) -->
+  <rect data-bg="outer" width="512" height="512" rx="116" fill="url(#df-obsidian)" />
+  <rect data-bg="rim" x="8" y="8" width="496" height="496" rx="109" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="4" />
+
+  <!-- Seamless opaque branch connectors (zero overlap seam, zero ring bleed) -->
+  <path d="M 218 256 C 280 256, 274 172, 326 172" fill="none" stroke="#596273" stroke-width="26" stroke-linecap="round" />
+  <path d="M 218 256 C 280 256, 274 340, 322 340" fill="none" stroke="#596273" stroke-width="26" stroke-linecap="round" />
+
+  <!-- Left horizontal spatial card anchor + centered sky status dot -->
+  <rect x="88" y="201" width="138" height="110" rx="30" fill="url(#df-card)" />
+  <circle cx="157" cy="256" r="17" fill="#0ea5e9" />
+
+  <!-- Upper-right Active optical orb + sharp subtle halo ring -->
+  <circle cx="362" cy="172" r="56" fill="none" stroke="#38bdf8" stroke-opacity="0.28" stroke-width="8" />
+  <circle cx="362" cy="172" r="42" fill="#38bdf8" />
+
+  <!-- Lower-right Fuzzy optical ring-orb (opaque center mask, zero blur) -->
+  <circle cx="362" cy="340" r="34" fill="#171a22" />
+  <circle cx="362" cy="340" r="34" fill="#fbbf24" fill-opacity="0.16" stroke="#fbbf24" stroke-width="22" />
 </svg>

@@ -261,6 +261,7 @@ async function recordWorkflowGif(cdp, baseUrl, tmpDir, outGif) {
 
 async function renderSocialPreview(cdp, previewPngPath, outPath) {
   const imgB64 = fs.readFileSync(previewPngPath).toString("base64");
+  const iconB64 = fs.readFileSync(path.join(ROOT, "public/icon.svg")).toString("base64");
   const html = `<!doctype html>
 <html>
 <head>
@@ -282,7 +283,9 @@ async function renderSocialPreview(cdp, previewPngPath, outPath) {
     box-shadow: 0 2px 8px rgba(15,23,42,0.05);
   }
   .dot { width: 8px; height: 8px; border-radius: 999px; background: #0ea5e9; }
-  h1 { font-size: 62px; line-height: 1.03; letter-spacing: -0.04em; font-weight: 800; color: #0f172a; }
+  h1 { font-size: 60px; line-height: 1.03; letter-spacing: -0.04em; font-weight: 800; color: #0f172a; }
+  .brand-row { display: flex; align-items: center; gap: 16px; }
+  .brand-icon { width: 60px; height: 60px; border-radius: 14px; box-shadow: 0 8px 20px rgba(15,23,42,0.18); flex-shrink: 0; }
   p { font-size: 22px; line-height: 1.42; color: #475569; font-weight: 450; }
   .orbs { display: flex; gap: 12px; align-items: center; margin-top: 6px; }
   .orb {
@@ -303,7 +306,10 @@ async function renderSocialPreview(cdp, previewPngPath, outPath) {
 <body>
   <div class="left">
     <div class="badge"><span class="dot"></span>Open Source · MIT</div>
-    <h1>DeskFlow</h1>
+    <div class="brand-row">
+      <img class="brand-icon" src="data:image/svg+xml;base64,${iconB64}" alt="DeskFlow" />
+      <h1>DeskFlow</h1>
+    </div>
     <p>Mind-map keyboard flow meets freeform whiteboard — zero forms, optical status orbs, and single-binary Go self-hosting.</p>
     <div class="orbs">
       <span class="orb"><i style="background:#0f172a"></i>Core</span>
