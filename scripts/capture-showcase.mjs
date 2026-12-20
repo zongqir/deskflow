@@ -285,7 +285,7 @@ async function renderSocialPreview(cdp, previewPngPath, outPath) {
   .dot { width: 8px; height: 8px; border-radius: 999px; background: #0ea5e9; }
   h1 { font-size: 60px; line-height: 1.03; letter-spacing: -0.04em; font-weight: 800; color: #0f172a; }
   .brand-row { display: flex; align-items: center; gap: 16px; }
-  .brand-icon { width: 60px; height: 60px; border-radius: 14px; box-shadow: 0 8px 20px rgba(15,23,42,0.18); flex-shrink: 0; }
+  .brand-icon { width: 60px; height: 60px; border-radius: 14px; box-shadow: 0 6px 18px rgba(15,23,42,0.12), 0 1px 3px rgba(15,23,42,0.08); flex-shrink: 0; }
   p { font-size: 22px; line-height: 1.42; color: #475569; font-weight: 450; }
   .orbs { display: flex; gap: 12px; align-items: center; margin-top: 6px; }
   .orb {
@@ -334,9 +334,47 @@ async function renderSocialPreview(cdp, previewPngPath, outPath) {
   console.log(`[showcase] social-preview.png written`);
 }
 
+async function launchChrome(cdpPort, chromeProfile, windowSize) {
+  const chromeEnv = { ...process.env };
+  delete chromeEnv.DBUS_SESSION_BUS_ADDRESS;
+  const chrome = spawn(
+    findChromeBinary(),
+    ["--headless=new", "--no-sandbox", "--disable-gpu", "--no-proxy-server", `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${chromeProfile}`, `--window-size=${windowSize}`, "about:blank"],
+    { env: chromeEnv, stdio: "ignore" }
+  );
+  const targetsRes = await waitForHttp(`http://127.0.0.1:${cdpPort}/json/list`);
+  const pageTarget = (await targetsRes.json()).find((t) => t.type === "page");
+  const cdp = new CDPClient(pageTarget.webSocketDebuggerUrl);
+  await cdp.send("Page.enable");
+  await cdp.send("Runtime.enable");
+  await cdp.send("Network.enable");
+  return { chrome, cdp };
+}
+
 async function main() {
   for (const k of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]) {
     delete process.env[k];
+  }
+  if (process.argv.includes("--social-only")) {
+    const previewPath = path.join(ASSETS_DIR, "preview.png");
+    assert.ok(fs.existsSync(previewPath), "Missing docs/assets/preview.png; run full capture-showcase first.");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "df-social-"));
+    const chromeProfile = path.join(tmpDir, "chrome");
+    fs.mkdirSync(chromeProfile, { recursive: true });
+    let chrome = null;
+    let cdp = null;
+    try {
+      ({ chrome, cdp } = await launchChrome(await getFreePort(), chromeProfile, "1280,640"));
+      await renderSocialPreview(cdp, previewPath, path.join(ASSETS_DIR, "social-preview.png"));
+      assert.deepEqual(cdp.consoleErrors, [], `Console errors during social preview capture: ${JSON.stringify(cdp.consoleErrors)}`);
+      assert.deepEqual(cdp.pageErrors, [], `Page errors during social preview capture: ${JSON.stringify(cdp.pageErrors)}`);
+    } finally {
+      cdp?.close();
+      chrome?.kill("SIGTERM");
+      await sleep(250);
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+    return;
   }
   assert.ok(fs.existsSync(GO_BINARY), "Missing bin/desk-flow; run npm run build:ui first.");
   assert.ok(fs.existsSync(path.join(DIST_DIR, "index.html")), "Missing dist/index.html; run npm run build:ui first.");
@@ -376,29 +414,7 @@ async function main() {
     const enAgentId = await seedBoard(baseUrl, enAgent);
     const zhLaunchId = await seedBoard(baseUrl, zhLaunch);
 
-    const chromeEnv = { ...process.env };
-    delete chromeEnv.DBUS_SESSION_BUS_ADDRESS;
-    chrome = spawn(
-      findChromeBinary(),
-      [
-        "--headless=new",
-        "--no-sandbox",
-        "--disable-gpu",
-        "--no-proxy-server",
-        `--remote-debugging-port=${cdpPort}`,
-        `--user-data-dir=${chromeProfile}`,
-        "--window-size=1440,900",
-        "about:blank",
-      ],
-      { env: chromeEnv, stdio: "ignore" }
-    );
-
-    const targetsRes = await waitForHttp(`http://127.0.0.1:${cdpPort}/json/list`);
-    const pageTarget = (await targetsRes.json()).find((t) => t.type === "page");
-    cdp = new CDPClient(pageTarget.webSocketDebuggerUrl);
-    await cdp.send("Page.enable");
-    await cdp.send("Runtime.enable");
-    await cdp.send("Network.enable");
+    ({ chrome, cdp } = await launchChrome(cdpPort, chromeProfile, "1440,900"));
 
     // 1. preview.png (Light, EN, Product Launch)
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });

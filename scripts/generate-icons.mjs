@@ -17,14 +17,18 @@ const ROOT = path.resolve(__dirname, "..");
 const ICON_SVG_PATH = path.join(ROOT, "public/icon.svg");
 
 function makeFullBleedSvg(svgText) {
-  return svgText
+  const out = svgText
     .replace(/(<rect\s+data-bg="outer"[^>]*?)rx="116"/, '$1rx="0"')
     .replace(/<rect\s+data-bg="rim"[^>]*\/>\s*/g, "");
+  if (out === svgText || out.includes('rx="116"')) {
+    throw new Error("Failed to strip rounded outer rect for full-bleed PNG");
+  }
+  return out;
 }
 
 async function renderSvgToPng(cdp, svgText, size, outPath) {
   const b64 = Buffer.from(svgText, "utf8").toString("base64");
-  const html = `<!doctype html><html><head><meta charset="utf-8"><style>*{margin:0;padding:0}html,body{width:${size}px;height:${size}px;overflow:hidden;background:#101218}img{width:${size}px;height:${size}px;display:block}</style></head><body><img src="data:image/svg+xml;base64,${b64}"></body></html>`;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>*{margin:0;padding:0}html,body{width:${size}px;height:${size}px;overflow:hidden;background:#f4f5f7}img{width:${size}px;height:${size}px;display:block}</style></head><body><img src="data:image/svg+xml;base64,${b64}"></body></html>`;
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: size,
     height: size,

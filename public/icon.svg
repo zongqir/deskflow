@@ -1,32 +1,43 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="df-obsidian" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1f232c" />
-      <stop offset="100%" stop-color="#101218" />
+    <linearGradient id="a-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f8f9fb" />
+      <stop offset="100%" stop-color="#e9edf3" />
     </linearGradient>
-    <linearGradient id="df-card" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#ffffff" />
-      <stop offset="100%" stop-color="#eef2f6" />
+    <linearGradient id="a-core" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#222631" />
+      <stop offset="100%" stop-color="#0f1117" />
     </linearGradient>
+    <filter id="a-sh-core" x="-25%" y="-20%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#0f172a" flood-opacity="0.28" />
+    </filter>
+    <filter id="a-sh-card" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#0f172a" flood-opacity="0.06" />
+    </filter>
   </defs>
+  <rect data-bg="outer" width="512" height="512" rx="116" fill="url(#a-bg)" />
+  <rect data-bg="rim" x="6" y="6" width="500" height="500" rx="110" fill="none" stroke="#cbd5e1" stroke-opacity="0.65" stroke-width="3" />
 
-  <!-- Obsidian surface (squircle for SVG/favicon contexts) -->
-  <rect data-bg="outer" width="512" height="512" rx="116" fill="url(#df-obsidian)" />
-  <rect data-bg="rim" x="8" y="8" width="496" height="496" rx="109" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="4" />
+  <!-- Subtle 4x4 spatial dot grid -->
+  <g fill="#0f172a" fill-opacity="0.11">
+    <circle cx="116" cy="116" r="5"/><circle cx="209" cy="116" r="5"/><circle cx="303" cy="116" r="5"/><circle cx="396" cy="116" r="5"/>
+    <circle cx="116" cy="209" r="5"/><circle cx="209" cy="209" r="5"/><circle cx="303" cy="209" r="5"/><circle cx="396" cy="209" r="5"/>
+    <circle cx="116" cy="303" r="5"/><circle cx="209" cy="303" r="5"/><circle cx="303" cy="303" r="5"/><circle cx="396" cy="303" r="5"/>
+    <circle cx="116" cy="396" r="5"/><circle cx="209" cy="396" r="5"/><circle cx="303" cy="396" r="5"/><circle cx="396" cy="396" r="5"/>
+  </g>
 
-  <!-- Seamless opaque branch connectors (zero overlap seam, zero ring bleed) -->
-  <path d="M 218 256 C 280 256, 274 172, 326 172" fill="none" stroke="#596273" stroke-width="26" stroke-linecap="round" />
-  <path d="M 218 256 C 280 256, 274 340, 322 340" fill="none" stroke="#596273" stroke-width="26" stroke-linecap="round" />
+  <!-- Two quiet recessed paper cards -->
+  <g filter="url(#a-sh-card)">
+    <rect x="96" y="136" width="184" height="96" rx="26" fill="#ffffff" stroke="#d5dbe5" stroke-width="2.5" />
+    <rect x="236" y="294" width="180" height="84" rx="24" fill="#ffffff" fill-opacity="0.9" stroke="#d5dbe5" stroke-width="2.5" />
+  </g>
 
-  <!-- Left horizontal spatial card anchor + centered sky status dot -->
-  <rect x="88" y="201" width="138" height="110" rx="30" fill="url(#df-card)" />
-  <circle cx="157" cy="256" r="17" fill="#0ea5e9" />
-
-  <!-- Upper-right Active optical orb + sharp subtle halo ring -->
-  <circle cx="362" cy="172" r="56" fill="none" stroke="#38bdf8" stroke-opacity="0.28" stroke-width="8" />
-  <circle cx="362" cy="172" r="42" fill="#38bdf8" />
-
-  <!-- Lower-right Fuzzy optical ring-orb (opaque center mask, zero blur) -->
-  <circle cx="362" cy="340" r="34" fill="#171a22" />
-  <circle cx="362" cy="340" r="34" fill="#fbbf24" fill-opacity="0.16" stroke="#fbbf24" stroke-width="22" />
+  <!-- Elevated obsidian core card (optically centered) -->
+  <g filter="url(#a-sh-core)">
+    <rect x="122" y="192" width="268" height="128" rx="34" fill="url(#a-core)" />
+    <rect x="124" y="194" width="264" height="124" rx="32" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="2.5" />
+  </g>
+  <!-- Single crisp sky-blue indicator dot + subtle matte text bar -->
+  <circle cx="186" cy="256" r="18" fill="#38bdf8" />
+  <rect x="226" y="242" width="108" height="28" rx="14" fill="#f8fafc" fill-opacity="0.92" />
 </svg>
