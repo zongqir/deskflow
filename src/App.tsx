@@ -11,6 +11,7 @@ import {
 import { BootGateScreen, LoginScreen, OfflineGateScreen } from "./components/LoginScreen.js";
 import { EmptyCanvasPrompt } from "./components/EmptyCanvasPrompt.js";
 import { WorkspaceStage } from "./components/WorkspaceStage.js";
+import { WorkspaceActionsProvider } from "./components/WorkspaceActionsContext.js";
 import { AppOverlays } from "./components/AppOverlays.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { useIsMobile } from "./hooks/useIsMobile.js";
@@ -35,6 +36,7 @@ import { useCanvasUiState } from "./hooks/useCanvasUiState.js";
 import { useShareTarget } from "./hooks/useShareTarget.js";
 import { useEditDraftRecovery } from "./hooks/useEditDraftRecovery.js";
 import { usePortalActions } from "./hooks/usePortalActions.js";
+import { useWorkspaceOps } from "./hooks/useWorkspaceOps.js";
 import { useUiTransientStore } from "./store/useUiTransientStore.js";
 import { useWorkspaceUiStore } from "./store/useWorkspaceUiStore.js";
 import { useI18n } from "./hooks/useLocale.js";
@@ -268,46 +270,6 @@ export const App: React.FC = () => {
 
   const setPromoteTargetDepth = useUiTransientStore((s) => s.setPromoteTargetDepth);
   const setMobileListScrolled = useUiTransientStore((s) => s.setMobileListScrolled);
-  const viewOps = useMemo(() => ({
-    onViewportChange: handleViewportChange, onSelectIds: setSelectedIds,
-    onFitView: actions.handleFitView, onResetZoom100: actions.handleResetZoom100,
-    onToggleMobileZoom: actions.handleToggleMobileZoom,
-  }), [actions.handleFitView, actions.handleResetZoom100, actions.handleToggleMobileZoom, handleViewportChange, setSelectedIds]);
-  const nodeOps = useMemo(() => ({
-    onStartEdit: handleStartEditNode, onCommitEdit: actions.handleCommitEdit,
-    onCancelEdit: actions.handleCancelEdit, onTabBranch: actions.handleTabBranch,
-    onToggleReadCheckbox: actions.handleToggleReadCheckbox, onCreateCardAt: actions.handleCreateCardPlain,
-    onSpawnFromPort: actions.spawnFromPort, onCommitMoveNodes: actions.handleCommitMoveNodes, onResizeNode: actions.handleResizeNode,
-    onPromoteHoverChange: setPromoteTargetDepth, onPromoteNodesToAncestor: actions.handlePromoteNodesToAncestor,
-    onAbsorbNodesIntoCard: actions.handleAbsorbNodesIntoCard, onSetShape: actions.handleSetShape,
-    onCycleShape: actions.handleCycleShape, onCycleShapeBatch: actions.handleCycleShapeBatch,
-    onAutoLayoutBatch: actions.handleAutoLayoutBatch, onAlignNodesBatch: actions.handleAlignNodesBatch,
-    onWrapNodesIntoParent: actions.handleWrapNodesIntoParent, onGroupIntoFrame: actions.handleGroupSelectedIntoFrame,
-    onToggleSpotlight: actions.handleToggleSpotlight, onEnterSubCanvas: handleEnterSubCanvas,
-    onDeleteNodes: actions.handleDeleteNodes, onTransferNodes: canTransferCards ? openTransferModal : undefined,
-    onOpenDeadline: handleOpenSingleDeadline, onSetDeadline: (id: string, iso: string | undefined) => actions.handleApplyDeadline([id], iso),
-    onOpenDeadlineBatch: handleOpenDeadlineBatch,
-    onStampNode: orbs.handleStampSingleNode, onClearStamp: orbs.handleClearStamp,
-    onOpenPortal: portal.openPortal, onRebindPortal: portal.openRebindPortalPicker,
-    onConvertPortalToCard: portal.convertPortalToCard, onRestorePortalTrash: portal.restorePortalTrash,
-    onOpenPortalPickerForNode: portal.openRebindPortalPicker,
-  }), [
-    actions, canTransferCards, handleEnterSubCanvas, handleOpenDeadlineBatch, handleOpenSingleDeadline,
-    handleStartEditNode, openTransferModal, orbs.handleClearStamp, orbs.handleStampSingleNode,
-    portal.convertPortalToCard, portal.openPortal, portal.openRebindPortalPicker, portal.restorePortalTrash, setPromoteTargetDepth,
-  ]);
-  const edgeOps = useMemo(() => ({
-    onToggleEdge: actions.handleToggleEdge, onUpdateEdgeLabel: actions.handleUpdateEdgeLabel,
-    onToggleEdgeRouting: actions.handleToggleEdgeRouting, onToggleEdgeDashed: actions.handleToggleEdgeDashed,
-    onBendEdge: actions.handleBendEdge, onResetEdgeBend: actions.handleResetEdgeBend, onDeleteEdge: actions.handleDeleteEdge,
-  }), [actions]);
-  const frameOps = useMemo(() => ({
-    onMoveFrame: actions.handleMoveFrame, onResizeFrame: actions.handleResizeFrame,
-    onFitFrameToContent: actions.handleFitFrameToContent, onRenameFrame: actions.handleRenameFrame,
-    onSetFrameTint: actions.handleSetFrameTint, onToggleFramePinned: actions.handleToggleFramePinned,
-    onToggleFrameCollapsed: actions.handleToggleFrameCollapsed, onCreateEmptyFrame: () => actions.handleCreateEmptyFrame(),
-    onDeleteFrame: actions.handleDeleteFrame,
-  }), [actions]);
 
   useKeyboardShortcuts({
     authState: session.authState, editingId, cmdOpen, helpOpen: helpOpen || sourcesOpen || Boolean(aiComposeTarget) || Boolean(transferNodeIds) || Boolean(portal.pickerTarget), deadlinePopOpen: Boolean(deadlinePop),
@@ -338,6 +300,17 @@ export const App: React.FC = () => {
     [ai, isEmptyLayer, path.length]
   );
 
+  const workspaceOps = useWorkspaceOps({
+    isMobile, canUseAi, canTransferCards, sourcesCount: sourcesCtrl.sources.length,
+    actions, orbs, portal, session, prefs, ai, imageExport, execPanel,
+    handleViewportChange, setSelectedIds, handleStartEditNode, handleEnterSubCanvas,
+    handleOpenSingleDeadline, handleOpenDeadlineBatch, handleOpenFocalDeadline,
+    handleJumpDepth, handlePrepareJump, selectSingleNode, handleToggleFocusOnly,
+    handleToggleDoneSingle, handleToggleCoreSingle, handleDeleteSingle,
+    openAiTopBar, aiSubmitCurrentLayer, openTransferModal, setPromoteTargetDepth,
+    setMobileListScrolled,
+  });
+
   const aiEmptySlot =
     board && canUseAi && showCanvasChrome && isEmptyLayer && !editingId ? (
       <EmptyCanvasPrompt
@@ -360,53 +333,29 @@ export const App: React.FC = () => {
 
   return (
     <div className={appCls}>
-      <WorkspaceStage
-        board={board} path={path} crumbs={crumbs} currentCrumb={currentCrumb} currentLayer={currentLayer}
-        layerTopology={layerTopology} effectiveLens={effectiveLens} focusOnly={focusOnly} isEmptyLayer={isEmptyLayer}
-        showCanvasChrome={showCanvasChrome} isMobile={isMobile} isOffline={session.isOffline} isDemo={session.isDemo} onResetDemo={session.handleResetDemo} onExitDemo={session.handleLogout} theme={prefs.theme}
-        mobileView={prefs.mobileView} visualKb={visualKb}
-        stageRef={stageRef} viewport={viewport} viewportRef={viewportRef} zoomPctRef={zoomPctRef}
-        smoothPanToRef={smoothPanToRef} emptySlot={aiEmptySlot} saveState={session.saveState}
-        canUndo={session.canUndo} canRedo={session.canRedo} layerAnim={prefs.layerAnim}
-        poppedId={prefs.poppedId} poppedKind={prefs.poppedKind}
-        spotlightAnchorNode={spotlightAnchorNode} spotlightChain={spotlightChain} activeOrb={orbs.activeOrb}
-        attachedOrbs={orbs.attachedOrbs}
-        aiExpandTargetTitle={expandableSelectedNode ? (expandableSelectedNode.title.trim() || t("common.thisCard")) : null}
-        aiBusy={ai.busy} aiBusyStage={ai.busyStage} aiError={ai.error}
-        aiAllowEmptyExpand={parentNodeText.length >= 6}
-        onAiSubmitCurrentLayer={canUseAi ? aiSubmitCurrentLayer : undefined}
-        onClearAiError={ai.clearError}
-        sourcesCount={sourcesCtrl.sources.length}
-        aiReviewAddedIds={aiReviewAddedIds} aiReviewUpdatedIds={aiReviewUpdatedIds}
-        exportingImage={imageExport.exportingImage} execPanelOpen={execPanel.execOpen}
-        onChangeMobileView={prefs.handleChangeMobileView}
-        onOpenAiCompose={canUseAi ? openAiTopBar : undefined}
-        onCancelAiJob={canUseAi ? () => void ai.cancelJob() : undefined}
-        onOpenSources={sourcesCtrl.sources.length > 0 ? () => useWorkspaceUiStore.getState().setSourcesOpen(true) : undefined}
-        onJumpDepth={handleJumpDepth}
-        onClickCurrentCrumb={() => { if (orbs.activeOrb) orbs.applyOrbToCurrentSubCanvas(orbs.activeOrb); }}
-        onToggleFocusOnly={handleToggleFocusOnly}
-        onToggleExecPanel={!isMobile ? execPanel.toggleExecOpen : undefined}
-        onAutoLayout={actions.handleAutoLayout} onSweepDone={actions.handleSweepDone}
-        onExportImage={() => void imageExport.exportCurrentLayerImage()}
-        onUndo={session.handleUndo} onRedo={session.handleRedo}
-        onSelectTheme={prefs.selectTheme} onToggleTheme={prefs.toggleTheme}
-        onApplyOrbToCurrentSubCanvas={orbs.applyOrbToCurrentSubCanvas}
-        onRenameFocalTitle={actions.handleRenameFocalTitle} onRenameBoard={session.handleRenameBoard} onOpenFocalDeadline={handleOpenFocalDeadline}
-        onClickDockOrb={orbs.handleClickDockOrb} onOrbDragHover={orbs.handleOrbDragHover}
-        onOrbDragDrop={orbs.handleOrbDragDrop} onOrbDragCancel={orbs.handleOrbDragCancel}
-        onToggleDoneSingle={handleToggleDoneSingle} onToggleCoreSingle={handleToggleCoreSingle}
-        onDeleteSingle={handleDeleteSingle} onQuickAddCard={actions.handleQuickAddCard}
-        onJumpCrossBoard={(hit) => void session.handleJumpToSearchHit(hit, handlePrepareJump, selectSingleNode)}
-        onQuickToggleDoneRemote={session.handleQuickToggleDoneFromPalette}
-        onScrollHeaderChange={setMobileListScrolled}
-        boards={session.boards} portalRelations={portal.relations} portalReturn={portal.activeReturn}
-        backlinks={portal.backlinks} portalPickerOpen={Boolean(portal.pickerTarget)}
-        portalPickerTitle={portal.pickerTarget?.mode === "rebind" ? t("portalPicker.titleRebind") : t("portalPicker.titleDefault")}
-        onReturnPortalSource={portal.returnToSourceBoard} onJumpBacklink={portal.jumpToBacklink}
-        onClosePortalPicker={portal.closePortalPicker} onSelectPortalFromPicker={portal.handleSelectPortalFromPicker}
-        viewOps={viewOps} nodeOps={nodeOps} edgeOps={edgeOps} frameOps={frameOps}
-      />
+      <WorkspaceActionsProvider value={workspaceOps}>
+        <WorkspaceStage
+          board={board} path={path} crumbs={crumbs} currentCrumb={currentCrumb} currentLayer={currentLayer}
+          layerTopology={layerTopology} effectiveLens={effectiveLens} focusOnly={focusOnly} isEmptyLayer={isEmptyLayer}
+          showCanvasChrome={showCanvasChrome} isMobile={isMobile} isOffline={session.isOffline} isDemo={session.isDemo}
+          theme={prefs.theme} mobileView={prefs.mobileView} visualKb={visualKb}
+          stageRef={stageRef} viewport={viewport} viewportRef={viewportRef} zoomPctRef={zoomPctRef}
+          smoothPanToRef={smoothPanToRef} emptySlot={aiEmptySlot} saveState={session.saveState}
+          canUndo={session.canUndo} canRedo={session.canRedo} layerAnim={prefs.layerAnim}
+          poppedId={prefs.poppedId} poppedKind={prefs.poppedKind}
+          spotlightAnchorNode={spotlightAnchorNode} spotlightChain={spotlightChain} activeOrb={orbs.activeOrb}
+          attachedOrbs={orbs.attachedOrbs}
+          aiExpandTargetTitle={expandableSelectedNode ? (expandableSelectedNode.title.trim() || t("common.thisCard")) : null}
+          aiBusy={ai.busy} aiBusyStage={ai.busyStage} aiError={ai.error}
+          aiAllowEmptyExpand={parentNodeText.length >= 6}
+          sourcesCount={sourcesCtrl.sources.length}
+          aiReviewAddedIds={aiReviewAddedIds} aiReviewUpdatedIds={aiReviewUpdatedIds}
+          exportingImage={imageExport.exportingImage} execPanelOpen={execPanel.execOpen}
+          boards={session.boards} portalRelations={portal.relations} portalReturn={portal.activeReturn}
+          backlinks={portal.backlinks} portalPickerOpen={Boolean(portal.pickerTarget)}
+          portalPickerTitle={portal.pickerTarget?.mode === "rebind" ? t("portalPicker.titleRebind") : t("portalPicker.titleDefault")}
+        />
+      </WorkspaceActionsProvider>
 
       <ErrorBoundary
         scope="overlays"
