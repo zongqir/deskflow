@@ -162,8 +162,8 @@ npx wrangler pages deploy dist-pages --project-name deskflow
 ## Documentation & Community
 
 - Self-Hosting Guide: [`docs/SELF-HOSTING.md`](docs/SELF-HOSTING.md)
-- Architecture: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-- Design & Performance Guardrails: [`docs/DESIGN.md`](docs/DESIGN.md)
+- Architecture: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) *(zh-CN)*
+- Design & Performance Guardrails: [`docs/DESIGN.md`](docs/DESIGN.md) *(zh-CN)*
 - Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md) · Security: [`SECURITY.md`](SECURITY.md)
 - Questions & Ideas: [GitHub Discussions](https://github.com/zongqir/deskflow/discussions)
 - License: [MIT License](LICENSE)
