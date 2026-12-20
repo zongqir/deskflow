@@ -78,6 +78,7 @@ export function buildMixedFixtureBoard(id) {
     id,
     name: "混合分诊与阶段盘",
     archived: false,
+    schemaVersion: 2,
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
     root: {
@@ -97,17 +98,19 @@ export function buildMixedFixtureBoard(id) {
         }),
         node("m-biz", "找业务方对齐 Q1 排期边界", -240, 40, {
           html: "<p>找业务方对齐 <mark>Q1 排期边界</mark></p>",
+          frameId: "f-1",
           flow: "fuzzy",
           deadline: isoDay(2),
         }),
         node("m-arch", "下周架构方案评审", 80, 40, {
+          frameId: "f-1",
           weight: 1,
           flow: "fuzzy",
           deadline: isoDay(5),
         }),
-        node("m-data", "压测基线数据确认", -240, 150, { flow: "waiting" }),
-        node("m-cr", "新人代码评审跟进", 340, 40, { deadline: isoDay(-2) }),
-        node("m-low", "补上周工时填报", 340, 140, { weight: -1 }),
+        node("m-data", "压测基线数据确认", -240, 150, { frameId: "f-1", flow: "waiting" }),
+        node("m-cr", "新人代码评审跟进", 340, 40, { frameId: "f-2", deadline: isoDay(-2) }),
+        node("m-low", "补上周工时填报", 340, 140, { frameId: "f-2", weight: -1 }),
         node("m-done", "完成旧服务下线", 340, 240, { done: true, deadline: isoDay(-3) }),
       ],
       edges: [
@@ -135,6 +138,7 @@ export function buildStress120Board(id) {
     const rootId = `s-${t}-root`;
     nodes.push(
       node(rootId, `专题树 #${t + 1}（压测根）`, -280, baseY + 220, {
+        frameId: `sf-${t}`,
         weight: t === 0 ? 1 : 0,
       })
     );
@@ -155,6 +159,7 @@ export function buildStress120Board(id) {
       const bY = baseY + b * 74;
       nodes.push(
         node(bId, `分支 ${t + 1}.${b + 1} · 关键模块推进`, 0, bY, {
+          frameId: `sf-${t}`,
           flow: b % 4 === 0 ? "fuzzy" : b % 4 === 1 ? "active" : b % 4 === 2 ? "waiting" : "none",
           weight: b === 0 && t === 0 ? 1 : 0,
         })
@@ -167,6 +172,7 @@ export function buildStress120Board(id) {
         const lId = `s-${t}-b${b}-l${l}`;
         nodes.push(
           node(lId, `子项 ${t + 1}.${b + 1}.${l + 1} 核对`, 320, bY + (l - 1) * 24, {
+            frameId: `sf-${t}`,
             weight: l === 2 ? -1 : 0,
           })
         );
@@ -179,6 +185,7 @@ export function buildStress120Board(id) {
     id,
     name: "120 节点性能压测盘",
     archived: false,
+    schemaVersion: 2,
     createdAt: now,
     updatedAt: now,
     root: { nodes, edges, frames },
