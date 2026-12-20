@@ -12,16 +12,13 @@ import {
   STAGE_FRAME_MIN_H,
   STAGE_FRAME_MIN_W,
   STAGE_FRAME_PAD_BOTTOM,
-  STAGE_FRAME_PAD_TOP,
   STAGE_FRAME_PAD_X,
   type CardBoxSize,
 } from "./cardBox.js";
 import {
   computeOrigBounds,
   layoutIsolatedGrid,
-  nodeCenterX,
   packBlocksSpatially,
-  SIDE_THRESHOLD_PX,
   type LayoutBlock,
   type LayoutEdge,
   type LocalLayoutResult,
@@ -36,20 +33,19 @@ import {
   layoutCompoundStagesWithElk,
   shouldUseCompoundStageLayout,
 } from "./elkCompoundLayout.js";
-import { buildFrameMap, isFrameHiddenByAncestor, isNodeHiddenByCollapsedFrame } from "./frameTree.js";
-import { resolveLayerGeometry } from "./layerGeometry.js";
+import { buildFrameMap, isFrameHiddenByAncestor } from "./frameTree.js";
 import {
-  bodyIdForNode,
-  findCollidingFrameBodyIds,
-  resolveSpatialBodyCollisions,
-} from "./spatialSeparation.js";
+  applyPostLayoutClearance,
+  buildShellAwareBlock,
+  computeLayoutReanchorShift,
+  dedupeScopeEdges,
+} from "./layoutAnchoring.js";
 import {
   collectPinnedScope,
   refitAffectedStageFrames,
   resolvePinnedFrameCollisions,
   snapshotFrameMembers,
 } from "./pinnedFrameLayout.js";
-import { resolveSubsetExternalCollisions } from "./treeCollision.js";
 
 export {
   DEFAULT_CARD_BOX,
@@ -81,52 +77,6 @@ async function layoutConnectedSubgraph(
     return layoutBilateralHub(bilateral, sizeOf, frameOf);
   }
   return layoutDagWithElk(comp, compEdges, sizeOf);
-}
-
-function buildShellAwareBlock(
-  nodes: CardNode[],
-  res: LocalLayoutResult,
-  sizeOf: (id: string) => CardBoxSize,
-  frameOf?: (id: string) => string | undefined
-): LayoutBlock {
-  const b = computeOrigBounds(nodes, sizeOf);
-  let origMinX = b.minX;
-  let origMaxX = b.maxX;
-  let origMinY = b.minY;
-  let origMaxY = b.maxY;
-  let minL = 0;
-  let minT = 0;
-  let maxR = res.width;
-  let maxB = res.height;
-
-  if (frameOf) {
-    for (const n of nodes) {
-      if (!frameOf(n.id)) continue;
-      const s = sizeOf(n.id);
-      origMinX = Math.min(origMinX, n.x - STAGE_FRAME_PAD_X);
-      origMaxX = Math.max(origMaxX, n.x + s.w + STAGE_FRAME_PAD_X);
-      origMinY = Math.min(origMinY, n.y - STAGE_FRAME_PAD_TOP);
-      origMaxY = Math.max(origMaxY, n.y + s.h + STAGE_FRAME_PAD_BOTTOM);
-      const pos = res.positions.get(n.id);
-      if (!pos) continue;
-      minL = Math.min(minL, pos.x - STAGE_FRAME_PAD_X);
-      minT = Math.min(minT, pos.y - STAGE_FRAME_PAD_TOP);
-      maxR = Math.max(maxR, pos.x + s.w + STAGE_FRAME_PAD_X);
-      maxB = Math.max(maxB, pos.y + s.h + STAGE_FRAME_PAD_BOTTOM);
-    }
-  }
-
-  return {
-    origMinX,
-    origMaxX,
-    origMinY,
-    origMaxY,
-    width: Math.max(res.width, maxR - minL),
-    height: Math.max(res.height, maxB - minT),
-    padLeft: Math.max(0, -minL),
-    padTop: Math.max(0, -minT),
-    positions: res.positions,
-  };
 }
 
 /** Decompose a set of nodes + internal edges into connected components + isolated cards and lay each out */
@@ -255,25 +205,7 @@ export async function autoLayoutLayer(
       : layer;
 
   const origBounds = computeOrigBounds(layoutNodes, sizeOf);
-  const origCx = (origBounds.minX + origBounds.maxX) / 2;
-  const origCy = (origBounds.minY + origBounds.maxY) / 2;
-
-  // Deduplicate internal directed edges within the layout scope (solid wins over dashed on duplicate pair)
-  const directedEdges: LayoutEdge[] = [];
-  const edgeByPair = new Map<string, LayoutEdge>();
-  for (const e of layer.edges) {
-    if (e.from === e.to) continue;
-    if (!scopeIdSet.has(e.from) || !scopeIdSet.has(e.to)) continue;
-    const key = `${e.from}->${e.to}`;
-    const existing = edgeByPair.get(key);
-    if (!existing) {
-      const entry: LayoutEdge = { from: e.from, to: e.to, ...(e.dashed ? { dashed: true } : {}) };
-      edgeByPair.set(key, entry);
-      directedEdges.push(entry);
-    } else if (existing.dashed && !e.dashed) {
-      delete existing.dashed;
-    }
-  }
+  const directedEdges = dedupeScopeEdges(layer.edges, scopeIdSet);
 
   // Build node -> frame lookup from explicit/inferred frameMembers for shell-aware tree & block sizing
   const frameByNode = new Map<string, string>();
@@ -362,57 +294,17 @@ export async function autoLayoutLayer(
     placed = packBlocksSpatially(blocks).placed;
   }
 
-  const frameByIdAll = buildFrameMap(layer.frames);
-  let newMinX = Infinity, newMaxX = -Infinity, newMinY = Infinity, newMaxY = -Infinity;
-  const extendBox = (x: number, y: number, w: number, h: number) => {
-    newMinX = Math.min(newMinX, x);
-    newMaxX = Math.max(newMaxX, x + w);
-    newMinY = Math.min(newMinY, y);
-    newMaxY = Math.max(newMaxY, y + h);
-  };
-  for (const n of layoutNodes) {
-    if (compoundFrameRects && isNodeHiddenByCollapsedFrame(n, frameByIdAll)) continue;
-    const pos = placed.get(n.id);
-    if (pos) { const s = sizeOf(n.id); extendBox(pos.x, pos.y, s.w, s.h); }
-  }
-  if (compoundFrameRects) {
-    for (const [fid, rect] of compoundFrameRects) {
-      if (!isFrameHiddenByAncestor(fid, frameByIdAll)) extendBox(rect.x, rect.y, rect.w, rect.h);
-    }
-  }
-  if (!Number.isFinite(newMinX)) {
-    for (const n of layoutNodes) {
-      const pos = placed.get(n.id);
-      if (pos) { const s = sizeOf(n.id); extendBox(pos.x, pos.y, s.w, s.h); }
-    }
-  }
-
-  let shiftX = origCx - (newMinX + newMaxX) / 2;
-  if (isPartial) {
-    const countFlow = (edgesSubset: ReadonlyArray<LayoutEdge>) => {
-      let leftFlow = 0;
-      let rightFlow = 0;
-      for (const e of edgesSubset) {
-        const fa = allNodeMap.get(e.from);
-        const ta = allNodeMap.get(e.to);
-        if (!fa || !ta) continue;
-        const dx = nodeCenterX(ta, sizeOf) - nodeCenterX(fa, sizeOf);
-        if (dx < -SIDE_THRESHOLD_PX) leftFlow += 1;
-        else if (dx > SIDE_THRESHOLD_PX) rightFlow += 1;
-      }
-      return { leftFlow, rightFlow };
-    };
-    const solidEdges = directedEdges.filter((e) => !e.dashed);
-    const primary = solidEdges.length > 0 ? countFlow(solidEdges) : { leftFlow: 0, rightFlow: 0 };
-    const { leftFlow, rightFlow } =
-      primary.leftFlow + primary.rightFlow > 0 ? primary : countFlow(directedEdges);
-    if (leftFlow > 0 && rightFlow === 0) {
-      shiftX = origBounds.maxX - newMaxX;
-    } else if (leftFlow === 0) {
-      shiftX = origBounds.minX - newMinX;
-    }
-  }
-  const shiftY = origCy - (newMinY + newMaxY) / 2;
+  const { shiftX, shiftY } = computeLayoutReanchorShift({
+    layer,
+    layoutNodes,
+    allNodeMap,
+    directedEdges,
+    placed,
+    compoundFrameRects,
+    origBounds,
+    sizeOf,
+    isPartial,
+  });
 
   for (const n of layoutNodes) {
     const pos = placed.get(n.id);
@@ -442,44 +334,17 @@ export async function autoLayoutLayer(
     compoundFrameRects
   );
 
-  if (isPartial) {
-    const afterResolved = resolveLayerGeometry(layer, measuredSizes);
-    resolveSubsetExternalCollisions(layer, scopeIdSet, (n) => sizeOf(n.id), afterResolved.frameRects);
-    if ((layer.frames?.length ?? 0) > 0) {
-      const movedBodies = new Set<string>(layoutNodes.map((n) => bodyIdForNode(n, frameByNode, frameByIdAll)));
-      const lockedBodies = new Set<string>(Array.from(pinnedFrameIds, (id) => `frame:${id}`));
-      resolveSpatialBodyCollisions(layer, movedBodies, (n) => sizeOf(n.id), {
-        lockUpper: false,
-        lockedBodyIds: lockedBodies.size > 0 ? lockedBodies : undefined,
-        frameMembershipOverride: frameMembers,
-      });
-    }
-    if (pinnedFrameIds.size > 0) {
-      resolvePinnedFrameCollisions(layer, pinnedFrameIds, (n) => sizeOf(n.id), frameMembers);
-    }
-  } else {
-    if ((layer.frames?.length ?? 0) > 0) {
-      const collidingFrames = findCollidingFrameBodyIds(
-        layer,
-        (n) => sizeOf(n.id),
-        undefined,
-        undefined,
-        frameMembers
-      );
-      for (const pid of pinnedFrameIds) collidingFrames.delete(`frame:${pid}`);
-      if (collidingFrames.size > 0) {
-        const lockedBodies = new Set<string>(Array.from(pinnedFrameIds, (id) => `frame:${id}`));
-        resolveSpatialBodyCollisions(layer, collidingFrames, (n) => sizeOf(n.id), {
-          lockUpper: true,
-          lockedBodyIds: lockedBodies.size > 0 ? lockedBodies : undefined,
-          frameMembershipOverride: frameMembers,
-        });
-      }
-    }
-    if (pinnedFrameIds.size > 0) {
-      resolvePinnedFrameCollisions(layer, pinnedFrameIds, (n) => sizeOf(n.id), frameMembers);
-    }
-  }
+  applyPostLayoutClearance({
+    layer,
+    layoutNodes,
+    scopeIdSet,
+    frameByNode,
+    frameMembers,
+    pinnedFrameIds,
+    sizeOf,
+    measuredSizes,
+    isPartial,
+  });
 
   return true;
 }

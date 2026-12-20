@@ -12,6 +12,8 @@ export interface SpatialBodyBox {
 export interface CollidableBody {
   id: string;
   box: SpatialBodyBox;
+  /** Optional multi-box footprint (e.g. connected cluster of cards + owned frames) for exact L-shaped clearance */
+  boxes?: readonly SpatialBodyBox[];
   translate: (dx: number, dy: number) => void;
 }
 
@@ -25,6 +27,8 @@ export interface FrontierSeparationOptions {
   prevRight?: number;
   /** Allow pushing bodies upward when a seed expanded upward */
   allowUp?: boolean;
+  /** Strictly disallow upward displacement (for cluster cascades that only push left/right/down) */
+  disableUpPush?: boolean;
   /** Extra body IDs that must remain stationary */
   lockedIds?: ReadonlySet<string>;
   /** Directed edge relationships (`"${fromBodyId}->${toBodyId}"`) that bias horizontal push direction */
@@ -44,9 +48,39 @@ export function bodiesOverlap(a: SpatialBodyBox, b: SpatialBodyBox, gapX: number
   );
 }
 
+function computeBodyClearance(
+  src: CollidableBody,
+  dst: CollidableBody,
+  gapX: number,
+  gapY: number
+): { overlaps: boolean; needDown: number; needRight: number; needLeft: number; needUp: number } {
+  const srcBoxes = src.boxes ?? [src.box];
+  const dstBoxes = dst.boxes ?? [dst.box];
+  let overlaps = false;
+  let needDown = 0;
+  let needRight = 0;
+  let needLeft = 0;
+  let needUp = 0;
+  for (const a of srcBoxes) {
+    for (const b of dstBoxes) {
+      if (!bodiesOverlap(a, b, gapX, gapY)) continue;
+      overlaps = true;
+      const down = Math.ceil(a.bottom + gapY - b.top);
+      if (down > needDown) needDown = down;
+      const right = Math.ceil(a.right + gapX - b.left);
+      if (right > needRight) needRight = right;
+      const left = Math.ceil(b.right + gapX - a.left);
+      if (left > needLeft) needLeft = left;
+      const up = Math.ceil(b.bottom + gapY - a.top);
+      if (up > needUp) needUp = up;
+    }
+  }
+  return { overlaps, needDown, needRight, needLeft, needUp };
+}
+
 /**
  * Single generic deterministic frontier collision solver shared across all containment scopes
- * (unframed layer, root StageFrame + loose cards, and intra-frame nested children).
+ * (unframed layer, root StageFrame + loose cards, intra-frame children, and multi-component clusters).
  * Guarantees finite termination via locked seeds + directional monotonicity (no push oscillation).
  */
 export function resolveBodyFrontierCollisions(
@@ -62,6 +96,7 @@ export function resolveBodyFrontierCollisions(
     preferHorizontalPush = false,
     prevRight,
     allowUp = false,
+    disableUpPush = false,
     lockedIds,
     directedPairs,
   } = options;
@@ -93,10 +128,10 @@ export function resolveBodyFrontierCollisions(
           ext.box.right > seed.box.left &&
           Math.abs(ext.box.cx - seed.box.cx) <= Math.max(ext.box.w, seed.box.w) * 0.75;
         if (!isVerticallyAbove) continue;
-        if (bodiesOverlap(ext.box, seed.box, gapX, gapY)) {
+        const clr = computeBodyClearance(ext, seed, gapX, gapY);
+        if (clr.overlaps) {
           locked.add(ext.id);
-          const needDown = Math.ceil(ext.box.bottom + gapY - seed.box.top);
-          if (needDown > pushSeedDown) pushSeedDown = needDown;
+          if (clr.needDown > pushSeedDown) pushSeedDown = clr.needDown;
         }
       }
       if (pushSeedDown > 0) {
@@ -125,12 +160,9 @@ export function resolveBodyFrontierCollisions(
     for (const dst of bodies) {
       if (dst.id === src.id || locked.has(dst.id)) continue;
       const b = dst.box;
-      if (!bodiesOverlap(a, b, gapX, gapY)) continue;
-
-      const needRight = Math.ceil(a.right + gapX - b.left);
-      const needLeft = Math.ceil(b.right + gapX - a.left);
-      const needDown = Math.ceil(a.bottom + gapY - b.top);
-      const needUp = Math.ceil(b.bottom + gapY - a.top);
+      const clr = computeBodyClearance(src, dst, gapX, gapY);
+      if (!clr.overlaps) continue;
+      const { needRight, needLeft, needDown, needUp } = clr;
 
       const hasOutEdge = Boolean(directedPairs?.has(`${src.id}->${dst.id}`));
       const yOverlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
@@ -158,11 +190,18 @@ export function resolveBodyFrontierCollisions(
         b.cx < a.cx;
 
       const wouldHitLocked = (candDx: number, candDy: number): boolean => {
-        const shifted = makeBox(b.left + candDx, b.top + candDy, b.w, b.h);
+        const dstBoxes = dst.boxes ?? [b];
         for (const lid of locked) {
           if (lid === src.id || lid === dst.id) continue;
           const lb = byId.get(lid);
-          if (lb && bodiesOverlap(shifted, lb.box, gapX, gapY)) return true;
+          if (!lb) continue;
+          const lockedBoxes = lb.boxes ?? [lb.box];
+          for (const db of dstBoxes) {
+            const shifted = makeBox(db.left + candDx, db.top + candDy, db.w, db.h);
+            for (const lBox of lockedBoxes) {
+              if (bodiesOverlap(shifted, lBox, gapX, gapY)) return true;
+            }
+          }
         }
         return false;
       };
@@ -174,6 +213,7 @@ export function resolveBodyFrontierCollisions(
       else if (preferRight && needRight > 0 && needRight <= needDown * 1.6 && !wouldHitLocked(needRight, 0)) dx = needRight;
       else if (preferLeft && needLeft > 0 && needLeft <= needDown * 1.6 && !wouldHitLocked(-needLeft, 0)) dx = -needLeft;
       else if (
+        !disableUpPush &&
         !pushedDown.has(src.id) &&
         b.cy < a.cy - 10 &&
         needUp > 0 &&
