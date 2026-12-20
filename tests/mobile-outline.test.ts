@@ -176,9 +176,9 @@ describe("buildMobileOutline — graph-aware mobile projection", () => {
   it("preserves tree hierarchy inside stage frames and collapses branches cleanly", () => {
     const layer: CanvasLayer = {
       nodes: [
-        makeNode("r", "调研", 50, 50),
-        makeNode("c1", "访谈", 180, 30),
-        makeNode("c2", "竞品", 180, 90),
+        { ...makeNode("r", "调研", 50, 50), frameId: "f1" },
+        { ...makeNode("c1", "访谈", 180, 30), frameId: "f1" },
+        { ...makeNode("c2", "竞品", 180, 90), frameId: "f1" },
         makeNode("out", "外部事项", 500, 50),
       ],
       edges: [

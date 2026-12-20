@@ -18,7 +18,6 @@ import {
   expandStageFramesToFit,
   findFrameContainingPoint,
   getStageFramePadTop,
-  materializeImplicitFrameIds,
   placeQuickAddCardInLayer,
   resolveCardBox,
   resolveGrowthCollisions,
@@ -120,7 +119,6 @@ export function useCardActions({
       mutateBoard((prev) =>
         updateLayerAtPath(prev, path, (layer) => {
           const resolved = (layer.frames?.length ?? 0) > 0 ? resolveLayerGeometry(layer, boxes) : null;
-          if (resolved) materializeImplicitFrameIds(layer, boxes);
           const hitFrameId = resolved
             ? findFrameContainingPoint(
                 { x: wx + EMPTY_EDIT_CARD_BOX.w / 2, y: wy + EMPTY_EDIT_CARD_BOX.h / 2 },
@@ -390,7 +388,6 @@ export function useCardActions({
       const deposited: { nodeId: string; frameTitle: string }[] = [];
       mutateBoard((prev) =>
         updateLayerAtPath(prev, path, (layer) => {
-          if (frameAssignments && frameAssignments.size > 0) materializeImplicitFrameIds(layer, boxes);
           const frameById = new Map((layer.frames ?? []).map((f) => [f.id, f]));
           layer.nodes.forEach((n) => {
             const p = positions.get(n.id);

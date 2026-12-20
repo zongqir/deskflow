@@ -8,7 +8,6 @@ import type {
 } from "../../shared/types.js";
 import { resolveCardDeadlineView, type DeadlineUrgency } from "../../shared/deadline.js";
 import { t } from "../../shared/i18n/index.js";
-import { estimateCardBox } from "./cardBox.js";
 import { summarizeUntitledStageFrame } from "./frameTree.js";
 import {
   buildForestForSubset,
@@ -244,26 +243,13 @@ function emitLayer(
   const validFrameIds = new Set(frames.map((f) => f.id));
   const byFrame = new Map<string, CardNode[]>();
   for (const f of frames) byFrame.set(f.id, []);
-  const hasAnyExplicitFrameId = layer.nodes.some((n) => Boolean(n.frameId && validFrameIds.has(n.frameId)));
   const unframed: CardNode[] = [];
   for (const n of layer.nodes) {
     if (n.frameId && validFrameIds.has(n.frameId)) {
       byFrame.get(n.frameId)!.push(n);
-      continue;
+    } else {
+      unframed.push(n);
     }
-    if (!hasAnyExplicitFrameId) {
-      const box = estimateCardBox(n);
-      const cx = n.x + box.w / 2;
-      const cy = n.y + box.h / 2;
-      const spatialHit = frames.find(
-        (f) => cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h
-      );
-      if (spatialHit) {
-        byFrame.get(spatialHit.id)!.push(n);
-        continue;
-      }
-    }
-    unframed.push(n);
   }
 
   const childFramesByParent = new Map<string, typeof frames>();

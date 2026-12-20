@@ -5,8 +5,11 @@ import {
   getNodeRect,
   LAYOUT_ROW_GAP,
   resolveCardBox,
+  isStageFrameUntitled,
   STAGE_FRAME_MIN_H,
   STAGE_FRAME_MIN_W,
+  STAGE_FRAME_PAD_TOP,
+  STAGE_FRAME_UNTITLED_PAD_TOP,
   type CardBoxSize,
   type NodeRect,
 } from "./cardBox.js";
@@ -14,15 +17,13 @@ import { findNonOverlappingWorldPos, type Point } from "./coordinates.js";
 import {
   buildFrameMap,
   getChildFrameIds,
-  getFrameSubtreeFrameIds,
   isNodeHiddenByCollapsedFrame,
   pickAutoStageFrameTint,
 } from "./frameTree.js";
 import { resolveGrowthCollisions } from "./growthCollision.js";
 import {
   computeAllStageFrameRects,
-  expandStageFramesToFit,
-  materializeImplicitFrameIds,
+  computeUntitledFrameTitleLiftRect,
   resolveLayerGeometry,
 } from "./layerGeometry.js";
 import {
@@ -55,7 +56,6 @@ export function createEmptyStageFrameInLayer(
   const w = Math.max(STAGE_FRAME_MIN_W, Math.round(opts.w ?? EMPTY_STAGE_FRAME_DEFAULT_W));
   const h = Math.max(STAGE_FRAME_MIN_H, Math.round(opts.h ?? EMPTY_STAGE_FRAME_DEFAULT_H));
   if (!layer.frames) layer.frames = [];
-  if (layer.frames.length > 0) materializeImplicitFrameIds(layer, measuredSizes);
 
   const rects = new Map<string, NodeRect>();
   for (const n of layer.nodes) {
@@ -115,104 +115,62 @@ export function createEmptyStageFrameInLayer(
 }
 
 /**
- * Cascade downward inside a shared outer zone when a nested depth-1 child StageFrame grows.
- * Handles N-level vertical chains of sibling child frames and direct zone cards cleanly.
+ * Apply StageFrame title rename and synchronize its top header clearance (lifting upward &
+ * pushing colliding bodies when transitioning untitled -> titled, or tightening titled -> untitled).
  */
-function cascadeIntraZoneDownward(
+export function applyFrameRenameGeometry(
   layer: CanvasLayer,
-  outerId: string,
-  seedFrameId: string,
-  sizeOf: (n: CardNode) => CardBoxSize,
+  frameId: string,
+  title: string,
   measuredSizes?: ReadonlyMap<string, CardBoxSize>
-): boolean {
-  const frames = layer.frames ?? [];
-  type Peer = {
-    key: string;
-    x: number;
-    y: number;
-    w: number;
-    h: number;
-    shiftY: (dy: number) => void;
-  };
+): void {
+  const f = (layer.frames ?? []).find((item) => item.id === frameId);
+  if (!f) return;
+  const wasUntitled = isStageFrameUntitled(f);
+  const nextTitle = title.trim();
+  const nextUntitled = nextTitle.length === 0;
+  f.title = nextTitle;
+  if (wasUntitled === nextUntitled || f.collapsed) return;
 
-  const { frameRects } = resolveLayerGeometry(layer, measuredSizes);
-  const peers: Peer[] = [];
-  for (const f of frames) {
-    if (f.parentFrameId !== outerId) continue;
-    const r = frameRects.get(f.id) ?? f;
-    const subIds = getFrameSubtreeFrameIds(f.id, frames);
-    const peer: Peer = {
-      key: `f:${f.id}`,
-      x: r.x,
-      y: r.y,
-      w: r.w,
-      h: r.h,
-      shiftY: (dy) => {
-        peer.y = Math.round(peer.y + dy);
-        for (const sf of frames) {
-          if (subIds.has(sf.id)) sf.y = Math.round(sf.y + dy);
-        }
-        for (const sn of layer.nodes) {
-          if (sn.frameId && subIds.has(sn.frameId)) sn.y = Math.round(sn.y + dy);
-        }
-      },
-    };
-    peers.push(peer);
-  }
-  for (const n of layer.nodes) {
-    if (n.frameId !== outerId) continue;
-    const nb = sizeOf(n);
-    const peer: Peer = {
-      key: `n:${n.id}`,
-      x: n.x,
-      y: n.y,
-      w: nb.w,
-      h: nb.h,
-      shiftY: (dy) => {
-        peer.y = Math.round(peer.y + dy);
-        n.y = Math.round(n.y + dy);
-      },
-    };
-    peers.push(peer);
-  }
-
-  const peerByKey = new Map(peers.map((p) => [p.key, p]));
-  const seedKey = `f:${seedFrameId}`;
-  if (!peerByKey.has(seedKey)) return false;
-
-  const queue: string[] = [seedKey];
-  const inQueue = new Set<string>([seedKey]);
-  let moved = false;
-  let guard = peers.length * peers.length + 8;
-  while (queue.length > 0 && guard-- > 0) {
-    const srcKey = queue.shift()!;
-    inQueue.delete(srcKey);
-    const src = peerByKey.get(srcKey);
-    if (!src) continue;
-    const srcBottom = src.y + src.h;
-    for (const dst of peers) {
-      if (dst.key === srcKey || dst.key === seedKey) continue;
-      const ox = src.x < dst.x + dst.w + SPATIAL_GAP_X && src.x + src.w + SPATIAL_GAP_X > dst.x;
-      const oy = src.y < dst.y + dst.h + LAYOUT_ROW_GAP && srcBottom + LAYOUT_ROW_GAP > dst.y;
-      if (!ox || !oy || dst.y < src.y) continue;
-      const dy = Math.ceil(srcBottom + LAYOUT_ROW_GAP - dst.y);
-      if (dy <= 0) continue;
-      dst.shiftY(dy);
-      moved = true;
-      if (!inQueue.has(dst.key)) {
-        queue.push(dst.key);
-        inQueue.add(dst.key);
-      }
+  if (wasUntitled && !nextUntitled) {
+    const lifted = computeUntitledFrameTitleLiftRect(
+      layer,
+      { id: f.id, title: "", collapsed: false },
+      { x: f.x, y: f.y, w: f.w, h: f.h }
+    );
+    if (lifted.y < f.y) {
+      f.y = lifted.y;
+      f.h = Math.max(STAGE_FRAME_MIN_H, lifted.h);
+      resolveSpatialBodyCollisions(
+        layer,
+        new Set([frameBodyId(f.id)]),
+        (n) => resolveCardBox(n, measuredSizes),
+        { lockUpper: true }
+      );
     }
+    return;
   }
-  return moved;
+
+  let memberMinY = Infinity;
+  for (const n of layer.nodes) {
+    if (n.frameId === f.id && n.y < memberMinY) memberMinY = n.y;
+  }
+  for (const cf of layer.frames ?? []) {
+    if (cf.parentFrameId === f.id && cf.y < memberMinY) memberMinY = cf.y;
+  }
+  if (!Number.isFinite(memberMinY)) return;
+  const desiredTop = Math.round(memberMinY - STAGE_FRAME_UNTITLED_PAD_TOP);
+  if (f.y < desiredTop && memberMinY - f.y <= STAGE_FRAME_PAD_TOP + 16) {
+    const bottom = f.y + f.h;
+    f.y = desiredTop;
+    f.h = Math.max(STAGE_FRAME_MIN_H, Math.round(bottom - desiredTop));
+  }
 }
 
 /**
  * Spawn a new blank card stacked cleanly below `anchorId` without forcing a connecting edge:
- * - Inside a StageFrame: inherits `anchor.frameId`, stays left-aligned with `anchor`, cascades any
- *   overlapping same-frame cards (and intra-zone sibling frames/cards if nested) smoothly downward,
- *   and expands the StageFrame with outward external clearance.
+ * - Inside a StageFrame: inherits `anchor.frameId`, stays left-aligned with `anchor`, delegates
+ *   intra-frame and outer-zone cascading to `resolveGrowthCollisions` (unified scoped solver).
  * - Unframed: uses real measured height + exact AABB obstacle avoidance below `anchor`.
  */
 export function spawnStackedCardBelowInLayer(
@@ -224,7 +182,6 @@ export function spawnStackedCardBelowInLayer(
 ): CardNode | null {
   const anchor = layer.nodes.find((n) => n.id === anchorId);
   if (!anchor) return null;
-  if ((layer.frames?.length ?? 0) > 0) materializeImplicitFrameIds(layer, measuredSizes);
 
   const sizeOf = (n: CardNode): CardBoxSize => resolveCardBox(n, measuredSizes);
   const anchorBox = sizeOf(anchor);
@@ -296,14 +253,6 @@ export function spawnStackedCardBelowInLayer(
 
   if (targetFrame) {
     resolveGrowthCollisions(layer, newId, sizeOf);
-    if (targetFrame.parentFrameId) {
-      const outerId = targetFrame.parentFrameId;
-      if (cascadeIntraZoneDownward(layer, outerId, targetFrame.id, sizeOf, measuredSizes)) {
-        expandStageFramesToFit(layer, measuredSizes);
-        resolveSpatialBodyCollisions(layer, new Set([frameBodyId(outerId)]), sizeOf, { lockUpper: false });
-        expandStageFramesToFit(layer, measuredSizes);
-      }
-    }
   }
 
   return created;

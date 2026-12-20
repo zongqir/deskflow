@@ -74,16 +74,16 @@ describe("buildBoardOutline", () => {
     expect(model.presets.map((p) => p.id)).toEqual(["stages", "all"]);
   });
 
-  it("falls back to spatial frame containment when frames exist without explicit frameId", () => {
+  it("strictly requires explicit frameId at runtime and ignores unmigrated spatial overlap", () => {
     const f1: StageFrame = { id: "f1", title: "需求与评审", x: -340, y: -30, w: 540, h: 250, tint: "sky" };
     const f2: StageFrame = { id: "f2", title: "日常推进", x: 240, y: -30, w: 240, h: 250, tint: "mint" };
-    const in1 = makeCard("in1", { title: "排期边界", x: -240, y: 40 });
-    const in2 = makeCard("in2", { title: "代码评审", x: 300, y: 40 });
+    const in1 = makeCard("in1", { title: "排期边界", x: -240, y: 40, frameId: "f1" });
+    const in2 = makeCard("in2", { title: "代码评审", x: 300, y: 40 }); // geometrically inside f2, no frameId
     const out = makeCard("out", { title: "线上报警", x: 40, y: -140 });
 
     const model = buildBoardOutline(makeBoard([in1, in2, out], [], [f1, f2]), FIXED_NOW);
     expect(model.rows.find((r) => r.nodeId === "in1")?.parentRowId).toBe("stage::f1");
-    expect(model.rows.find((r) => r.nodeId === "in2")?.parentRowId).toBe("stage::f2");
+    expect(model.rows.find((r) => r.nodeId === "in2")?.parentRowId).toBe("unframed:");
     expect(model.rows.find((r) => r.nodeId === "out")?.parentRowId).toBe("unframed:");
   });
 

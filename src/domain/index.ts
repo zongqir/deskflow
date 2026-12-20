@@ -2,6 +2,7 @@ export * from "./cardBox.js";
 export * from "./frameTree.js";
 export * from "./stageOverview.js";
 export * from "./portalModel.js";
+export * from "./scopedCollision.js";
 export * from "./spatialSeparation.js";
 export * from "./treeCollision.js";
 export * from "./growthCollision.js";

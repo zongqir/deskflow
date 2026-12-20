@@ -4,19 +4,13 @@ import { t } from "../../shared/i18n/index.js";
 import { createId } from "../utils/id.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import {
+  applyFrameRenameGeometry,
   computeEnsureNodeVisibleViewport,
   createEmptyStageFrameInLayer,
-  frameBodyId,
   groupSelectedIntoStageFrame,
-  isStageFrameUntitled,
   refitStageFrames,
-  resolveCardBox,
-  resolveSpatialBodyCollisions,
   sanitizeLayerOwnership,
   screenToWorld,
-  STAGE_FRAME_MIN_H,
-  STAGE_FRAME_PAD_TOP,
-  STAGE_FRAME_UNTITLED_PAD_TOP,
   syncFrameMembershipForRect,
   syncNestedChildFramesForResizedParent,
   syncNestedFrameParentForRect,
@@ -344,44 +338,7 @@ export function useFlowActions({
       const boxes = measureCurrentLayerBoxes();
       mutateBoard((prev) =>
         updateLayerAtPath(prev, path, (layer) => {
-          const f = (layer.frames ?? []).find((item) => item.id === frameId);
-          if (!f) return;
-          const wasUntitled = isStageFrameUntitled(f);
-          const nextTitle = title.trim();
-          const nextUntitled = nextTitle.length === 0;
-          f.title = nextTitle;
-          if (wasUntitled === nextUntitled || f.collapsed) return;
-
-          let memberMinY = Infinity;
-          for (const n of layer.nodes) {
-            if (n.frameId === f.id && n.y < memberMinY) memberMinY = n.y;
-          }
-          for (const cf of layer.frames ?? []) {
-            if (cf.parentFrameId === f.id && cf.y < memberMinY) memberMinY = cf.y;
-          }
-          if (!Number.isFinite(memberMinY)) return;
-
-          if (wasUntitled && !nextUntitled) {
-            const desiredTop = Math.round(memberMinY - STAGE_FRAME_PAD_TOP);
-            if (f.y > desiredTop) {
-              const delta = f.y - desiredTop;
-              f.y = desiredTop;
-              f.h = Math.max(STAGE_FRAME_MIN_H, Math.round(f.h + delta));
-              resolveSpatialBodyCollisions(
-                layer,
-                new Set([frameBodyId(f.id)]),
-                (n) => resolveCardBox(n, boxes),
-                { lockUpper: true }
-              );
-            }
-          } else if (!wasUntitled && nextUntitled) {
-            const desiredTop = Math.round(memberMinY - STAGE_FRAME_UNTITLED_PAD_TOP);
-            if (f.y < desiredTop && memberMinY - f.y <= STAGE_FRAME_PAD_TOP + 16) {
-              const bottom = f.y + f.h;
-              f.y = desiredTop;
-              f.h = Math.max(STAGE_FRAME_MIN_H, Math.round(bottom - desiredTop));
-            }
-          }
+          applyFrameRenameGeometry(layer, frameId, title, boxes);
         })
       );
     },

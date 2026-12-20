@@ -7,13 +7,13 @@ import {
   COMPACT_POSTER_MIN_H,
   COMPACT_POSTER_MIN_W,
   computeStageFrameStats,
+  computeUntitledFrameTitleLiftRect,
   formatWorldTransform,
   getFrameDepth,
   isFrameHiddenByAncestor,
   isStageFrameUntitled,
   resolveStageFrameDisplayTitle,
   sortFramesParentFirst,
-  STAGE_FRAME_PAD_TOP,
   type FrameRect,
   type StageFrameStats,
 } from "../domain/index.js";
@@ -155,23 +155,14 @@ const StageFrameLayerInner: React.FC<StageFrameLayerProps> = ({
         const isFolded = Boolean(frame.collapsed);
         const isUntitled = isStageFrameUntitled(frame);
         if (isEditingTitle && isUntitled && !isFolded && !frameResizePreview) {
-          let memberMinY = Infinity;
-          for (const n of layer.nodes) {
-            if (n.frameId === frame.id && n.y < memberMinY) memberMinY = n.y;
-          }
-          for (const cf of sortedFrames) {
-            if (cf.parentFrameId !== frame.id) continue;
-            const cy = resolvedFrameRects?.get(cf.id)?.y ?? cf.y;
-            if (cy < memberMinY) memberMinY = cy;
-          }
-          if (Number.isFinite(memberMinY)) {
-            const desiredTop = Math.round(memberMinY - STAGE_FRAME_PAD_TOP);
-            if (effY > desiredTop) {
-              const lift = effY - desiredTop;
-              effY = desiredTop;
-              effH = Math.round(effH + lift);
-            }
-          }
+          const lifted = computeUntitledFrameTitleLiftRect(
+            layer,
+            frame,
+            { x: effX, y: effY, w: effW, h: effH },
+            resolvedFrameRects
+          );
+          effY = lifted.y;
+          effH = lifted.h;
         }
         const depth = getFrameDepth(frame.id, frameById);
         const stats = statsById.get(frame.id)!;

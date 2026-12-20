@@ -1,11 +1,8 @@
 import type { CanvasLayer, CardNode } from "../../shared/types.js";
 import {
-  getStageFramePadTop,
-  STAGE_FRAME_MIN_H,
-  STAGE_FRAME_MIN_W,
-  STAGE_FRAME_PAD_BOTTOM,
-  STAGE_FRAME_PAD_X,
+  getNodeRect,
   type CardBoxSize,
+  type NodeRect,
 } from "./cardBox.js";
 import {
   buildFrameMap,
@@ -14,6 +11,7 @@ import {
   getRootFrameId,
   sortFramesParentFirst,
 } from "./frameTree.js";
+import { computeStageFrameTightRect } from "./layerGeometry.js";
 import { frameBodyId, resolveSpatialBodyCollisions } from "./spatialSeparation.js";
 
 export interface PinnedScope {
@@ -27,25 +25,15 @@ export interface PinnedScope {
 export function snapshotFrameMembers(
   layer: CanvasLayer,
   allNodeMap: ReadonlyMap<string, CardNode>,
-  sizeOf: (id: string) => CardBoxSize,
+  _sizeOf: (id: string) => CardBoxSize,
   stageMembersOverride?: ReadonlyMap<string, string[]>
 ): Map<string, string[]> {
   const frameMembers = new Map<string, string[]>();
-  const hasAnyExplicitFrameId = layer.nodes.some((n) => Boolean(n.frameId));
   for (const f of layer.frames ?? []) {
     const override = stageMembersOverride?.get(f.id);
     const members = override
       ? override.filter((id) => allNodeMap.has(id))
-      : layer.nodes
-          .filter((n) => {
-            if (n.frameId) return n.frameId === f.id;
-            if (hasAnyExplicitFrameId) return false;
-            const s = sizeOf(n.id);
-            const cx = n.x + s.w / 2;
-            const cy = n.y + s.h / 2;
-            return cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h;
-          })
-          .map((n) => n.id);
+      : layer.nodes.filter((n) => n.frameId === f.id).map((n) => n.id);
     if (members.length > 0) {
       frameMembers.set(f.id, members);
     }
@@ -137,37 +125,27 @@ export function refitAffectedStageFrames(
         (activeFrameMembers.get(sid) ?? []).some((id) => scopeIdSet.has(id))
       );
     if (isPartial && !anySubtreeInScope && !childAffected) continue;
-    let fMinX = Infinity;
-    let fMaxX = -Infinity;
-    let fMinY = Infinity;
-    let fMaxY = -Infinity;
+    const nodeRects = new Map<string, NodeRect>();
     for (const id of members) {
       const n = allNodeMap.get(id);
-      if (!n) continue;
-      const s = sizeOf(id);
-      fMinX = Math.min(fMinX, n.x);
-      fMaxX = Math.max(fMaxX, n.x + s.w);
-      fMinY = Math.min(fMinY, n.y);
-      fMaxY = Math.max(fMaxY, n.y + s.h);
+      if (n) nodeRects.set(id, getNodeRect({ x: n.x, y: n.y }, sizeOf(id)));
     }
+    const childRects: Array<{ x: number; y: number; w: number; h: number }> = [];
     for (const cid of childIds) {
       const cr = computedRects.get(cid);
-      if (!cr) continue;
-      fMinX = Math.min(fMinX, cr.x);
-      fMaxX = Math.max(fMaxX, cr.x + cr.w);
-      fMinY = Math.min(fMinY, cr.y);
-      fMaxY = Math.max(fMaxY, cr.y + cr.h);
+      if (cr) childRects.push(cr);
     }
-    if (Number.isFinite(fMinX)) {
-      const padTop = getStageFramePadTop(f);
-      f.x = Math.round(fMinX - STAGE_FRAME_PAD_X);
-      f.y = Math.round(fMinY - padTop);
+    const memberNodesForRect = members
+      .map((id) => allNodeMap.get(id))
+      .filter((n): n is CardNode => Boolean(n))
+      .map((n) => (n.frameId === f.id ? n : { ...n, frameId: f.id }));
+    const tight = computeStageFrameTightRect(f, memberNodesForRect, nodeRects, childRects);
+    if (memberNodesForRect.length > 0 || childRects.length > 0) {
+      f.x = tight.x;
+      f.y = tight.y;
       if (!f.collapsed) {
-        f.w = Math.max(STAGE_FRAME_MIN_W, Math.round(fMaxX - fMinX + STAGE_FRAME_PAD_X * 2));
-        f.h = Math.max(
-          STAGE_FRAME_MIN_H,
-          Math.round(fMaxY - fMinY + padTop + STAGE_FRAME_PAD_BOTTOM)
-        );
+        f.w = tight.w;
+        f.h = tight.h;
       }
       computedRects.set(f.id, { x: f.x, y: f.y, w: f.w, h: f.h });
     }

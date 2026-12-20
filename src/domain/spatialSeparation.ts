@@ -1,7 +1,11 @@
 import type { CanvasLayer, CardNode } from "../../shared/types.js";
-import { LAYOUT_ROW_GAP, resolveCardBox, type CardBoxSize } from "./cardBox.js";
-import { buildFrameMap, getRootFrameId } from "./frameTree.js";
-import { expandStageFramesToFit } from "./layerGeometry.js";
+import { getNodeRect, LAYOUT_ROW_GAP, resolveCardBox, type CardBoxSize, type NodeRect } from "./cardBox.js";
+import { buildFrameMap, getFrameSubtreeFrameIds, getRootFrameId } from "./frameTree.js";
+import { computeAllStageFrameRects, expandStageFramesToFit } from "./layerGeometry.js";
+import {
+  resolveBodyFrontierCollisions,
+  type CollidableBody,
+} from "./scopedCollision.js";
 import {
   bodiesOverlap,
   bodyIdForNode,
@@ -77,7 +81,6 @@ export interface SpatialSeparationOptions {
  * - Treats every root StageFrame (frame rect + all descendant frames & members) as a single rigid
  *   container body and every unframed CardNode as an atomic body.
  * - Normalizes nested frame seed IDs via `getRootFrameId` so child-frame expansions never drop seeds.
- * - Guarantees finite termination via locked seeds + directional monotonicity (no push oscillation).
  */
 export function resolveSpatialBodyCollisions(
   layer: CanvasLayer,
@@ -88,58 +91,20 @@ export function resolveSpatialBodyCollisions(
   if (seedBodyIds.size === 0) return false;
   const gapX = options?.gapX ?? SPATIAL_GAP_X;
   const gapY = options?.gapY ?? LAYOUT_ROW_GAP;
-  const lockUpper = options?.lockUpper ?? true;
-  const preferHorizontalPush = Boolean(options?.preferHorizontalPush);
-  const prevRight = options?.prevRight;
-  const allowUp = Boolean(options?.allowUp);
-
   const frameByIdAll = buildFrameMap(layer.frames);
   const normalizedSeeds = normalizeSeedBodyIds(seedBodyIds, frameByIdAll);
-  const { bodies, byId, frameByNode } = buildSpatialBodies(
+  const { bodies, frameByNode } = buildSpatialBodies(
     layer,
     sizeOf,
     options?.frameMembershipOverride
   );
   if (bodies.length < 2) return false;
 
-  const seeds: SpatialBody[] = [];
-  for (const sid of normalizedSeeds) {
-    const b = byId.get(sid);
-    if (b) seeds.push(b);
-  }
-  if (seeds.length === 0) return false;
+  const lockedIds = options?.lockedBodyIds
+    ? normalizeSeedBodyIds(options.lockedBodyIds, frameByIdAll)
+    : undefined;
 
-  let movedAny = false;
-  const locked = new Set<string>(normalizedSeeds);
-  if (options?.lockedBodyIds) {
-    for (const id of normalizeSeedBodyIds(options.lockedBodyIds, frameByIdAll)) locked.add(id);
-  }
-
-  if (lockUpper) {
-    for (const seed of seeds) {
-      let pushSeedDown = 0;
-      for (const ext of bodies) {
-        if (normalizedSeeds.has(ext.id)) continue;
-        const isVerticallyAbove =
-          ext.box.cy < seed.box.cy - 20 &&
-          ext.box.left < seed.box.right &&
-          ext.box.right > seed.box.left &&
-          Math.abs(ext.box.cx - seed.box.cx) <= Math.max(ext.box.w, seed.box.w) * 0.75;
-        if (!isVerticallyAbove) continue;
-        if (bodiesOverlap(ext.box, seed.box, gapX, gapY)) {
-          locked.add(ext.id);
-          const needDown = Math.ceil(ext.box.bottom + gapY - seed.box.top);
-          if (needDown > pushSeedDown) pushSeedDown = needDown;
-        }
-      }
-      if (pushSeedDown > 0) {
-        translateBody(seed, 0, pushSeedDown);
-        movedAny = true;
-      }
-    }
-  }
-
-  const directedBodyPairs = new Set<string>();
+  const directedPairs = new Set<string>();
   const nodeById = new Map(layer.nodes.map((n) => [n.id, n]));
   for (const e of layer.edges) {
     const fn = nodeById.get(e.from);
@@ -147,104 +112,192 @@ export function resolveSpatialBodyCollisions(
     if (!fn || !tn) continue;
     const fb = bodyIdForNode(fn, frameByNode, frameByIdAll);
     const tb = bodyIdForNode(tn, frameByNode, frameByIdAll);
-    if (fb !== tb) directedBodyPairs.add(`${fb}->${tb}`);
+    if (fb !== tb) directedPairs.add(`${fb}->${tb}`);
   }
 
-  const frontier: SpatialBody[] = [...seeds];
-  const inFrontier = new Set<string>(seeds.map((s) => s.id));
-  const pushedRight = new Set<string>();
-  const pushedLeft = new Set<string>();
-  const pushedDown = new Set<string>();
-  const pushedUp = new Set<string>();
-  let guard = bodies.length * bodies.length + 16;
+  const collidables: CollidableBody[] = bodies.map((body) => ({
+    id: body.id,
+    box: body.box,
+    translate: (dx, dy) => translateBody(body, dx, dy),
+  }));
 
-  while (frontier.length > 0 && guard-- > 0) {
-    frontier.sort((a, b) =>
-      a.box.top !== b.box.top ? a.box.top - b.box.top : a.box.left - b.box.left
-    );
-    const src = frontier.shift()!;
-    inFrontier.delete(src.id);
-    const a = src.box;
+  return resolveBodyFrontierCollisions(collidables, normalizedSeeds, {
+    gapX,
+    gapY,
+    lockUpper: options?.lockUpper ?? true,
+    preferHorizontalPush: Boolean(options?.preferHorizontalPush),
+    prevRight: options?.prevRight,
+    allowUp: Boolean(options?.allowUp),
+    lockedIds,
+    directedPairs,
+  });
+}
 
-    for (const dst of bodies) {
-      if (dst.id === src.id || locked.has(dst.id)) continue;
-      const b = dst.box;
-      if (!bodiesOverlap(a, b, gapX, gapY)) continue;
+/**
+ * Resolve collisions among direct children (direct CardNodes and direct child StageFrames)
+ * inside a single StageFrame container using the shared frontier solver.
+ */
+export function resolveIntraContainerCollisions(
+  layer: CanvasLayer,
+  containerFrameId: string,
+  seedBodyIds: ReadonlySet<string>,
+  sizeOf: (n: CardNode) => CardBoxSize,
+  options?: Omit<SpatialSeparationOptions, "frameMembershipOverride">
+): boolean {
+  if (seedBodyIds.size === 0) return false;
+  const frames = layer.frames ?? [];
+  const gapX = options?.gapX ?? SPATIAL_GAP_X;
+  const gapY = options?.gapY ?? LAYOUT_ROW_GAP;
 
-      const needRight = Math.ceil(a.right + gapX - b.left);
-      const needLeft = Math.ceil(b.right + gapX - a.left);
-      const needDown = Math.ceil(a.bottom + gapY - b.top);
-      const needUp = Math.ceil(b.bottom + gapY - a.top);
+  const nodeRects = new Map<string, NodeRect>();
+  for (const n of layer.nodes) {
+    nodeRects.set(n.id, getNodeRect({ x: n.x, y: n.y }, sizeOf(n)));
+  }
+  const allFrameRects = computeAllStageFrameRects(layer, nodeRects, { respectCollapsed: true });
 
-      const hasOutEdge = directedBodyPairs.has(`${src.id}->${dst.id}`);
-      const yOverlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-      const yBandTol = Math.max(a.h, b.h) * 0.55;
-      const sameRowBand = yOverlap > -gapY * 0.4 || Math.abs(b.cy - a.cy) <= yBandTol;
-      const extendsRight = b.right > a.right + 12 && b.left >= a.left + Math.min(36, a.w * 0.35);
-      const extendsLeft = b.left < a.left - 12 && b.right <= a.right - Math.min(36, a.w * 0.35);
-      const preferRight =
-        !pushedLeft.has(src.id) && ((hasOutEdge && b.cx > a.cx) || (sameRowBand && extendsRight));
-      const preferLeft =
-        !pushedRight.has(src.id) && ((hasOutEdge && b.cx < a.cx) || (sameRowBand && extendsLeft));
+  const bodies: CollidableBody[] = [];
+  const ownerBodyByNode = new Map<string, string>();
 
-      const forceRight =
-        !pushedLeft.has(src.id) &&
-        ((preferHorizontalPush &&
-          normalizedSeeds.has(src.id) &&
-          prevRight !== undefined &&
-          (b.left >= prevRight - 16 || (sameRowBand && b.cx > a.left + (prevRight - a.left) * 0.5))) ||
-          (pushedRight.has(src.id) && sameRowBand && b.left >= a.left - 12));
-      const forceLeft =
-        !pushedRight.has(src.id) &&
-        pushedLeft.has(src.id) &&
-        sameRowBand &&
-        b.right <= a.right + 12 &&
-        b.cx < a.cx;
-
-      const wouldHitLocked = (candDx: number, candDy: number): boolean => {
-        const shifted = makeBox(b.left + candDx, b.top + candDy, b.w, b.h);
-        for (const lid of locked) {
-          if (lid === src.id || lid === dst.id) continue;
-          const lb = byId.get(lid);
-          if (lb && bodiesOverlap(shifted, lb.box, gapX, gapY)) return true;
+  for (const cf of frames) {
+    if (cf.parentFrameId !== containerFrameId) continue;
+    const r = allFrameRects.get(cf.id) ?? cf;
+    const subIds = getFrameSubtreeFrameIds(cf.id, frames);
+    const subFrames = frames.filter((item) => subIds.has(item.id));
+    const subNodes = layer.nodes.filter((n) => Boolean(n.frameId && subIds.has(n.frameId)));
+    const bodyId = frameBodyId(cf.id);
+    for (const sn of subNodes) ownerBodyByNode.set(sn.id, bodyId);
+    const box = makeBox(r.x, r.y, r.w, r.h);
+    bodies.push({
+      id: bodyId,
+      box,
+      translate: (dx, dy) => {
+        box.left += dx;
+        box.right += dx;
+        box.top += dy;
+        box.bottom += dy;
+        box.cx += dx;
+        box.cy += dy;
+        for (const sf of subFrames) {
+          sf.x = Math.round(sf.x + dx);
+          sf.y = Math.round(sf.y + dy);
         }
-        return false;
-      };
+        for (const sn of subNodes) {
+          sn.x = Math.round(sn.x + dx);
+          sn.y = Math.round(sn.y + dy);
+        }
+      },
+    });
+  }
 
-      let dx = 0;
-      let dy = 0;
-      if (forceRight && needRight > 0 && !wouldHitLocked(needRight, 0)) dx = needRight;
-      else if (forceLeft && needLeft > 0 && !wouldHitLocked(-needLeft, 0)) dx = -needLeft;
-      else if (preferRight && needRight > 0 && needRight <= needDown * 1.6 && !wouldHitLocked(needRight, 0)) dx = needRight;
-      else if (preferLeft && needLeft > 0 && needLeft <= needDown * 1.6 && !wouldHitLocked(-needLeft, 0)) dx = -needLeft;
-      else if (
-        !pushedDown.has(src.id) &&
-        b.cy < a.cy - 10 &&
-        needUp > 0 &&
-        (allowUp || pushedUp.has(src.id) || b.bottom <= a.top + a.h * 0.5) &&
-        !wouldHitLocked(0, -needUp)
-      ) {
-        dy = -needUp;
-      } else if (needDown > 0) {
-        dy = needDown;
-      } else {
-        continue;
-      }
+  for (const n of layer.nodes) {
+    if (n.frameId !== containerFrameId) continue;
+    const r = nodeRects.get(n.id)!;
+    const bodyId = nodeBodyId(n.id);
+    ownerBodyByNode.set(n.id, bodyId);
+    const box = makeBox(r.left, r.top, r.w, r.h);
+    bodies.push({
+      id: bodyId,
+      box,
+      translate: (dx, dy) => {
+        box.left += dx;
+        box.right += dx;
+        box.top += dy;
+        box.bottom += dy;
+        box.cx += dx;
+        box.cy += dy;
+        n.x = Math.round(n.x + dx);
+        n.y = Math.round(n.y + dy);
+      },
+    });
+  }
 
-      translateBody(dst, dx, dy);
-      movedAny = true;
-      if (dx > 0) pushedRight.add(dst.id);
-      if (dx < 0) pushedLeft.add(dst.id);
-      if (dy > 0) pushedDown.add(dst.id);
-      if (dy < 0) pushedUp.add(dst.id);
+  if (bodies.length < 2) return false;
 
-      if (!inFrontier.has(dst.id)) {
-        frontier.push(dst);
-        inFrontier.add(dst.id);
-      }
+  const directedPairs = new Set<string>();
+  for (const e of layer.edges) {
+    const fb = ownerBodyByNode.get(e.from);
+    const tb = ownerBodyByNode.get(e.to);
+    if (fb && tb && fb !== tb) directedPairs.add(`${fb}->${tb}`);
+  }
+
+  return resolveBodyFrontierCollisions(bodies, seedBodyIds, {
+    gapX,
+    gapY,
+    lockUpper: options?.lockUpper ?? false,
+    preferHorizontalPush: Boolean(options?.preferHorizontalPush),
+    prevRight: options?.prevRight,
+    allowUp: Boolean(options?.allowUp),
+    lockedIds: options?.lockedBodyIds,
+    directedPairs,
+  });
+}
+
+/**
+ * Bottom-up container growth propagation:
+ * expands `startFrameId` to fit its children, separates colliding siblings inside its parent frame
+ * if nested, and finally separates root StageFrame bodies against external cards/frames.
+ */
+export function propagateContainerGrowth(
+  layer: CanvasLayer,
+  startFrameId: string,
+  sizeOf: (n: CardNode) => CardBoxSize,
+  measuredSizes?: ReadonlyMap<string, CardBoxSize>,
+  options?: SpatialSeparationOptions
+): boolean {
+  const frames = layer.frames ?? [];
+  if (frames.length === 0) return false;
+  const frameById = buildFrameMap(frames);
+  let movedAny = false;
+  let curId: string | undefined = startFrameId;
+  const seen = new Set<string>();
+
+  while (curId && !seen.has(curId)) {
+    seen.add(curId);
+    const curFrame = frameById.get(curId);
+    if (!curFrame) break;
+    const expanded = expandStageFramesToFit(layer, measuredSizes, new Set([curId]));
+    if (expanded.size === 0) break;
+    movedAny = true;
+
+    const parentId = curFrame.parentFrameId && frameById.has(curFrame.parentFrameId)
+      ? curFrame.parentFrameId
+      : undefined;
+    if (parentId) {
+      resolveIntraContainerCollisions(
+        layer,
+        parentId,
+        new Set([frameBodyId(curId)]),
+        sizeOf,
+        {
+          gapX: options?.gapX,
+          gapY: options?.gapY,
+          lockUpper: false,
+          preferHorizontalPush: options?.preferHorizontalPush,
+          prevRight: options?.prevRight,
+          allowUp: options?.allowUp,
+          lockedBodyIds: options?.lockedBodyIds,
+        }
+      );
+      curId = parentId;
+    } else {
+      resolveSpatialBodyCollisions(
+        layer,
+        new Set([frameBodyId(curId)]),
+        sizeOf,
+        {
+          gapX: options?.gapX,
+          gapY: options?.gapY,
+          lockUpper: options?.lockUpper ?? false,
+          preferHorizontalPush: options?.preferHorizontalPush,
+          prevRight: options?.prevRight,
+          allowUp: options?.allowUp,
+          lockedBodyIds: options?.lockedBodyIds,
+        }
+      );
+      expandStageFramesToFit(layer, measuredSizes);
+      break;
     }
   }
-
   return movedAny;
 }
 

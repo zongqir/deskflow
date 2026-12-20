@@ -4,7 +4,6 @@ import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import {
   buildFrameMap,
   canNestStageFrame,
-  estimateCardBox,
   findFrameContainingPoint,
   getFrameDescendantIds,
   getFrameSubtreeFrameIds,
@@ -157,25 +156,8 @@ export function useFrameInteraction({
         if (dRect) carriedFrameOrigins.set(dfId, { x: dRect.x, y: dRect.y });
         else if (df) carriedFrameOrigins.set(dfId, { x: df.x, y: df.y });
       }
-      const hasAnyExplicit = layerNodesRef.current.some((n) => Boolean(n.frameId));
-      const rootRect = resolved.frameRects.get(rootFid) ?? (curLayer.frames ?? []).find((f) => f.id === rootFid);
       layerNodesRef.current.forEach((n) => {
-        const belongs = n.frameId
-          ? subtreeFrames.has(n.frameId)
-          : !hasAnyExplicit &&
-            Boolean(rootRect) &&
-            (() => {
-              const r = resolved.rects.get(n.id);
-              const cx = r ? r.cx : n.x + estimateCardBox(n).w / 2;
-              const cy = r ? r.cy : n.y + estimateCardBox(n).h / 2;
-              return (
-                cx >= rootRect!.x &&
-                cx <= rootRect!.x + rootRect!.w &&
-                cy >= rootRect!.y &&
-                cy <= rootRect!.y + rootRect!.h
-              );
-            })();
-        if (belongs) addCarriedNode(n.id);
+        if (n.frameId && subtreeFrames.has(n.frameId)) addCarriedNode(n.id);
       });
     };
 

@@ -23,7 +23,6 @@ import {
 import {
   computeAllStageFrameRects,
   expandStageFramesToFit,
-  materializeImplicitFrameIds,
   resolveLayerGeometry,
   type FrameRect,
 } from "./layerGeometry.js";
@@ -106,7 +105,6 @@ export function groupSelectedIntoStageFrame(
   }
 ): GroupIntoStageFrameResult {
   const { newFrameId, selectedFrameIds, tint, measuredSizes } = opts;
-  materializeImplicitFrameIds(layer, measuredSizes);
   if (!layer.frames) layer.frames = [];
 
   const frameById = buildFrameMap(layer.frames);

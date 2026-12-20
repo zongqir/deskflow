@@ -382,11 +382,11 @@ describe("branch balancing & auto-layout", () => {
       nodes: [
         mk("root", "关键信息", 0, 0),
         mk("wu", "吴学明", 200, -40),
-        mk("yang", "杨帆", 200, 40),
+        { ...mk("yang", "杨帆", 200, 40), frameId: "f1" },
         // Intentionally piled on top of each other like the real bug report
-        mk("hl", "解决高亮问题", 420, 10),
-        mk("idt", "IDT暂不上线", 420, 20),
-        mk("sol", "解决", 420, 30),
+        { ...mk("hl", "解决高亮问题", 420, 10), frameId: "f1" },
+        { ...mk("idt", "IDT暂不上线", 420, 20), frameId: "f1" },
+        { ...mk("sol", "解决", 420, 30), frameId: "f1" },
         mk("blk", "阻塞点：确定高亮方案", 680, -180),
         // Converging DAG node & cycle & loose cards
         mk("merge", "汇总评审", 500, 15),
@@ -527,9 +527,9 @@ describe("branch balancing & auto-layout", () => {
         mk("L1", "左一", -220, -40),
         mk("L2", "左二", -220, 40),
         // Right StageFrame with connected pair + isolated card inside the same frame
-        mk("R0", "右侧事项", 260, -20),
-        mk("R1", "右子项", 440, -20),
-        mk("R_iso", "右框零散卡", 320, 70),
+        { ...mk("R0", "右侧事项", 260, -20), frameId: "f-right" },
+        { ...mk("R1", "右子项", 440, -20), frameId: "f-right" },
+        { ...mk("R_iso", "右框零散卡", 320, 70), frameId: "f-right" },
       ],
       edges: [
         { id: "el1", from: "L0", to: "L1" },

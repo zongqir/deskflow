@@ -1,7 +1,49 @@
 import type { Board, CanvasLayer, CardNode } from "../../shared/types.js";
 import { normalizeFlowState } from "../../shared/orbSpecs.js";
-import { BOARD_SCHEMA_VERSION, estimateCardBox, sanitizeLayerOwnership } from "./cardBox.js";
+import { BOARD_SCHEMA_VERSION, estimateCardBox, resolveCardBox, sanitizeLayerOwnership, type CardBoxSize } from "./cardBox.js";
+import { buildFrameMap, isFrameHiddenByAncestor, sortFramesParentFirst } from "./frameTree.js";
 import { detectPureDirectedTree, layoutPureTree } from "./treeLayout.js";
+
+/**
+ * Materialize explicit `n.frameId` on legacy layers that have StageFrames but zero explicit `frameId`s,
+ * preventing the first explicit `frameId` write from silently orphaning all other existing frames.
+ * Invoked once at the migration ingress boundary so runtime paths stay 100% explicit.
+ */
+export function materializeImplicitFrameIds(
+  layer: CanvasLayer,
+  measuredSizes?: ReadonlyMap<string, CardBoxSize>
+): boolean {
+  const frames = sortFramesParentFirst(layer.frames);
+  if (frames.length === 0) return false;
+  if (layer.nodes.some((n) => Boolean(n.frameId))) return false;
+  const frameById = buildFrameMap(frames);
+  let mutated = false;
+  for (const n of layer.nodes) {
+    const s = resolveCardBox(n, measuredSizes);
+    const cx = n.x + s.w / 2;
+    const cy = n.y + s.h / 2;
+    for (let i = frames.length - 1; i >= 0; i--) {
+      const f = frames[i];
+      if (isFrameHiddenByAncestor(f.id, frameById)) continue;
+      if (cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h) {
+        n.frameId = f.id;
+        mutated = true;
+        break;
+      }
+    }
+  }
+  return mutated;
+}
+
+function materializeLegacyFramesRecursive(layer: CanvasLayer): boolean {
+  let mutated = materializeImplicitFrameIds(layer);
+  for (const n of layer.nodes) {
+    if (n.children && (n.children.nodes.length > 0 || (n.children.frames?.length ?? 0) > 0)) {
+      if (materializeLegacyFramesRecursive(n.children)) mutated = true;
+    }
+  }
+  return mutated;
+}
 
 interface LegacyTreeFields {
   parentId?: string;
@@ -178,6 +220,7 @@ export function migrateBoardToV2(board: Board): Board {
   const cloned = structuredClone(board);
   if (needsV1Migration) {
     migrateLayerV1ToV2InPlace(cloned.root);
+    materializeLegacyFramesRecursive(cloned.root);
     cloned.schemaVersion = BOARD_SCHEMA_VERSION;
   } else {
     flattenLegacyParentIdsInLayer(cloned.root);

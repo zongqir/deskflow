@@ -8,6 +8,7 @@ import {
   STAGE_FRAME_MIN_H,
   STAGE_FRAME_MIN_W,
   STAGE_FRAME_PAD_BOTTOM,
+  STAGE_FRAME_PAD_TOP,
   STAGE_FRAME_PAD_X,
   STAGE_FRAME_SAFE_BOTTOM,
   STAGE_FRAME_SAFE_X,
@@ -24,7 +25,7 @@ import {
   isFrameHiddenByAncestor,
   sortFramesParentFirst,
 } from "./frameTree.js";
-export { migrateBoardToV2 } from "./boardMigration.js";
+export { materializeImplicitFrameIds, migrateBoardToV2 } from "./boardMigration.js";
 
 export interface FrameRect {
   x: number;
@@ -266,21 +267,37 @@ export function findFrameContainingPoint(
 }
 
 /**
- * Materialize explicit `n.frameId` on legacy layers that have StageFrames but zero explicit `frameId`s,
- * preventing the first explicit `frameId` write from silently orphaning all other existing frames.
+ * Compute lifted frame rect when an untitled StageFrame enters title-editing mode so its header
+ * clears the topmost direct member card or child StageFrame without overlapping.
  */
-export function materializeImplicitFrameIds(
+export function computeUntitledFrameTitleLiftRect(
   layer: CanvasLayer,
-  measuredSizes?: ReadonlyMap<string, CardBoxSize>
-): void {
-  const frames = layer.frames;
-  if (!frames || frames.length === 0) return;
-  if (layer.nodes.some((n) => Boolean(n.frameId))) return;
+  frame: Pick<StageFrame, "id" | "title" | "collapsed">,
+  baseRect: FrameRect,
+  resolvedFrameRects?: ReadonlyMap<string, FrameRect>
+): FrameRect {
+  if (!isStageFrameUntitled(frame) || frame.collapsed) return baseRect;
+  let memberMinY = Infinity;
   for (const n of layer.nodes) {
-    const s = resolveCardBox(n, measuredSizes);
-    const hit = findFrameContainingPoint({ x: n.x + s.w / 2, y: n.y + s.h / 2 }, layer);
-    if (hit) n.frameId = hit;
+    if (n.frameId === frame.id && n.y < memberMinY) memberMinY = n.y;
   }
+  for (const cf of layer.frames ?? []) {
+    if (cf.parentFrameId !== frame.id) continue;
+    const cy = resolvedFrameRects?.get(cf.id)?.y ?? cf.y;
+    if (cy < memberMinY) memberMinY = cy;
+  }
+  if (!Number.isFinite(memberMinY)) return baseRect;
+  const desiredTop = Math.round(memberMinY - STAGE_FRAME_PAD_TOP);
+  if (baseRect.y > desiredTop) {
+    const lift = baseRect.y - desiredTop;
+    return {
+      x: baseRect.x,
+      y: desiredTop,
+      w: baseRect.w,
+      h: Math.round(baseRect.h + lift),
+    };
+  }
+  return baseRect;
 }
 
 /**

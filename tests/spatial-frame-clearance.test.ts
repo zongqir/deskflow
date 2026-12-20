@@ -350,6 +350,7 @@ describe("StageFrame first-class spatial clearance invariants", () => {
     };
     const origDeltaM1 = legacy.nodes[1].y - legacy.frames![0].y;
     const origDeltaM2 = legacy.nodes[2].y - legacy.frames![0].y;
+    materializeImplicitFrameIds(legacy);
     resolveGrowthCollisions(legacy, "top", estimateCardBox);
     // Implicit members must ride rigidly with f-legacy instead of detaching
     expect(legacy.nodes[1].y - legacy.frames![0].y).toBe(origDeltaM1);
@@ -405,5 +406,41 @@ describe("StageFrame first-class spatial clearance invariants", () => {
     expect(mixedLegacy.nodes[0].frameId).toBe("f-old");
     expect(mixedLegacy.nodes[1].frameId).toBe("f-old");
     expect(mixedLegacy.nodes[2].frameId).toBeUndefined();
+  });
+
+  it("propagates nested depth-1 frame expansion to sibling stages, direct zone cards, and adjacent root zones", () => {
+    const layer: CanvasLayer = {
+      nodes: [
+        mkCard("c1", "子框一长卡片内容", 60, 120, { frameId: "sub1" }),
+        mkCard("c2", "子框二卡片", 60, 220, { frameId: "sub2" }),
+        mkCard("d1", "外域直属卡", 60, 320, { frameId: "zoneA" }),
+        mkCard("r1", "相邻外域卡", 60, 420, { frameId: "zoneB" }),
+      ],
+      edges: [],
+      frames: [
+        { id: "zoneA", title: "外域 A", x: 0, y: 0, w: 260, h: 390 },
+        { id: "sub1", title: "子阶段 1", parentFrameId: "zoneA", x: 32, y: 68, w: 200, h: 120 },
+        { id: "sub2", title: "子阶段 2", parentFrameId: "zoneA", x: 32, y: 170, w: 200, h: 110 },
+        { id: "zoneB", title: "外域 B", x: 0, y: 370, w: 260, h: 130 },
+      ],
+    };
+
+    // Grow c1 significantly downward so sub1 expands -> pushes sub2 -> pushes d1 -> expands zoneA -> pushes zoneB
+    const c1 = layer.nodes.find((n) => n.id === "c1")!;
+    c1.html = "<p>行一</p><p>行二</p><p>行三</p><p>行四</p><p>行五</p>";
+    c1.h = 160;
+    expect(resolveGrowthCollisions(layer, "c1", estimateCardBox)).toBe(true);
+
+    const resolved = resolveLayerGeometry(layer);
+    const sub1 = resolved.frameRects.get("sub1")!;
+    const sub2 = resolved.frameRects.get("sub2")!;
+    const d1 = resolved.rects.get("d1")!;
+    const zoneA = resolved.frameRects.get("zoneA")!;
+    const zoneB = resolved.frameRects.get("zoneB")!;
+
+    expect(sub2.y).toBeGreaterThanOrEqual(sub1.y + sub1.h + LAYOUT_ROW_GAP);
+    expect(d1.top).toBeGreaterThanOrEqual(sub2.y + sub2.h + LAYOUT_ROW_GAP);
+    expect(zoneA.y + zoneA.h).toBeGreaterThanOrEqual(d1.bottom);
+    expect(zoneB.y).toBeGreaterThanOrEqual(zoneA.y + zoneA.h + LAYOUT_ROW_GAP);
   });
 });

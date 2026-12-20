@@ -103,10 +103,10 @@ describe("two-level macro/micro StageFrame autoLayout", () => {
   it("handles cyclic edges across stages and unstaged loose nodes without any overlap", async () => {
     const layer: CanvasLayer = {
       nodes: [
-        mkCard("a1", "开发实现", 10, 10),
-        mkCard("a2", "本地单测", 10, 80),
-        mkCard("b1", "QA 回归验收", 400, 10),
-        mkCard("b2", "缺陷回流修复", 400, 80),
+        { ...mkCard("a1", "开发实现", 10, 10), frameId: "fa" },
+        { ...mkCard("a2", "本地单测", 10, 80), frameId: "fa" },
+        { ...mkCard("b1", "QA 回归验收", 400, 10), frameId: "fb" },
+        { ...mkCard("b2", "缺陷回流修复", 400, 80), frameId: "fb" },
         mkCard("loose1", "独立风险备忘", 900, 200),
       ],
       edges: [

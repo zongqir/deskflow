@@ -13,23 +13,15 @@ import {
   isNodeHiddenByCollapsedFrame,
 } from "./frameTree.js";
 import { computeAllStageFrameRects, computeStageFrameRect, type FrameRect } from "./layerGeometry.js";
+import { bodiesOverlap, makeBox, type SpatialBodyBox } from "./scopedCollision.js";
+
+export { bodiesOverlap, makeBox, type SpatialBodyBox };
 
 export interface ObstacleBox {
   x: number;
   y: number;
   w: number;
   h: number;
-}
-
-export interface SpatialBodyBox {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-  w: number;
-  h: number;
-  cx: number;
-  cy: number;
 }
 
 export interface SpatialBody {
@@ -111,14 +103,12 @@ export function collectPlacementObstacles(
 
 export function buildFrameMembershipMap(
   layer: CanvasLayer,
-  nodeRects: ReadonlyMap<string, NodeRect>,
   frameMembershipOverride?: ReadonlyMap<string, string[]>
 ): { frameByNode: Map<string, string>; nodesByFrame: Map<string, CardNode[]> } {
   const frameByNode = new Map<string, string>();
   const nodesByFrame = new Map<string, CardNode[]>();
   const frames = layer.frames ?? [];
   const frameIds = new Set(frames.map((f) => f.id));
-  const frameById = buildFrameMap(frames);
   const nodeById = new Map(layer.nodes.map((n) => [n.id, n]));
   const assign = (fid: string, n: CardNode) => {
     frameByNode.set(n.id, fid);
@@ -137,29 +127,13 @@ export function buildFrameMembershipMap(
     }
   }
 
-  const hasAnyExplicitFrameId = layer.nodes.some((n) => Boolean(n.frameId));
   for (const n of layer.nodes) {
     if (frameByNode.has(n.id)) continue;
     if (n.frameId && frameIds.has(n.frameId)) {
       assign(n.frameId, n);
-    } else if (!frameMembershipOverride && !hasAnyExplicitFrameId && frames.length > 0) {
-      const r = nodeRects.get(n.id);
-      if (!r) continue;
-      for (let i = frames.length - 1; i >= 0; i--) {
-        const f = frames[i];
-        if (isFrameHiddenByAncestor(f.id, frameById)) continue;
-        if (r.cx >= f.x && r.cx <= f.x + f.w && r.cy >= f.y && r.cy <= f.y + f.h) {
-          assign(f.id, n);
-          break;
-        }
-      }
     }
   }
   return { frameByNode, nodesByFrame };
-}
-
-export function makeBox(left: number, top: number, w: number, h: number): SpatialBodyBox {
-  return { left, top, right: left + w, bottom: top + h, w, h, cx: left + w / 2, cy: top + h / 2 };
 }
 
 export function buildSpatialBodies(
@@ -174,7 +148,6 @@ export function buildSpatialBodies(
 
   const { frameByNode, nodesByFrame } = buildFrameMembershipMap(
     layer,
-    nodeRects,
     frameMembershipOverride
   );
   const frames = layer.frames ?? [];
@@ -255,13 +228,4 @@ export function translateBody(body: SpatialBody, dx: number, dy: number): void {
     n.x = Math.round(n.x + dx);
     n.y = Math.round(n.y + dy);
   }
-}
-
-export function bodiesOverlap(a: SpatialBodyBox, b: SpatialBodyBox, gapX: number, gapY: number): boolean {
-  return (
-    a.left < b.right + gapX &&
-    a.right + gapX > b.left &&
-    a.top < b.bottom + gapY &&
-    a.bottom + gapY > b.top
-  );
 }

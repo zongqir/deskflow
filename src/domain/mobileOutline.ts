@@ -1,9 +1,8 @@
 import type { CanvasLayer, CardNode, EdgeItem, FrameTint } from "../../shared/types.js";
 import { isDeadlineUrgent } from "../../shared/deadline.js";
 import { t } from "../../shared/i18n/index.js";
-import { estimateCardBox } from "./cardBox.js";
 import { summarizeUntitledStageFrame } from "./frameTree.js";
-import { collectAllLayerEdges, resolveLayerGeometry } from "./layerGeometry.js";
+import { collectAllLayerEdges } from "./layerGeometry.js";
 
 export type MobileLens = "outline" | "focus" | "stage";
 
@@ -306,18 +305,7 @@ function projectStageGroup(
 function hasPopulatedFrames(layer: CanvasLayer, activeNodes: CardNode[]): boolean {
   if (!layer.frames?.length || activeNodes.length === 0) return false;
   const ids = new Set(layer.frames.map((f) => f.id));
-  if (layer.nodes.some((n) => Boolean(n.frameId))) {
-    return activeNodes.some((n) => Boolean(n.frameId && ids.has(n.frameId)));
-  }
-  const resolved = resolveLayerGeometry(layer);
-  return layer.frames.some((f) =>
-    activeNodes.some((n) => {
-      const r = resolved.rects.get(n.id);
-      const cx = r ? r.cx : n.x + estimateCardBox(n).w / 2;
-      const cy = r ? r.cy : n.y + estimateCardBox(n).h / 2;
-      return cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h;
-    })
-  );
+  return activeNodes.some((n) => Boolean(n.frameId && ids.has(n.frameId)));
 }
 
 export function buildMobileOutline(
@@ -388,22 +376,11 @@ export function buildMobileOutline(
   if (lens === "stage" && summary.hasFrames && layer.frames) {
     const groups: OutlineGroup[] = [];
     const assigned = new Set<string>();
-    const resolved = resolveLayerGeometry(layer);
-    const hasAnyExplicitFrameId = layer.nodes.some((n) => Boolean(n.frameId));
     const spatialSort = (a: (typeof layer.frames)[number], b: (typeof layer.frames)[number]) =>
       Math.abs(a.y - b.y) > 24 ? a.y - b.y : a.x - b.x;
     const frameIds = new Set(layer.frames.map((f) => f.id));
     const collectFrameCards = (f: (typeof layer.frames)[number]) => {
-      const explicitIds = new Set(layer.nodes.filter((n) => n.frameId === f.id).map((n) => n.id));
-      const inside = activeNodes.filter((n) => {
-        if (assigned.has(n.id)) return false;
-        if (explicitIds.has(n.id)) return true;
-        if (hasAnyExplicitFrameId) return false;
-        const r = resolved.rects.get(n.id);
-        const cx = r ? r.cx : n.x + estimateCardBox(n).w / 2;
-        const cy = r ? r.cy : n.y + estimateCardBox(n).h / 2;
-        return cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h;
-      });
+      const inside = activeNodes.filter((n) => !assigned.has(n.id) && n.frameId === f.id);
       inside.forEach((n) => assigned.add(n.id));
       return inside;
     };
