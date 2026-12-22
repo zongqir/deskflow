@@ -127,7 +127,8 @@ type CardNode struct {
 	Deadline  string         `json:"deadline,omitempty"`
 	CreatedAt string         `json:"createdAt,omitempty"`
 	Portal    *CardPortalRef `json:"portal,omitempty"`
-	Children CanvasLayer    `json:"children"`
+	Collapsed bool           `json:"collapsed,omitempty"`
+	Children  CanvasLayer    `json:"children"`
 }
 
 // UnmarshalJSON transparently migrates legacy "clarity" ("clear" -> "none", "fuzzy" -> "fuzzy") into "flow".

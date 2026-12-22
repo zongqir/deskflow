@@ -7,6 +7,7 @@ import {
   isLayerContentOffscreen,
   MOBILE_VIEWPORT_MAX_W,
   resolveLayerChain,
+  resolveNodeFoldState,
   type CardBoxSize,
 } from "../domain/index.js";
 import { useBoardStore } from "../store/useBoardStore.js";
@@ -67,7 +68,7 @@ export function useViewportNav(
   const vpSaveTimerRef = useRef<number | null>(null);
   const activeBoardIdRef = useRef<string | null>(activeBoardId);
   activeBoardIdRef.current = activeBoardId;
-  const autoFitPendingRef = useRef<{ key: string } | null>(null);
+  const autoFitPendingRef = useRef<{ key: string; board: Board } | null>(null);
   const userMovedCameraRef = useRef(false);
   const lastLayerKeyRef = useRef<string | null>(null);
 
@@ -81,7 +82,12 @@ export function useViewportNav(
           ? resolveLayerChain(curBoard, targetPath)[targetPath.length]?.layer
           : undefined;
       const bounds = layer
-        ? computeLayerContentBounds(layer.nodes, layer.frames ?? [], measuredSizes)
+        ? computeLayerContentBounds(
+            layer.nodes,
+            layer.frames ?? [],
+            measuredSizes,
+            resolveNodeFoldState(layer).hiddenNodeIds
+          )
         : null;
       persistLocalViewport(boardId, targetPath, vp, { stageW: w, stageH: h, bounds });
     },
@@ -126,7 +132,9 @@ export function useViewportNav(
           viewportRef.current,
           w,
           h,
-          measuredSizes
+          measuredSizes,
+          16,
+          resolveNodeFoldState(activeLayer).hiddenNodeIds
         );
         if (!offscreen) return;
       }
@@ -145,7 +153,7 @@ export function useViewportNav(
       lastLayerKeyRef.current = key;
       userMovedCameraRef.current = false;
       if (autoFitted) {
-        autoFitPendingRef.current = stageEl && hasDomBoxes ? null : { key };
+        autoFitPendingRef.current = stageEl && hasDomBoxes ? null : { key, board: targetBoard };
       } else {
         autoFitPendingRef.current = null;
       }
@@ -194,34 +202,64 @@ export function useViewportNav(
     if (!pending || !board || !activeBoardId || board.id !== activeBoardId) return;
     const key = layerKeyOf(board.id, path);
     if (pending.key !== key) return;
-    const stageEl = stageRef.current;
-    if (!stageEl) return;
-    const stageRect = stageEl.getBoundingClientRect();
-    if (stageRect.width <= 0 || stageRect.height <= 0) return;
-
-    const chain = resolveLayerChain(board, path);
-    const activeLayer = chain[chain.length - 1]?.layer;
-    if (!activeLayer) return;
-
-    const measuredSizes = measureStageCardBoxes(stageEl);
-    if (activeLayer.nodes.length > 0 && measuredSizes.size === 0) return;
-
-    const insets = measureFitSafeInsets(stageEl, path.length > 0);
-    const mode = stageRect.width <= MOBILE_VIEWPORT_MAX_W ? "readable" : "fit";
-    const fitted = computeFitViewport(
-      activeLayer.nodes,
-      stageRect.width,
-      stageRect.height,
-      path.length > 0,
-      activeLayer.frames ?? [],
-      mode,
-      { measuredSizes, insets }
-    );
-    autoFitPendingRef.current = null;
-    const cur = viewportRef.current;
-    if (Math.hypot(cur.x - fitted.x, cur.y - fitted.y) > 1 || Math.abs(cur.scale - fitted.scale) > 0.002) {
-      setViewport(fitted);
+    if (pending.board !== board) {
+      autoFitPendingRef.current = null;
+      return;
     }
+
+    const tryApplyMeasuredFit = (): boolean => {
+      const curPending = autoFitPendingRef.current;
+      if (!curPending || curPending.key !== key || curPending.board !== board || userMovedCameraRef.current) {
+        return true;
+      }
+      const stageEl = stageRef.current;
+      if (!stageEl) return false;
+      const stageRect = stageEl.getBoundingClientRect();
+      if (stageRect.width <= 0 || stageRect.height <= 0) return false;
+
+      const chain = resolveLayerChain(board, path);
+      const activeLayer = chain[chain.length - 1]?.layer;
+      if (!activeLayer) {
+        autoFitPendingRef.current = null;
+        return true;
+      }
+      const measuredSizes = measureStageCardBoxes(stageEl);
+      if (activeLayer.nodes.length > 0 && measuredSizes.size === 0) return false;
+
+      const insets = measureFitSafeInsets(stageEl, path.length > 0);
+      const mode = stageRect.width <= MOBILE_VIEWPORT_MAX_W ? "readable" : "fit";
+      const fitted = computeFitViewport(
+        activeLayer.nodes,
+        stageRect.width,
+        stageRect.height,
+        path.length > 0,
+        activeLayer.frames ?? [],
+        mode,
+        { measuredSizes, insets, hiddenNodeIds: resolveNodeFoldState(activeLayer).hiddenNodeIds }
+      );
+      autoFitPendingRef.current = null;
+      const cur = viewportRef.current;
+      if (Math.hypot(cur.x - fitted.x, cur.y - fitted.y) > 1 || Math.abs(cur.scale - fitted.scale) > 0.002) {
+        setViewport(fitted);
+      }
+      return true;
+    };
+
+    if (tryApplyMeasuredFit()) return;
+    let rafId = 0;
+    let remaining = 45;
+    const tick = () => {
+      rafId = 0;
+      if (tryApplyMeasuredFit() || --remaining <= 0) {
+        if (autoFitPendingRef.current?.board === board) autoFitPendingRef.current = null;
+        return;
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, [activeBoardId, board, path, pathKey, setViewport, stageRef, viewportRef]);
 
   return {

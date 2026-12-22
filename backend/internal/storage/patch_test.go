@@ -247,3 +247,42 @@ func TestPatchUpdateNodeWidthSetAndReset(t *testing.T) {
 		t.Fatal("expected out-of-range height 10 to fail patch validation")
 	}
 }
+
+func TestPatchUpdateNodeCollapsed(t *testing.T) {
+	st := New(t.TempDir())
+	board, err := st.CreateBoardFromLayer("折叠 Patch 测试", model.CanvasLayer{
+		Nodes: []model.CardNode{
+			{ID: "p", HTML: "<p>父</p>", Title: "父", Flow: "none", X: 0, Y: 0},
+			{ID: "c", HTML: "<p>子</p>", Title: "子", Flow: "none", X: 260, Y: 0},
+		},
+		Edges: []model.EdgeItem{{ID: "e1", From: "p", To: "c"}},
+	}, true)
+	if err != nil {
+		t.Fatalf("create failed: %v", err)
+	}
+
+	folded, _, err := st.PatchBoardOps(board.ID, &board.Rev, []PatchOp{
+		{Op: "update_node", Path: []string{}, NodeID: "p", Collapsed: boolPtr(true)},
+	})
+	if err != nil {
+		t.Fatalf("patch collapsed=true failed: %v", err)
+	}
+	if !folded.Root.Nodes[0].Collapsed {
+		t.Fatal("expected parent node collapsed=true after patch")
+	}
+
+	reloaded, err := st.GetBoard(board.ID)
+	if err != nil || reloaded == nil || !reloaded.Root.Nodes[0].Collapsed {
+		t.Fatalf("expected persisted collapsed=true on disk, got %+v err=%v", reloaded, err)
+	}
+
+	unfolded, _, err := st.PatchBoardOps(board.ID, &folded.Rev, []PatchOp{
+		{Op: "update_node", Path: []string{}, NodeID: "p", Collapsed: boolPtr(false)},
+	})
+	if err != nil {
+		t.Fatalf("patch collapsed=false failed: %v", err)
+	}
+	if unfolded.Root.Nodes[0].Collapsed {
+		t.Fatal("expected parent node collapsed=false after unfold patch")
+	}
+}

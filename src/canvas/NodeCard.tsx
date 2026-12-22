@@ -4,13 +4,14 @@ import type { CardNode, CardShape, OrbKind, PortSide } from "../../shared/types.
 import { parseIsoDate, resolveCardDeadlineView } from "../../shared/deadline.js";
 import { formatCardCreatedAt, shouldShowCardCreatedAtFooter } from "../../shared/cardMeta.js";
 import type { BranchSide } from "../domain/branchLayout.js";
+import type { FoldedBranchStats } from "../domain/nodeFold.js";
 import type { NodeTopologyInfo } from "../domain/topology.js";
 import { computeNestedRadar } from "../domain/layerTree.js";
 import type { ResolvedPortalView } from "../domain/portalModel.js";
 import { isMultiSelectModifier } from "../domain/wheelPhysics.js";
 import { CardEditor } from "../editor/CardEditor.js";
 import { snapshotDomRect, type AnchorBox } from "../hooks/anchorBox.js";
-import { DecisionShapeBackdrop, NodeLinkPorts } from "./NodeCardChrome.js";
+import { DecisionShapeBackdrop, NodeFoldBadge, NodeLinkPorts } from "./NodeCardChrome.js";
 import { NodeSubCanvasPeek } from "./NodeSubCanvasPeek.js";
 import { NodeOpticalGlyph, PortalCardBody } from "./PortalCardBody.js";
 import { useDayKey } from "../store/useBoardStore.js";
@@ -40,6 +41,7 @@ interface NodeCardProps {
   linkSourceSide?: PortSide | null;
   absorbTarget: boolean;
   spotlightAnchor: boolean;
+  foldedBranch?: FoldedBranchStats | null;
   popped: boolean;
   poppedKind?: OrbKind | null;
   aiReviewStatus?: "added" | "updated" | null;
@@ -55,6 +57,7 @@ interface NodeCardProps {
   onResizeWidthDown?: (e: React.PointerEvent, node: CardNode) => void;
   onResetWidth?: (e: React.MouseEvent, node: CardNode) => void;
   onEnterSubCanvas: (nodeId: string) => void;
+  onToggleFold?: (nodeId: string) => void;
   onOpenDeadline: (node: CardNode, rect: DOMRect) => void;
   onCommitEdit: (nodeId: string, nextHtml: string) => void;
   onCancelEdit: (nodeId: string) => void;
@@ -82,6 +85,7 @@ const NodeCardInner: React.FC<NodeCardProps> = ({
   linkSourceSide = null,
   absorbTarget,
   spotlightAnchor,
+  foldedBranch = null,
   popped,
   poppedKind = null,
   aiReviewStatus = null,
@@ -97,6 +101,7 @@ const NodeCardInner: React.FC<NodeCardProps> = ({
   onResizeWidthDown,
   onResetWidth,
   onEnterSubCanvas,
+  onToggleFold,
   onOpenDeadline,
   onCommitEdit,
   onCancelEdit,
@@ -190,6 +195,7 @@ const NodeCardInner: React.FC<NodeCardProps> = ({
     dropTarget ? "drop-target" : "",
     absorbTarget ? "absorb-target" : "",
     spotlightAnchor ? "is-spotlight-anchor" : "",
+    foldedBranch ? "is-branch-folded" : "",
     popped ? "attach-pop" : "",
   ]
     .filter(Boolean)
@@ -209,6 +215,7 @@ const NodeCardInner: React.FC<NodeCardProps> = ({
       data-weight={String(node.weight)}
       data-flow={node.flow}
       data-done={node.done ? "true" : "false"}
+      data-folded={foldedBranch ? "true" : undefined}
       data-in-frame={inFrame ? "true" : "false"}
       data-frame-depth={frameDepth !== undefined ? String(frameDepth) : undefined}
       data-portal={isPortal ? "true" : undefined}
@@ -379,8 +386,13 @@ const NodeCardInner: React.FC<NodeCardProps> = ({
           dropTarget={dropTarget}
           dropSide={dropSide}
           linkSourceSide={linkSourceSide}
+          suppressedSide={foldedBranch?.badgeSide ?? null}
           onLinkPortDown={onLinkPortDown}
         />
+      )}
+
+      {!editing && foldedBranch && onToggleFold && (
+        <NodeFoldBadge nodeId={node.id} stats={foldedBranch} onUnfold={onToggleFold} />
       )}
 
       {/* Desktop single-selected bottom-right 2D corner resize grip (width + prose window height) */}

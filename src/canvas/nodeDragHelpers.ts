@@ -6,6 +6,7 @@ import {
   getFrameSubtreeFrameIds,
   isNodeHiddenByCollapsedFrame,
   rectsIntersect,
+  resolveNodeFoldState,
   type FrameRect,
   type NodeRect,
   type Point,
@@ -295,9 +296,16 @@ export function buildDragSelectionSnapshot(
   }
 
   const frameById = buildFrameMap(layer.frames);
+  const hiddenByNodeFold = resolveNodeFoldState(layer).hiddenNodeIds;
   const otherRects: NodeRect[] = [];
   for (const n of layer.nodes) {
-    if (visualDragIds.has(n.id) || isNodeHiddenByCollapsedFrame(n, frameById)) continue;
+    if (
+      visualDragIds.has(n.id) ||
+      isNodeHiddenByCollapsedFrame(n, frameById) ||
+      hiddenByNodeFold.has(n.id)
+    ) {
+      continue;
+    }
     const r = resolved.rects.get(n.id);
     if (r) otherRects.push(r);
   }

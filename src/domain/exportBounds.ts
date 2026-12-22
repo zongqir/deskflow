@@ -12,6 +12,7 @@ import type { CardBoxSize, NodeRect } from "./cardBox.js";
 import { clamp, type Point } from "./coordinates.js";
 import { computeCurvedEdge, computeParallelSpreadMap } from "./edgeRouting.js";
 import { buildFrameMap, isFrameHiddenByAncestor, isNodeHiddenByCollapsedFrame } from "./frameTree.js";
+import { resolveNodeFoldState } from "./nodeFold.js";
 import {
   resolveLayerGeometry,
   type FrameRect,
@@ -209,9 +210,12 @@ export function buildLayerExportScene({
   };
 
   const frameById = buildFrameMap(frames);
+  const nodeFold = resolveNodeFoldState(layer);
   const visibleNodeIds = new Set<string>();
   for (const n of layer.nodes) {
-    if (!isNodeHiddenByCollapsedFrame(n, frameById)) visibleNodeIds.add(n.id);
+    if (!isNodeHiddenByCollapsedFrame(n, frameById) && !nodeFold.hiddenNodeIds.has(n.id)) {
+      visibleNodeIds.add(n.id);
+    }
   }
   for (const [id, r] of resolved.rects.entries()) {
     if (!visibleNodeIds.has(id)) continue;

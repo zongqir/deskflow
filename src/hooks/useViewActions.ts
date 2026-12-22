@@ -9,6 +9,7 @@ import {
   computeMobileZoomToggleTarget,
   computeSpotlightViewport,
   resolveLayerChain,
+  resolveNodeFoldState,
   updateLayerAtPath,
   type CardBoxSize,
   type SmoothPanToFn,
@@ -82,36 +83,40 @@ export function useViewActions({
     const hasMasthead = path.length > 0;
     const measuredSizes = measureCurrentLayerBoxes();
     const insets = measureFitSafeInsets(stageRef.current, hasMasthead);
+    const hiddenNodeIds = resolveNodeFoldState(currentLayer).hiddenNodeIds;
     const activeNodes = spotlightChain
-      ? currentLayer.nodes.filter((n) => spotlightChain.nodeIds.has(n.id))
+      ? currentLayer.nodes.filter((n) => spotlightChain.nodeIds.has(n.id) && !hiddenNodeIds.has(n.id))
       : currentLayer.nodes;
     const anchorNode = spotlightNodeId
       ? currentLayer.nodes.find((n) => n.id === spotlightNodeId) ?? null
       : null;
     const activeFrames = spotlightChain ? [] : (currentLayer.frames ?? []);
-    return { w, h, hasMasthead, measuredSizes, insets, activeNodes, anchorNode, activeFrames };
-  }, [currentLayer.frames, currentLayer.nodes, measureCurrentLayerBoxes, path.length, spotlightChain, spotlightNodeId, stageRef]);
+    return { w, h, hasMasthead, measuredSizes, insets, hiddenNodeIds, activeNodes, anchorNode, activeFrames };
+  }, [currentLayer, measureCurrentLayerBoxes, path.length, spotlightChain, spotlightNodeId, stageRef]);
 
   const handleFitView = useCallback(() => {
-    const { w, h, hasMasthead, measuredSizes, insets, activeNodes, anchorNode, activeFrames } =
+    const { w, h, hasMasthead, measuredSizes, insets, hiddenNodeIds, activeNodes, anchorNode, activeFrames } =
       getFitTargets();
     const fitted = spotlightChain
       ? computeSpotlightViewport(activeNodes, anchorNode, w, h, hasMasthead, {
           measuredSizes,
           insets,
+          hiddenNodeIds,
         })
       : computeFitViewport(activeNodes, w, h, hasMasthead, activeFrames, "fit", {
           measuredSizes,
           insets,
+          hiddenNodeIds,
         });
     glideToViewport(fitted, spotlightChain ? undefined : 210);
   }, [getFitTargets, glideToViewport, spotlightChain]);
 
   const handleResetZoom100 = useCallback(() => {
-    const { w, h, hasMasthead, measuredSizes, insets, activeNodes, activeFrames } = getFitTargets();
+    const { w, h, hasMasthead, measuredSizes, insets, hiddenNodeIds, activeNodes, activeFrames } = getFitTargets();
     const fitView = computeFitViewport(activeNodes, w, h, hasMasthead, activeFrames, "fit", {
       measuredSizes,
       insets,
+      hiddenNodeIds,
     });
     const center100View = computeCenterAtScaleViewport(
       activeNodes,
@@ -120,7 +125,7 @@ export function useViewActions({
       1,
       hasMasthead,
       activeFrames,
-      { measuredSizes, insets }
+      { measuredSizes, insets, hiddenNodeIds }
     );
     glideToViewport(
       computeDesktopZoomResetTarget(viewportRef.current, fitView, center100View),
@@ -129,20 +134,23 @@ export function useViewActions({
   }, [getFitTargets, glideToViewport, viewportRef]);
 
   const handleToggleMobileZoom = useCallback(() => {
-    const { w, h, hasMasthead, measuredSizes, insets, activeNodes, anchorNode, activeFrames } =
+    const { w, h, hasMasthead, measuredSizes, insets, hiddenNodeIds, activeNodes, anchorNode, activeFrames } =
       getFitTargets();
     const fitAll = computeFitViewport(activeNodes, w, h, hasMasthead, activeFrames, "fit", {
       measuredSizes,
       insets,
+      hiddenNodeIds,
     });
     const readable = spotlightChain
       ? computeSpotlightViewport(activeNodes, anchorNode, w, h, hasMasthead, {
           measuredSizes,
           insets,
+          hiddenNodeIds,
         })
       : computeFitViewport(activeNodes, w, h, hasMasthead, activeFrames, "readable", {
           measuredSizes,
           insets,
+          hiddenNodeIds,
         });
     glideToViewport(computeMobileZoomToggleTarget(viewportRef.current, fitAll, readable), 210);
   }, [getFitTargets, glideToViewport, spotlightChain, viewportRef]);
@@ -165,7 +173,8 @@ export function useViewActions({
       ui.setSpotlightNodeId(nodeId);
       ui.selectSingleNode(nodeId);
       const chain = collectCausalChain(currentLayer, nodeId);
-      const litNodes = currentLayer.nodes.filter((n) => chain.nodeIds.has(n.id));
+      const hiddenNodeIds = resolveNodeFoldState(currentLayer).hiddenNodeIds;
+      const litNodes = currentLayer.nodes.filter((n) => chain.nodeIds.has(n.id) && !hiddenNodeIds.has(n.id));
       const anchorNode = currentLayer.nodes.find((n) => n.id === nodeId) ?? null;
       const hasMasthead = path.length > 0;
       const { w, h } = getLiveStageSize(stageRef);
@@ -330,6 +339,7 @@ export function useViewActions({
         if (nextLayer && nextLayer.nodes.length > 0) {
           const { w, h } = getLiveStageSize(stageRef);
           const insets = measureFitSafeInsets(stageRef.current, startPath.length > 0);
+          const nextHidden = resolveNodeFoldState(nextLayer).hiddenNodeIds;
           const fitted = computeFitViewport(
             nextLayer.nodes,
             w,
@@ -337,7 +347,7 @@ export function useViewActions({
             startPath.length > 0,
             nextLayer.frames ?? [],
             "readable",
-            { measuredSizes: boxes, insets }
+            { measuredSizes: boxes, insets, hiddenNodeIds: nextHidden }
           );
           glideToViewport(fitted, 210);
         }

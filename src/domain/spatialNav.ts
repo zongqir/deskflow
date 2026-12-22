@@ -2,7 +2,9 @@ import type { CanvasLayer, CardNode, ViewportState } from "../../shared/types.js
 import type { CardBoxSize, NodeRect } from "./cardBox.js";
 import { isNodeVisibleInFocus } from "./causalGraph.js";
 import { screenToWorld, worldToScreen, type Rect } from "./coordinates.js";
+import { buildFrameMap, isNodeHiddenByCollapsedFrame } from "./frameTree.js";
 import { resolveLayerGeometry } from "./layerGeometry.js";
+import { resolveNodeFoldState } from "./nodeFold.js";
 
 export type NavDirection = "up" | "down" | "left" | "right";
 
@@ -220,14 +222,19 @@ export function findNextNodeInDirection(
   if (layer.nodes.length === 0) return null;
 
   const { rects, allEdges } = resolveLayerGeometry(layer, opts.measuredSizes);
+  const frameById = buildFrameMap(layer.frames);
+  const nodeFold = resolveNodeFoldState(layer);
+  const visibleNodes = layer.nodes.filter(
+    (n) => !isNodeHiddenByCollapsedFrame(n, frameById) && !nodeFold.hiddenNodeIds.has(n.id)
+  );
   const eligibleIds = buildEligibleIds(
-    layer.nodes,
+    visibleNodes,
     selectedIds,
     Boolean(opts.focusOnly),
     opts.spotlightChain ?? null
   );
-  const nodeMap = new Map(layer.nodes.map((n) => [n.id, n]));
-  const eligibleNodes = layer.nodes.filter((n) => eligibleIds.has(n.id));
+  const nodeMap = new Map(visibleNodes.map((n) => [n.id, n]));
+  const eligibleNodes = visibleNodes.filter((n) => eligibleIds.has(n.id));
   if (eligibleNodes.length === 0) return null;
 
   // Case 0: Nothing selected -> land cleanly on the card nearest to the viewport center

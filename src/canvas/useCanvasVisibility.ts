@@ -28,6 +28,7 @@ export interface UseCanvasVisibilityParams {
   editingEdgeId: string | null;
   draggingEdgeId: string | null;
   disableViewportCulling: boolean;
+  hiddenByNodeFold?: ReadonlySet<string>;
 }
 
 /**
@@ -38,7 +39,7 @@ export function useCanvasVisibility({
   stageRef, stageSize, hasMasthead, isMobile, layer, nodeMap, allEdges, resolvedRects,
   viewport, selectedIds, editingId, poppedId, absorbTargetId, draggingNodeIds, draggingFrameId, liveLink,
   spotlightNodeId, spotlightChain, selectedEdgeId, editingEdgeId, draggingEdgeId,
-  disableViewportCulling,
+  disableViewportCulling, hiddenByNodeFold,
 }: UseCanvasVisibilityParams) {
   const [fitInsets, setFitInsets] = useState<FitViewportInsets | undefined>(undefined);
   const hasSelection = selectedIds.size > 0;
@@ -81,10 +82,16 @@ export function useCanvasVisibility({
 
   const uncollapsedNodes = useMemo(() => {
     const frames = layer.frames ?? [];
-    if (frames.length === 0 || !frames.some((f) => Boolean(f.collapsed))) return layer.nodes;
-    const frameById = buildFrameMap(frames);
-    return layer.nodes.filter((n) => !isNodeHiddenByCollapsedFrame(n, frameById));
-  }, [layer.frames, layer.nodes]);
+    const hasCollapsedFrame = frames.some((f) => Boolean(f.collapsed));
+    const hasHiddenNode = Boolean(hiddenByNodeFold && hiddenByNodeFold.size > 0);
+    if (!hasCollapsedFrame && !hasHiddenNode) return layer.nodes;
+    const frameById = hasCollapsedFrame ? buildFrameMap(frames) : null;
+    return layer.nodes.filter(
+      (n) =>
+        (!frameById || !isNodeHiddenByCollapsedFrame(n, frameById)) &&
+        !hiddenByNodeFold?.has(n.id)
+    );
+  }, [hiddenByNodeFold, layer.frames, layer.nodes]);
 
   const cullingActive = !disableViewportCulling && uncollapsedNodes.length > VIEWPORT_CULL_THRESHOLD;
 

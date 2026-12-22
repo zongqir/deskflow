@@ -53,7 +53,8 @@ function resolveFitInsets(
 function computeContentRects(
   nodes: CardNode[],
   frames: StageFrame[],
-  measuredSizes?: ReadonlyMap<string, CardBoxSize>
+  measuredSizes?: ReadonlyMap<string, CardBoxSize>,
+  hiddenNodeIds?: ReadonlySet<string>
 ): Rect[] {
   const rects: Rect[] = [];
   const nodeRects = new Map<string, NodeRect>();
@@ -62,12 +63,15 @@ function computeContentRects(
   for (const n of nodes) {
     const r = getNodeRect({ x: n.x, y: n.y }, resolveCardBox(n, measuredSizes));
     nodeRects.set(n.id, r);
-    if (isNodeHiddenByCollapsedFrame(n, frameById)) continue;
+    if (isNodeHiddenByCollapsedFrame(n, frameById) || hiddenNodeIds?.has(n.id)) continue;
     rects.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
   }
 
-  const frameRects = computeAllStageFrameRects({ nodes, edges: [], frames }, nodeRects, {
+  const visibleNodes =
+    hiddenNodeIds && hiddenNodeIds.size > 0 ? nodes.filter((n) => !hiddenNodeIds.has(n.id)) : nodes;
+  const frameRects = computeAllStageFrameRects({ nodes: visibleNodes, edges: [], frames }, nodeRects, {
     respectCollapsed: true,
+    respectNodeFold: false,
   });
   for (const f of frames) {
     if (isFrameHiddenByAncestor(f.id, frameById)) continue;
@@ -81,9 +85,10 @@ function computeContentRects(
 export function computeLayerContentBounds(
   nodes: CardNode[],
   frames: StageFrame[] = [],
-  measuredSizes?: ReadonlyMap<string, CardBoxSize>
+  measuredSizes?: ReadonlyMap<string, CardBoxSize>,
+  hiddenNodeIds?: ReadonlySet<string>
 ): WorldBounds | null {
-  const rects = computeContentRects(nodes, frames, measuredSizes);
+  const rects = computeContentRects(nodes, frames, measuredSizes, hiddenNodeIds);
   if (rects.length === 0) return null;
   let minX = Infinity;
   let maxX = -Infinity;
@@ -101,9 +106,10 @@ export function computeLayerContentBounds(
 function computeContentBounds(
   nodes: CardNode[],
   frames: StageFrame[],
-  measuredSizes?: ReadonlyMap<string, CardBoxSize>
+  measuredSizes?: ReadonlyMap<string, CardBoxSize>,
+  hiddenNodeIds?: ReadonlySet<string>
 ): WorldBounds | null {
-  return computeLayerContentBounds(nodes, frames, measuredSizes);
+  return computeLayerContentBounds(nodes, frames, measuredSizes, hiddenNodeIds);
 }
 
 function isFiniteBounds(b: WorldBounds | undefined): b is WorldBounds {
@@ -126,7 +132,8 @@ export function isStoredViewportValidForLayer(
   frames: StageFrame[],
   stageWidth: number,
   stageHeight: number,
-  measuredSizes?: ReadonlyMap<string, CardBoxSize>
+  measuredSizes?: ReadonlyMap<string, CardBoxSize>,
+  hiddenNodeIds?: ReadonlySet<string>
 ): boolean {
   if ((nodes.length === 0 && frames.length === 0) || stageWidth <= 0 || stageHeight <= 0) {
     return false;
@@ -142,7 +149,7 @@ export function isStoredViewportValidForLayer(
   if (Math.abs(stageWidth - saved.stageW) > 80 || Math.abs(stageHeight - saved.stageH) > 80) {
     return false;
   }
-  const cur = computeLayerContentBounds(nodes, frames, measuredSizes);
+  const cur = computeLayerContentBounds(nodes, frames, measuredSizes, hiddenNodeIds);
   if (!cur || !isFiniteBounds(saved.bounds)) return false;
 
   const curW = Math.max(120, cur.maxX - cur.minX);
@@ -159,7 +166,7 @@ export function isStoredViewportValidForLayer(
   if (Math.abs(curW - savedW) / Math.max(curW, savedW) > 0.22) return false;
   if (Math.abs(curH - savedH) / Math.max(curH, savedH) > 0.22) return false;
 
-  if (isLayerContentOffscreen(nodes, frames, saved, stageWidth, stageHeight, measuredSizes)) {
+  if (isLayerContentOffscreen(nodes, frames, saved, stageWidth, stageHeight, measuredSizes, 16, hiddenNodeIds)) {
     return false;
   }
   return true;
@@ -177,10 +184,11 @@ export function isLayerContentOffscreen(
   stageWidth: number,
   stageHeight: number,
   measuredSizes?: ReadonlyMap<string, CardBoxSize>,
-  margin = 16
+  margin = 16,
+  hiddenNodeIds?: ReadonlySet<string>
 ): boolean {
   if (stageWidth <= 0 || stageHeight <= 0) return false;
-  const rects = computeContentRects(nodes, frames, measuredSizes);
+  const rects = computeContentRects(nodes, frames, measuredSizes, hiddenNodeIds);
   if (rects.length === 0) return false;
 
   const visibleRect: Rect = {
@@ -219,7 +227,7 @@ export function computeFitViewport(
   const insets = resolveFitInsets(stageWidth, hasMasthead, options?.insets);
   const visualCenterShiftX = (insets.left - insets.right) / 2;
   const visualCenterShiftY = (insets.top - insets.bottom) / 2;
-  const bounds = computeContentBounds(nodes, frames, options?.measuredSizes);
+  const bounds = computeContentBounds(nodes, frames, options?.measuredSizes, options?.hiddenNodeIds);
 
   if (!bounds) {
     return {
@@ -289,7 +297,7 @@ export function computeSpotlightViewport(
   const insets = resolveFitInsets(stageWidth, hasMasthead, options?.insets);
   const visualCenterShiftX = (insets.left - insets.right) / 2;
   const visualCenterShiftY = (insets.top - insets.bottom) / 2;
-  const bounds = computeContentBounds(litNodes, [], options?.measuredSizes);
+  const bounds = computeContentBounds(litNodes, [], options?.measuredSizes, options?.hiddenNodeIds);
 
   if (!bounds) {
     return {
@@ -368,7 +376,7 @@ export function computeCenterAtScaleViewport(
   const insets = resolveFitInsets(stageWidth, hasMasthead, options?.insets);
   const visualCenterShiftX = (insets.left - insets.right) / 2;
   const visualCenterShiftY = (insets.top - insets.bottom) / 2;
-  const bounds = computeContentBounds(nodes, frames, options?.measuredSizes);
+  const bounds = computeContentBounds(nodes, frames, options?.measuredSizes, options?.hiddenNodeIds);
 
   if (!bounds) {
     return {

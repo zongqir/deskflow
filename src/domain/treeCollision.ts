@@ -1,6 +1,7 @@
 import type { CanvasLayer, CardNode, EdgeItem, StageFrame } from "../../shared/types.js";
 import { LAYOUT_ROW_GAP, type CardBoxSize } from "./cardBox.js";
 import { buildFrameMap, getFrameSubtreeFrameIds, getRootFrameId } from "./frameTree.js";
+import { resolveNodeFoldState } from "./nodeFold.js";
 import {
   makeBox,
   resolveBodyFrontierCollisions,
@@ -46,7 +47,8 @@ function buildComponentCluster(
   nodes: CardNode[],
   frames: StageFrame[],
   sizeOf: (n: CardNode) => CardBoxSize,
-  frameRects?: ReadonlyMap<string, FrameBounds>
+  frameRects?: ReadonlyMap<string, FrameBounds>,
+  hiddenNodeIds?: ReadonlySet<string>
 ): ComponentCluster {
   const boxes: SpatialBodyBox[] = [];
   let minX = Infinity;
@@ -61,6 +63,7 @@ function buildComponentCluster(
     if (top + h > maxY) maxY = top + h;
   };
   for (const n of nodes) {
+    if (hiddenNodeIds?.has(n.id)) continue;
     const s = sizeOf(n);
     addBox(n.x, n.y, s.w, s.h);
   }
@@ -118,7 +121,8 @@ function collectComponentClusters(
   sizeOf: (n: CardNode) => CardBoxSize,
   frameRects: ReadonlyMap<string, FrameBounds> | undefined,
   excludeRootFrameIds?: ReadonlySet<string>,
-  idPrefix = "cluster"
+  idPrefix = "cluster",
+  hiddenNodeIds?: ReadonlySet<string>
 ): ComponentCluster[] {
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
   const frameById = buildFrameMap(frames);
@@ -190,7 +194,7 @@ function collectComponentClusters(
       }
     }
 
-    clusters.push(buildComponentCluster(`${idPrefix}-${seq++}`, members, ownedFrames, sizeOf, frameRects));
+    clusters.push(buildComponentCluster(`${idPrefix}-${seq++}`, members, ownedFrames, sizeOf, frameRects, hiddenNodeIds));
   }
   return clusters;
 }
@@ -232,12 +236,16 @@ export function resolveExternalTreeCollisions(
   frameRects?: ReadonlyMap<string, FrameBounds>
 ): ExternalCollisionShifts {
   const shifts: ExternalCollisionShifts = { nodes: new Map(), frames: new Map() };
+  const hiddenNodeIds = resolveNodeFoldState(layer).hiddenNodeIds;
   const clusters = collectComponentClusters(
     layer.nodes,
     layer.edges,
     layer.frames ?? [],
     sizeOf,
-    frameRects
+    frameRects,
+    undefined,
+    "cluster",
+    hiddenNodeIds
   );
   if (clusters.length < 2) return shifts;
   const ownCluster = clusters.find((c) => c.nodes.some((n) => n.id === anchorId));
@@ -267,7 +275,8 @@ export function resolveSubsetExternalCollisions(
     if (m.frameId) movedRootFrameIds.add(getRootFrameId(m.frameId, frameById));
   }
 
-  const ownCluster = buildComponentCluster("subset-own", movedNodes, [], sizeOf, frameRects);
+  const hiddenNodeIds = resolveNodeFoldState(layer).hiddenNodeIds;
+  const ownCluster = buildComponentCluster("subset-own", movedNodes, [], sizeOf, frameRects, hiddenNodeIds);
   const extClusters = collectComponentClusters(
     externalNodes,
     layer.edges,
@@ -275,7 +284,8 @@ export function resolveSubsetExternalCollisions(
     sizeOf,
     frameRects,
     movedRootFrameIds,
-    "subset-ext"
+    "subset-ext",
+    hiddenNodeIds
   );
   runClusterCascade(ownCluster, [ownCluster, ...extClusters], shifts, false);
   return shifts;

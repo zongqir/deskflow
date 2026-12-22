@@ -28,6 +28,7 @@ import {
   spawnChildAtPort,
   spawnStackedCardBelowInLayer,
   STAGE_FRAME_PAD_X,
+  unfoldNodeAndSeparate,
   updateLayerAtPath,
   type BranchSide,
   type CardBoxSize,
@@ -175,6 +176,7 @@ export function useCardActions({
         updateLayerAtPath(prev, path, (layer) => {
           const parent = parentId ? layer.nodes.find((n) => n.id === parentId) : undefined;
           if (parent) {
+            if (parent.collapsed) unfoldNodeAndSeparate(layer, parent.id, boxes);
             const child = appendBalancedChild(layer, parent, newId, undefined, boxes);
             child.html = `<p>${escaped}</p>`;
             child.title = title;
@@ -279,7 +281,9 @@ export function useCardActions({
       mutateBoard((prev) =>
         updateLayerAtPath(prev, path, (layer) => {
           const parent = layer.nodes.find((n) => n.id === fromNode.id);
-          if (parent) runTrackedSpawn(newChildId, layer, () => appendBalancedChild(layer, parent, newChildId, undefined, boxes, side));
+          if (!parent) return;
+          if (parent.collapsed) unfoldNodeAndSeparate(layer, parent.id, boxes);
+          runTrackedSpawn(newChildId, layer, () => appendBalancedChild(layer, parent, newChildId, undefined, boxes, side));
         })
       );
       beginNewCardEdit(newChildId);
@@ -295,7 +299,9 @@ export function useCardActions({
       mutateBoard((prev) =>
         updateLayerAtPath(prev, path, (layer) => {
           const parent = layer.nodes.find((n) => n.id === fromNode.id);
-          if (parent) runTrackedSpawn(newChildId, layer, () => spawnChildAtPort(layer, parent, newChildId, side, dropWorld, boxes));
+          if (!parent) return;
+          if (parent.collapsed) unfoldNodeAndSeparate(layer, parent.id, boxes);
+          runTrackedSpawn(newChildId, layer, () => spawnChildAtPort(layer, parent, newChildId, side, dropWorld, boxes));
         })
       );
       beginNewCardEdit(newChildId);
@@ -332,6 +338,7 @@ export function useCardActions({
         updateLayerAtPath(prev, path, (layer) => {
           const parent = layer.nodes.find((n) => n.id === nodeId);
           if (!parent) return;
+          if (parent.collapsed) unfoldNodeAndSeparate(layer, parent.id, boxes);
           parent.html = plain ? cleanedHtml : "<p></p>";
           parent.title = plain ? extractTitleFromHtml(cleanedHtml) : "";
           if (detectedDue && !parent.deadline) parent.deadline = detectedDue;

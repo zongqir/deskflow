@@ -192,6 +192,7 @@ export function createLiveDragSession(params: LiveDragSessionParams): LiveDragSe
   const isMacroRelevant = (() => {
     if (macroBindings.size === 0) return false;
     if (movedFrameSet.size > 0 || zoomLod !== "detail") return true;
+    if (layer.nodes.some((n) => Boolean(n.collapsed))) return true;
     const frameById = new Map((layer.frames ?? []).map((f) => [f.id, f]));
     for (const nid of movedNodeIds) {
       const n = nodeMap.get(nid);

@@ -26,17 +26,20 @@ import { resolveSubsetExternalCollisions } from "./treeCollision.js";
 /** Deduplicate directed edges within `scopeIdSet` (solid edge wins over dashed on duplicate pair). */
 export function dedupeScopeEdges(
   edges: CanvasLayer["edges"],
-  scopeIdSet: ReadonlySet<string>
+  scopeIdSet: ReadonlySet<string>,
+  foldedRootByHiddenId?: ReadonlyMap<string, string>
 ): LayoutEdge[] {
   const directedEdges: LayoutEdge[] = [];
   const edgeByPair = new Map<string, LayoutEdge>();
   for (const e of edges) {
-    if (e.from === e.to) continue;
-    if (!scopeIdSet.has(e.from) || !scopeIdSet.has(e.to)) continue;
-    const key = `${e.from}->${e.to}`;
+    const from = foldedRootByHiddenId?.get(e.from) ?? e.from;
+    const to = foldedRootByHiddenId?.get(e.to) ?? e.to;
+    if (from === to) continue;
+    if (!scopeIdSet.has(from) || !scopeIdSet.has(to)) continue;
+    const key = `${from}->${to}`;
     const existing = edgeByPair.get(key);
     if (!existing) {
-      const entry: LayoutEdge = { from: e.from, to: e.to, ...(e.dashed ? { dashed: true } : {}) };
+      const entry: LayoutEdge = { from, to, ...(e.dashed ? { dashed: true } : {}) };
       edgeByPair.set(key, entry);
       directedEdges.push(entry);
     } else if (existing.dashed && !e.dashed) {

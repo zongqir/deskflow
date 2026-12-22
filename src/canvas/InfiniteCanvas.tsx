@@ -2,7 +2,7 @@ import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from "
 import type { CardNode } from "../../shared/types.js";
 import {
   buildFrameMap, computeParallelSpreadMap, formatWorldTransform, isNodeHiddenByCollapsedFrame,
-  resolveLayerGeometry, resolveOrbPeekMatchIds, resolvePortalView,
+  resolveLayerGeometry, resolveNodeFoldState, resolveOrbPeekMatchIds, resolvePortalView,
   type BackdropIntent, type CardBoxSize, type Point,
 } from "../domain/index.js";
 import { useUiTransientStore } from "../store/useUiTransientStore.js";
@@ -75,13 +75,15 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
 
   const lodFlagsProxyRef = useRef<{ hasStages?: boolean; hasZones?: boolean; locked?: boolean }>({});
   const onLodChangeRef = useRef<((lod: "detail" | "macro" | "stage" | "zone") => void) | null>(null);
+  const nodeFold = useMemo(() => resolveNodeFoldState(layer), [layer]);
   const cullingActive = useMemo(() => {
     if (disableViewportCulling) return false;
     const f = layer.frames ?? [];
-    if (!f.some((x) => Boolean(x.collapsed))) return layer.nodes.length > VIEWPORT_CULL_THRESHOLD;
-    const fb = buildFrameMap(f);
-    return layer.nodes.filter((n) => !isNodeHiddenByCollapsedFrame(n, fb)).length > VIEWPORT_CULL_THRESHOLD;
-  }, [disableViewportCulling, layer.frames, layer.nodes]);
+    const hasCollapsedFrame = f.some((x) => Boolean(x.collapsed));
+    if (!hasCollapsedFrame && nodeFold.hiddenNodeIds.size === 0) return layer.nodes.length > VIEWPORT_CULL_THRESHOLD;
+    const fb = hasCollapsedFrame ? buildFrameMap(f) : null;
+    return layer.nodes.filter((n) => (!fb || !isNodeHiddenByCollapsedFrame(n, fb)) && !nodeFold.hiddenNodeIds.has(n.id)).length > VIEWPORT_CULL_THRESHOLD;
+  }, [disableViewportCulling, layer.frames, layer.nodes, nodeFold.hiddenNodeIds]);
   const liveVp = useCanvasLiveViewport({
     stageRef, viewport, viewportRef, zoomPctRef, cullingActive,
     lodFlagsRef: lodFlagsProxyRef,
@@ -157,7 +159,8 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
       : "normal";
   const backdrop = useCanvasBackdrop({
     stageRef, viewportRef, stageSize: liveVp.stageSize, theme, isSubCanvas: hasMasthead,
-    isMobile, intent: backdropIntent, nodes: layer.nodes, frames: layer.frames ?? [], measuredSizes,
+    isMobile, intent: backdropIntent, nodes: layer.nodes, frames: layer.frames ?? [],
+    hiddenNodeIds: nodeFold.hiddenNodeIds, measuredSizes,
     spotlightNodeId, spotlightChain,
   });
   const parallelSpreadMap = useMemo(
@@ -226,7 +229,7 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
     absorbTargetId: nodeDrag.absorbTargetId, draggingNodeIds: nodeDrag.draggingNodeIds, draggingFrameId: ef.draggingFrameId,
     liveLink: ef.liveLink, spotlightNodeId, spotlightChain,
     selectedEdgeId: ef.selectedEdgeId, editingEdgeId: ef.editingEdgeId, draggingEdgeId: ef.draggingEdgeId,
-    disableViewportCulling,
+    disableViewportCulling, hiddenByNodeFold: nodeFold.hiddenNodeIds,
   });
   const portalViews = useMemo(() => {
     const m = new Map<string, ReturnType<typeof resolvePortalView>>();
@@ -421,6 +424,7 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
               linkSourceSide={ef.liveLink?.fromId === node.id ? ef.liveLink.side : null}
               absorbTarget={nodeDrag.absorbTargetId === node.id}
               spotlightAnchor={spotlightNodeId === node.id}
+              foldedBranch={nodeFold.statsByCollapsedId.get(node.id) ?? null}
               popped={poppedId === node.id}
               poppedKind={poppedId === node.id ? poppedKind : null}
               aiReviewStatus={
@@ -442,6 +446,7 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
               onResizeWidthDown={!activeOrb && nodeOps.onResizeNode ? nodeResize.handleResizePointerDown : undefined}
               onResetWidth={!activeOrb && nodeOps.onResizeNode ? nodeResize.handleResetWidth : undefined}
               onEnterSubCanvas={nodeOps.onEnterSubCanvas}
+              onToggleFold={nodeOps.onToggleNodeCollapsed}
               onOpenDeadline={nodeOps.onOpenDeadline}
               onCommitEdit={nodeOps.onCommitEdit}
               onCancelEdit={nodeOps.onCancelEdit}
@@ -466,7 +471,7 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
         singleBarRef={liveVp.singleBarRef} singleBarSizeRef={liveVp.singleBarSizeRef}
         multiBarRef={liveVp.multiBarRef} editBranchRef={editBranchRef}
         onMeasureSingleBar={setSingleBarSize} onDeleteSingleNode={handleDeleteSingleNode}
-        viewOps={viewOps} nodeOps={nodeOps} boards={boards} portalRelations={portalRelations}
+        viewOps={viewOps} nodeOps={nodeOps} nodeFold={nodeFold} boards={boards} portalRelations={portalRelations}
       />
     </div>
   );

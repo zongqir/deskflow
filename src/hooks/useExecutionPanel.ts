@@ -12,7 +12,8 @@ import {
   resolveCardFocusScale,
   resolveLayerChain,
   resolveLayerGeometry,
-  unfoldFrameAndSeparate,
+  resolveNodeFoldState,
+  revealHiddenNodeInLayer,
   updateLayerAtPath,
   type SmoothPanToFn,
 } from "../domain/index.js";
@@ -238,10 +239,11 @@ export function useExecutionPanel({
         const target = curLayer?.nodes.find((n) => n.id === nodeId);
         if (!curLayer || !target) return;
         const collapsedAncestors = getCollapsedAncestorsForNode(curLayer, nodeId);
-        if (collapsedAncestors.length > 0) {
+        const hiddenByNodeFold = resolveNodeFoldState(curLayer).hiddenNodeIds.has(nodeId);
+        if (collapsedAncestors.length > 0 || hiddenByNodeFold) {
           mutateBoard((prev) =>
             updateLayerAtPath(prev, targetPath, (l) => {
-              for (const fid of collapsedAncestors) unfoldFrameAndSeparate(l, fid);
+              revealHiddenNodeInLayer(l, nodeId);
             })
           );
         }
@@ -269,6 +271,18 @@ export function useExecutionPanel({
         return;
       }
 
+      const dstLayer = resolveLayerChain(curBoard, targetPath).at(-1)?.layer;
+      if (
+        dstLayer &&
+        (getCollapsedAncestorsForNode(dstLayer, nodeId).length > 0 ||
+          resolveNodeFoldState(dstLayer).hiddenNodeIds.has(nodeId))
+      ) {
+        mutateBoard((prev) =>
+          updateLayerAtPath(prev, targetPath, (l) => {
+            revealHiddenNodeInLayer(l, nodeId);
+          })
+        );
+      }
       pendingFocusNodeIdRef.current = nodeId;
       triggerLayerAnim(targetPath.length >= pathRef.current.length ? "in" : "out");
       setPath([...targetPath]);

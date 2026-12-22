@@ -5,11 +5,13 @@ import {
   Check,
   Edit3,
   Focus,
+  FoldHorizontal,
   GitBranchPlus,
   Layers,
   LocateFixed,
   Plus,
   Trash2,
+  UnfoldHorizontal,
 } from "lucide-react";
 import { getMobileOrbSpecs } from "../../shared/orbSpecs.js";
 import { resolveCardDeadlineView } from "../../shared/deadline.js";
@@ -30,6 +32,8 @@ interface MobileCardSheetProps {
   scale: number;
   hasNodes: boolean;
   hasEdges?: boolean;
+  canFold?: boolean;
+  branchFolded?: boolean;
   isLost?: boolean;
   spotlightNodeId: string | null;
   attachedOrbs?: Set<OrbKind>;
@@ -39,6 +43,7 @@ interface MobileCardSheetProps {
   onSpawnEditingChild: () => void;
   onEnterSubCanvas: (id: string) => void;
   onToggleSpotlight: (id: string) => void;
+  onToggleFold?: (id: string) => void;
   onOpenDeadline: (node: CardNode, rect: DOMRect) => void;
   onCycleShape: (id: string) => void;
   onTransferNode?: (id: string) => void;
@@ -54,6 +59,8 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
   scale,
   hasNodes,
   hasEdges = false,
+  canFold = false,
+  branchFolded = false,
   isLost = false,
   spotlightNodeId,
   attachedOrbs = EMPTY_ORBS,
@@ -63,6 +70,7 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
   onSpawnEditingChild,
   onEnterSubCanvas,
   onToggleSpotlight,
+  onToggleFold,
   onOpenDeadline,
   onCycleShape,
   onTransferNode,
@@ -172,6 +180,25 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
             </button>
 
             <div className="df-msel-end">
+              {(canFold || branchFolded) && onToggleFold && (
+                <button
+                  type="button"
+                  className={`df-msel-ico${branchFolded ? " is-active" : ""}`}
+                  data-testid="mcanvas-fold"
+                  aria-label={branchFolded ? t("mobile.sheetUnfold") : t("mobile.sheetFold")}
+                  aria-pressed={branchFolded}
+                  onClick={() => {
+                    hapticTap(7);
+                    onToggleFold(activeNode.id);
+                  }}
+                >
+                  {branchFolded ? (
+                    <UnfoldHorizontal size={15} strokeWidth={1.9} />
+                  ) : (
+                    <FoldHorizontal size={15} strokeWidth={1.9} />
+                  )}
+                </button>
+              )}
               {hasEdges && (
                 <button
                   type="button"

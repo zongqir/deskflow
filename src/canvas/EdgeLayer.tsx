@@ -202,6 +202,7 @@ export const EdgeLayer: React.FC<EdgeLayerProps> = ({
                 fill="none"
                 strokeLinecap="round"
                 strokeWidth={me.count > 1 ? 1.55 : 1.4}
+                style={me.dimmed ? { opacity: 0.14 } : undefined}
                 markerEnd={me.done ? "url(#df-arr-done)" : me.hasBlocked ? "url(#df-arr-blocked)" : "url(#df-arr)"}
               />
             ))}
@@ -250,7 +251,11 @@ export const EdgeLayer: React.FC<EdgeLayerProps> = ({
             className={`df-edge-label-wrap df-macro-edge-badge-wrap${me.hasBlocked ? " has-blocked" : ""}`}
             data-testid="macro-edge-badge"
             data-macro-badge-id={me.id}
-            style={{ left: `${me.geom.mid.x}px`, top: `${me.geom.mid.y}px` }}
+            style={{
+              left: `${me.geom.mid.x}px`,
+              top: `${me.geom.mid.y}px`,
+              ...(me.dimmed ? { opacity: 0.18 } : {}),
+            }}
           >
             <span className="df-macro-edge-badge">{me.label}</span>
           </div>

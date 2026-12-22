@@ -394,5 +394,8 @@ func applyUpdateNodeOp(board *model.Board, op PatchOp) error {
 			target.H = &rounded
 		}
 	}
+	if op.Collapsed != nil {
+		target.Collapsed = *op.Collapsed
+	}
 	return nil
 }

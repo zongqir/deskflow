@@ -139,6 +139,8 @@ export interface CardNode {
   createdAt?: string;
   /** Optional read-only cross-board live portal reference */
   portal?: CardPortalRef;
+  /** Manual branch fold state: collapses exclusive same-frame solid downstream children into this card */
+  collapsed?: boolean;
   /** Recursive nested sub-canvas */
   children: CanvasLayer;
 }

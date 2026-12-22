@@ -12,6 +12,7 @@ export default tseslint.config(
       "backend/**",
       "bin/**",
       ".releases/**",
+      ".tmp/**",
       "data/**",
       "node_modules/**",
       "public/**",

@@ -34,6 +34,7 @@ import {
   shouldUseCompoundStageLayout,
 } from "./elkCompoundLayout.js";
 import { buildFrameMap, isFrameHiddenByAncestor } from "./frameTree.js";
+import { resolveNodeFoldState } from "./nodeFold.js";
 import {
   applyPostLayoutClearance,
   buildShellAwareBlock,
@@ -148,12 +149,22 @@ export async function autoLayoutLayer(
   targetIds?: ReadonlySet<string>,
   stageMembersOverride?: ReadonlyMap<string, string[]>
 ): Promise<boolean> {
-  const isPartial = Boolean(targetIds && targetIds.size > 0 && targetIds.size < layer.nodes.length);
+  const nodeFold = resolveNodeFoldState(layer);
+  const hiddenByFold = nodeFold.hiddenNodeIds;
+  const visibleLayerNodes =
+    hiddenByFold.size > 0 ? layer.nodes.filter((n) => !hiddenByFold.has(n.id)) : layer.nodes;
+  const isPartial = Boolean(targetIds && targetIds.size > 0 && targetIds.size < visibleLayerNodes.length);
   const scopeNodes = isPartial
-    ? layer.nodes.filter((n) => targetIds!.has(n.id))
-    : layer.nodes;
+    ? visibleLayerNodes.filter((n) => targetIds!.has(n.id))
+    : visibleLayerNodes;
   if (scopeNodes.length < 2 && !(stageMembersOverride && scopeNodes.length === 1 && (layer.frames?.length ?? 0) > 0)) {
     return false;
+  }
+
+  const foldedRootOrigins = new Map<string, { x: number; y: number }>();
+  for (const rootId of nodeFold.statsByCollapsedId.keys()) {
+    const rn = layer.nodes.find((n) => n.id === rootId);
+    if (rn) foldedRootOrigins.set(rootId, { x: rn.x, y: rn.y });
   }
 
   const allNodeMap = new Map<string, CardNode>();
@@ -170,7 +181,12 @@ export async function autoLayoutLayer(
   };
   const origScopeIdSet = new Set(scopeNodes.map((n) => n.id));
 
-  const frameMembers = snapshotFrameMembers(layer, allNodeMap, sizeOf, stageMembersOverride);
+  const rawFrameMembers = snapshotFrameMembers(layer, allNodeMap, sizeOf, stageMembersOverride);
+  const frameMembers = new Map<string, string[]>();
+  for (const [fid, members] of rawFrameMembers) {
+    const visibleMembers = hiddenByFold.size > 0 ? members.filter((id) => !hiddenByFold.has(id)) : members;
+    if (visibleMembers.length > 0) frameMembers.set(fid, visibleMembers);
+  }
 
   const { pinnedFrameIds, pinnedNodeIds } = collectPinnedScope(
     layer,
@@ -205,7 +221,7 @@ export async function autoLayoutLayer(
       : layer;
 
   const origBounds = computeOrigBounds(layoutNodes, sizeOf);
-  const directedEdges = dedupeScopeEdges(layer.edges, scopeIdSet);
+  const directedEdges = dedupeScopeEdges(layer.edges, scopeIdSet, nodeFold.foldedRootByHiddenId);
 
   // Build node -> frame lookup from explicit/inferred frameMembers for shell-aware tree & block sizing
   const frameByNode = new Map<string, string>();
@@ -345,6 +361,24 @@ export async function autoLayoutLayer(
     measuredSizes,
     isPartial,
   });
+
+  if (foldedRootOrigins.size > 0) {
+    for (const [rootId, origPos] of foldedRootOrigins) {
+      const rootNode = allNodeMap.get(rootId);
+      const stats = nodeFold.statsByCollapsedId.get(rootId);
+      if (!rootNode || !stats) continue;
+      const dx = rootNode.x - origPos.x;
+      const dy = rootNode.y - origPos.y;
+      if (dx === 0 && dy === 0) continue;
+      for (const hid of stats.hiddenIds) {
+        const hn = allNodeMap.get(hid);
+        if (hn) {
+          hn.x = Math.round(hn.x + dx);
+          hn.y = Math.round(hn.y + dy);
+        }
+      }
+    }
+  }
 
   return true;
 }

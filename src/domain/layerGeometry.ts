@@ -23,6 +23,7 @@ import {
   isFrameHiddenByAncestor,
   sortFramesParentFirst,
 } from "./frameTree.js";
+import { resolveNodeFoldState } from "./nodeFold.js";
 export { materializeImplicitFrameIds, migrateBoardToV2 } from "./boardMigration.js";
 
 export interface FrameRect {
@@ -56,14 +57,15 @@ export function computeStageFrameTightRect(
   frame: { id: string; title?: string; x: number; y: number; w: number; h: number },
   nodes: CardNode[],
   rects: ReadonlyMap<string, NodeRect>,
-  childFrameRects?: ReadonlyArray<FrameRect>
+  childFrameRects?: ReadonlyArray<FrameRect>,
+  hiddenNodeIds?: ReadonlySet<string>
 ): FrameRect {
   let minL = Infinity;
   let maxR = -Infinity;
   let minT = Infinity;
   let maxB = -Infinity;
   for (const n of nodes) {
-    if (n.frameId !== frame.id) continue;
+    if (n.frameId !== frame.id || hiddenNodeIds?.has(n.id)) continue;
     const r = rects.get(n.id);
     if (!r) continue;
     if (r.left < minL) minL = r.left;
@@ -110,7 +112,8 @@ export function computeStageFrameRect(
   frame: { id: string; title?: string; x: number; y: number; w: number; h: number },
   nodes: CardNode[],
   rects: ReadonlyMap<string, NodeRect>,
-  childFrameRects?: ReadonlyArray<FrameRect>
+  childFrameRects?: ReadonlyArray<FrameRect>,
+  hiddenNodeIds?: ReadonlySet<string>
 ): FrameRect {
   const storedL = frame.x;
   const storedT = frame.y;
@@ -124,7 +127,7 @@ export function computeStageFrameRect(
   let minT = Infinity;
   let maxB = -Infinity;
   for (const n of nodes) {
-    if (n.frameId !== frame.id) continue;
+    if (n.frameId !== frame.id || hiddenNodeIds?.has(n.id)) continue;
     const r = rects.get(n.id);
     if (!r) continue;
     if (r.left < minL) minL = r.left;
@@ -182,13 +185,15 @@ export function computeStageFrameRect(
 export function computeAllStageFrameRects(
   layer: CanvasLayer,
   nodeRects: ReadonlyMap<string, NodeRect>,
-  opts?: { respectCollapsed?: boolean; tight?: boolean }
+  opts?: { respectCollapsed?: boolean; tight?: boolean; respectNodeFold?: boolean }
 ): Map<string, FrameRect> {
   const frames = layer.frames ?? [];
   const out = new Map<string, FrameRect>();
   if (frames.length === 0) return out;
   const respectCollapsed = opts?.respectCollapsed ?? true;
   const tight = opts?.tight ?? false;
+  const hiddenNodeIds =
+    (opts?.respectNodeFold ?? true) ? resolveNodeFoldState(layer).hiddenNodeIds : undefined;
   // Reverse parent-first order => deepest child frames computed first, outer parent frames last
   const postOrder = sortFramesParentFirst(frames).reverse();
   for (const f of postOrder) {
@@ -205,8 +210,8 @@ export function computeAllStageFrameRects(
     out.set(
       f.id,
       tight
-        ? computeStageFrameTightRect(f, layer.nodes, nodeRects, childRects)
-        : computeStageFrameRect(f, layer.nodes, nodeRects, childRects)
+        ? computeStageFrameTightRect(f, layer.nodes, nodeRects, childRects, hiddenNodeIds)
+        : computeStageFrameRect(f, layer.nodes, nodeRects, childRects, hiddenNodeIds)
     );
   }
   return out;

@@ -56,6 +56,7 @@ function sameNodeShallow(a: CardNode, b: CardNode): boolean {
     a.done !== b.done ||
     a.shape !== b.shape ||
     a.deadline !== b.deadline ||
+    a.collapsed !== b.collapsed ||
     a.children !== b.children
   ) {
     return false;

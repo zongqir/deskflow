@@ -24,6 +24,7 @@ export interface UseCanvasBackdropParams {
   intent: BackdropIntent;
   nodes: CardNode[];
   frames: StageFrame[];
+  hiddenNodeIds?: ReadonlySet<string>;
   measuredSizes?: ReadonlyMap<string, CardBoxSize>;
   spotlightNodeId?: string | null;
   spotlightChain?: { nodeIds: Set<string>; edgeIds: Set<string> } | null;
@@ -53,6 +54,7 @@ export function useCanvasBackdrop({
   intent,
   nodes,
   frames,
+  hiddenNodeIds,
   measuredSizes,
   spotlightNodeId = null,
   spotlightChain = null,
@@ -62,8 +64,8 @@ export function useCanvasBackdrop({
   const ambientRef = useRef<HTMLDivElement | null>(null);
 
   const contentBounds = useMemo(
-    () => computeBackdropContentBounds(nodes, frames, measuredSizes),
-    [frames, measuredSizes, nodes]
+    () => computeBackdropContentBounds(nodes, frames, measuredSizes, hiddenNodeIds),
+    [frames, hiddenNodeIds, measuredSizes, nodes]
   );
 
   const spotlightTarget = useMemo<SpotlightWorldTarget | null>(() => {
@@ -71,7 +73,9 @@ export function useCanvasBackdrop({
     const anchor = nodes.find((n) => n.id === spotlightNodeId);
     if (!anchor) return null;
     const anchorBox = resolveCardBox(anchor, measuredSizes);
-    const litNodes = nodes.filter((n) => spotlightChain.nodeIds.has(n.id));
+    const litNodes = nodes.filter(
+      (n) => spotlightChain.nodeIds.has(n.id) && !hiddenNodeIds?.has(n.id)
+    );
     const litBounds = computeBackdropContentBounds(litNodes, [], measuredSizes);
     return {
       anchorCx: anchor.x + anchorBox.w / 2,
@@ -87,7 +91,7 @@ export function useCanvasBackdrop({
           }
         : null,
     };
-  }, [measuredSizes, nodes, spotlightChain, spotlightNodeId]);
+  }, [hiddenNodeIds, measuredSizes, nodes, spotlightChain, spotlightNodeId]);
 
   const stageSizeRef = useRef(stageSize);
   stageSizeRef.current = stageSize;

@@ -282,6 +282,7 @@ export const App: React.FC = () => {
     onToggleExecPanel: !isMobile ? execPanel.toggleExecOpen : undefined,
     onOpenAiCompose: canUseAi && !ai.busy ? openAiTopBar : undefined,
     onToggleSpotlight: actions.handleToggleSpotlight,
+    onToggleNodeCollapsed: actions.handleToggleNodeCollapsed,
     onSpawnSiblingAfter: actions.spawnSiblingAfter, onSpawnCardBelow: actions.spawnCardBelow, onCreateCardAt: actions.createCardAt,
     onSpawnBranchFrom: actions.spawnBranchFrom, onGroupIntoFrame: () => actions.handleGroupSelectedIntoFrame(),
     onCreateEmptyFrame: () => actions.handleCreateEmptyFrame(), onNavigateDirection: actions.handleNavigateDirection,

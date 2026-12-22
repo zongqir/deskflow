@@ -58,9 +58,10 @@ type PatchOp struct {
 	Deadline *string            `json:"deadline,omitempty"`
 	FrameID  *string            `json:"frameId,omitempty"`
 	Portal   *aiplan.PlanPortal `json:"portal,omitempty"`
-	W        *float64           `json:"w,omitempty"`
-	H        *float64           `json:"h,omitempty"`
-	Node     *aiplan.PlanNode   `json:"node,omitempty"`
+	W         *float64           `json:"w,omitempty"`
+	H         *float64           `json:"h,omitempty"`
+	Collapsed *bool              `json:"collapsed,omitempty"`
+	Node      *aiplan.PlanNode   `json:"node,omitempty"`
 	Pos      *aiplan.Pos        `json:"pos,omitempty"`
 	Edge     *PatchEdgeInput    `json:"edge,omitempty"`
 	EdgeID   string             `json:"edgeId,omitempty"`

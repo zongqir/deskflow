@@ -1,6 +1,9 @@
 package model
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func TestValidateStageFrameHierarchyAndPortal(t *testing.T) {
 	validLayer := &CanvasLayer{
@@ -82,5 +85,51 @@ func TestValidateStageFrameHierarchyAndPortal(t *testing.T) {
 	SanitizeLayerOwnership(cycleLayer)
 	if cycleLayer.Frames[0].ParentFrameID != "" && cycleLayer.Frames[1].ParentFrameID != "" {
 		t.Fatalf("expected cycle broken by sanitize, got %+v", cycleLayer.Frames)
+	}
+}
+
+func TestCardNodeCollapsedJSONRoundTrip(t *testing.T) {
+	layer := &CanvasLayer{
+		Nodes: []CardNode{
+			{
+				ID:        "n-parent",
+				HTML:      "<p>Parent</p>",
+				Title:     "Parent",
+				X:         0,
+				Y:         0,
+				Weight:    0,
+				Flow:      "none",
+				Collapsed: true,
+				Children:  CanvasLayer{Nodes: []CardNode{}, Edges: []EdgeItem{}},
+			},
+			{
+				ID:       "n-child",
+				HTML:     "<p>Child</p>",
+				Title:    "Child",
+				X:        240,
+				Y:        0,
+				Weight:   0,
+				Flow:     "none",
+				Children: CanvasLayer{Nodes: []CardNode{}, Edges: []EdgeItem{}},
+			},
+		},
+		Edges: []EdgeItem{{ID: "e1", From: "n-parent", To: "n-child"}},
+	}
+	if err := ValidateCanvasLayer(layer, 0); err != nil {
+		t.Fatalf("expected valid layer with collapsed card node, got %v", err)
+	}
+	raw, err := json.Marshal(layer)
+	if err != nil {
+		t.Fatalf("marshal failed: %v", err)
+	}
+	var decoded CanvasLayer
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("unmarshal failed: %v", err)
+	}
+	if !decoded.Nodes[0].Collapsed {
+		t.Fatalf("expected n-parent.Collapsed=true after round-trip")
+	}
+	if decoded.Nodes[1].Collapsed {
+		t.Fatalf("expected n-child.Collapsed=false after round-trip")
 	}
 }

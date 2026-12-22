@@ -26,6 +26,7 @@ export interface FitViewportOptions {
   measuredSizes?: ReadonlyMap<string, CardBoxSize>;
   insets?: Partial<FitViewportInsets>;
   maxScale?: number;
+  hiddenNodeIds?: ReadonlySet<string>;
 }
 
 export interface Point {

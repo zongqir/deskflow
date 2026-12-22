@@ -121,6 +121,115 @@
   opacity: 0 !important;
   pointer-events: none !important;
 }
+
+/* Outgoing-side folded branch capsule (strictly separated from bottom-right sub-canvas radar `↳ N`) */
+.df-fold-pill {
+  position: absolute;
+  top: 50%;
+  z-index: 7;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--card-bd-hover);
+  background: var(--card-bg);
+  color: var(--ink-muted);
+  box-shadow: var(--control-shadow);
+  display: inline-flex;
+  align-items: center;
+  gap: 3.5px;
+  font-size: 10.5px;
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: none;
+  transform: translateY(-50%);
+  transition:
+    border-color 0.14s ease,
+    color 0.14s ease,
+    background-color 0.14s ease,
+    box-shadow 0.14s ease,
+    transform 0.16s cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+.df-fold-pill::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 1.5px;
+  transform: translateY(-50%);
+  background: var(--edge-color);
+  pointer-events: none;
+  transition: background-color 0.14s ease;
+}
+.df-fold-pill::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 999px;
+}
+.df-fold-right {
+  left: calc(100% + 7px);
+}
+.df-fold-right::before {
+  right: 100%;
+}
+.df-node.selected .df-fold-right {
+  left: calc(100% + 10px);
+}
+.df-node.selected .df-fold-right::before {
+  width: 10px;
+}
+.df-fold-left {
+  right: calc(100% + 7px);
+}
+.df-fold-left::before {
+  left: 100%;
+}
+.df-node.selected .df-fold-left {
+  right: calc(100% + 10px);
+}
+.df-node.selected .df-fold-left::before {
+  width: 10px;
+}
+.df-fold-pill:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent), var(--control-shadow);
+  transform: translateY(-50%) scale(1.06);
+}
+.df-fold-pill:hover::before {
+  background: var(--accent);
+}
+.df-fold-pill:active {
+  transform: translateY(-50%) scale(0.95);
+}
+.df-fold-pill.has-waiting {
+  border-color: var(--waiting-card-bd);
+  color: var(--waiting-dot);
+}
+.df-fold-pill.is-all-done {
+  background: var(--done-bg);
+  border-color: var(--done-bd);
+  color: var(--clear-dot);
+}
+.df-fold-pill .df-radar-dot {
+  width: 5px;
+  height: 5px;
+}
+.df-fold-count {
+  letter-spacing: -0.02em;
+}
+.df-app.is-mobile .df-fold-pill {
+  height: 23px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+.df-app.is-mobile .df-fold-pill::after {
+  inset: -9px;
+}
 .df-node.has-custom-w .df-prose {
   width: 100%;
 }

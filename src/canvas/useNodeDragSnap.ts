@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CardNode, ViewportState } from "../../shared/types.js";
 import {
   computeBoxSnapGuides,
+  getFoldedSubtreeIdsForNodes,
   isMultiSelectModifier,
   resolveCardPointerSelection,
   type FrameRect,
@@ -164,8 +165,9 @@ export function useNodeDragSnap({
         dragSet,
         activeSelectedFrameIds
       );
-      const { primaryDragIds, visualDragIds, origins, otherRects } =
+      const { nodeMap, primaryDragIds, visualDragIds, origins, otherRects } =
         buildDragSelectionSnapshot(combinedDragSet, layer, resolved);
+      const foldedCarryMap = getFoldedSubtreeIdsForNodes(layer, primaryDragIds);
       const primaryId = origins.has(node.id) ? node.id : (primaryDragIds[0] ?? node.id);
       const movedFrameIdsSet = carriedFrameRects.size > 0 ? new Set(carriedFrameRects.keys()) : undefined;
 
@@ -287,12 +289,17 @@ export function useNodeDragSnap({
           return;
         }
         if (moved) {
+          const expandWithFolded = (baseIds: Iterable<string>) => {
+            const out = new Set<string>(baseIds);
+            for (const list of foldedCarryMap.values()) for (const hid of list) out.add(hid);
+            return Array.from(out);
+          };
           if (hoveredPromoteDepth !== null) {
             sessionToClose?.finish();
-            onPromoteNodesToAncestor(hoveredPromoteDepth, Array.from(visualDragIds));
+            onPromoteNodesToAncestor(hoveredPromoteDepth, expandWithFolded(visualDragIds));
           } else if (hoveredAbsorbId !== null) {
             sessionToClose?.finish();
-            onAbsorbNodesIntoCard(hoveredAbsorbId, Array.from(visualDragIds));
+            onAbsorbNodesIntoCard(hoveredAbsorbId, expandWithFolded(visualDragIds));
           } else if (carriedFrameRects.size > 0 && onMoveFrame) {
             const commitNodes = new Map<string, Point>();
             for (const pid of primaryDragIds) {
@@ -302,6 +309,18 @@ export function useNodeDragSnap({
                 x: Math.round(orig.left + latestDelta.x),
                 y: Math.round(orig.top + latestDelta.y),
               });
+            }
+            for (const hiddenList of foldedCarryMap.values()) {
+              for (const hid of hiddenList) {
+                if (commitNodes.has(hid)) continue;
+                const hr = resolved.rects.get(hid);
+                const hn = nodeMap.get(hid);
+                const hx = hr ? hr.left : hn?.x;
+                const hy = hr ? hr.top : hn?.y;
+                if (hx !== undefined && hy !== undefined) {
+                  commitNodes.set(hid, { x: Math.round(hx + latestDelta.x), y: Math.round(hy + latestDelta.y) });
+                }
+              }
             }
             const commitFrames = new Map<string, Point>();
             const entries = Array.from(carriedFrameRects.entries());
@@ -334,6 +353,23 @@ export function useNodeDragSnap({
               if ((layer.frames?.length ?? 0) > 0) {
                 const center = { x: p.x + orig.w / 2, y: p.y + orig.h / 2 };
                 frameAssignments.set(pid, findContainingFrameId(center, layer, resolved));
+              }
+            }
+            for (const [rootId, hiddenList] of foldedCarryMap) {
+              const rootFrameTarget = frameAssignments.has(rootId) ? frameAssignments.get(rootId) : undefined;
+              for (const hid of hiddenList) {
+                if (commitPositions.has(hid)) continue;
+                const hr = resolved.rects.get(hid);
+                const hn = nodeMap.get(hid);
+                const hx = hr ? hr.left : hn?.x;
+                const hy = hr ? hr.top : hn?.y;
+                if (hx !== undefined && hy !== undefined) {
+                  commitPositions.set(hid, {
+                    x: Math.round(hx + latestDelta.x),
+                    y: Math.round(hy + latestDelta.y),
+                  });
+                }
+                if (rootFrameTarget !== undefined) frameAssignments.set(hid, rootFrameTarget);
               }
             }
             if (commitPositions.size > 0) {

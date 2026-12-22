@@ -1,6 +1,7 @@
 import React from "react";
-import { Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import type { CardNode, PortSide } from "../../shared/types.js";
+import type { FoldedBranchStats } from "../domain/nodeFold.js";
 import { useI18n } from "../hooks/useLocale.js";
 
 export const DecisionShapeBackdrop: React.FC<{
@@ -63,14 +64,18 @@ export const NodeLinkPorts: React.FC<{
   dropTarget: boolean;
   dropSide?: PortSide | null;
   linkSourceSide?: PortSide | null;
+  suppressedSide?: "left" | "right" | null;
   onLinkPortDown: (e: React.PointerEvent, node: CardNode, side: PortSide) => void;
-}> = ({ node, isMobile, dropTarget, dropSide, linkSourceSide, onLinkPortDown }) => {
+}> = ({ node, isMobile, dropTarget, dropSide, linkSourceSide, suppressedSide = null, onLinkPortDown }) => {
   const { t } = useI18n();
-  const sides: readonly PortSide[] = dropTarget
+  const baseSides: readonly PortSide[] = dropTarget
     ? ["left", "right", "top", "bottom"]
     : linkSourceSide === "top" || linkSourceSide === "bottom"
       ? ["left", "right", linkSourceSide]
       : ["left", "right"];
+  const sides = !dropTarget && suppressedSide
+    ? baseSides.filter((s) => s !== suppressedSide || linkSourceSide === s)
+    : baseSides;
 
   return (
     <>
@@ -103,5 +108,57 @@ export const NodeLinkPorts: React.FC<{
         );
       })}
     </>
+  );
+};
+
+export const NodeFoldBadge: React.FC<{
+  nodeId: string;
+  stats: FoldedBranchStats;
+  onUnfold: (nodeId: string) => void;
+}> = ({ nodeId, stats, onUnfold }) => {
+  const { t } = useI18n();
+  const hasWaiting = !stats.allDone && stats.waiting > 0;
+  const cls = [
+    "df-fold-pill",
+    `df-fold-${stats.badgeSide}`,
+    stats.allDone ? "is-all-done" : "",
+    hasWaiting ? "has-waiting" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <button
+      type="button"
+      className={cls}
+      data-testid="node-fold-pill"
+      data-fold-side={stats.badgeSide}
+      data-fold-count={String(stats.total)}
+      aria-label={t("node.foldedBranchAria", { count: stats.total })}
+      title={t("node.foldedBranchTip", { count: stats.total })}
+      onPointerDown={(e) => {
+        if (e.button === 0) e.stopPropagation();
+      }}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        onUnfold(nodeId);
+      }}
+    >
+      {stats.allDone ? (
+        <Check size={10} strokeWidth={2.7} aria-hidden="true" />
+      ) : (
+        <>
+          {stats.urgent > 0 && <span className="df-radar-dot urgent" aria-hidden="true" />}
+          {stats.waiting > 0 && <span className="df-radar-dot waiting" aria-hidden="true" />}
+          {stats.core > 0 && <span className="df-radar-dot core" aria-hidden="true" />}
+          {stats.active > 0 && <span className="df-radar-dot active" aria-hidden="true" />}
+          {stats.fuzzy > 0 && stats.waiting === 0 && stats.active === 0 && (
+            <span className="df-radar-dot fuzzy" aria-hidden="true" />
+          )}
+        </>
+      )}
+      <span className="df-fold-count">+{stats.total}</span>
+    </button>
   );
 };

@@ -91,6 +91,7 @@ export interface RenderedMacroEdgeItem {
   done: boolean;
   hasBlocked: boolean;
   dashed: boolean;
+  dimmed?: boolean;
   label?: string;
 }
 
@@ -158,6 +159,7 @@ export interface InfiniteCanvasNodeOps {
   onWrapNodesIntoParent: (ids: string[]) => void;
   onGroupIntoFrame: (tint?: FrameTint) => void;
   onToggleSpotlight: (nodeId: string) => void;
+  onToggleNodeCollapsed?: (nodeId: string) => void;
   onEnterSubCanvas: (nodeId: string) => void;
   onDeleteNodes: (ids: string[]) => void;
   onTransferNodes?: (ids: string[]) => void;

@@ -32,7 +32,21 @@ export function parseArgs(argv, rootDir) {
   };
 }
 
+export async function waitForSaved(cdp, timeoutMs = 2000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const saving = await cdp.eval(`Boolean(document.querySelector('.df-save-dot.saving'))`);
+      if (!saving) return;
+    } catch {
+      return;
+    }
+    await sleep(60);
+  }
+}
+
 export async function ensureDesktopBoard(cdp, baseUrl, boardId) {
+  await waitForSaved(cdp);
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: 1440,
     height: 900,

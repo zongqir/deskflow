@@ -62,8 +62,9 @@ export function computeProxyRenderedEdges(params: {
   worldNodeHalfSizes?: ReadonlyMap<string, NodeHalfSize>;
   viewport: ViewportState;
   stageSize: { w: number; h: number };
+  spotlightChain?: { nodeIds: Set<string>; edgeIds: Set<string> } | null;
 }): { hiddenDetailEdgeIds: Set<string>; renderedMacroEdges: RenderedMacroEdgeItem[] } {
-  const { layer, zoomLod, nodeMap, resolvedRects, resolvedFrameRects, worldNodeHalfSizes, viewport, stageSize } = params;
+  const { layer, zoomLod, nodeMap, resolvedRects, resolvedFrameRects, worldNodeHalfSizes, viewport, stageSize, spotlightChain = null } = params;
   const useMacroCompact = zoomLod !== "detail";
   const { hiddenDetailEdgeIds, macroEdges } = computeProxyEdgePartition(layer, zoomLod);
   if (macroEdges.length === 0) {
@@ -163,6 +164,14 @@ export function computeProxyRenderedEdges(params: {
     const gapY = Math.max(0, Math.abs(toPt.y - fromPt.y) - sHhFrom - sHhTo);
     const screenSpan = Math.hypot(gapX, gapY);
     const label = screenSpan >= 64 ? (me.count > 1 ? `×${me.count}` : me.labels[0]) : undefined;
+    const dimmed = spotlightChain
+      ? !(
+          me.from.kind === "node" &&
+          me.to.kind === "node" &&
+          spotlightChain.nodeIds.has(me.from.id) &&
+          spotlightChain.nodeIds.has(me.to.id)
+        )
+      : false;
     renderedMacroEdges.push({
       id: me.id,
       geom,
@@ -170,6 +179,7 @@ export function computeProxyRenderedEdges(params: {
       done: me.allDone,
       hasBlocked: me.hasBlocked,
       dashed: me.dashed,
+      dimmed,
       label,
     });
   }

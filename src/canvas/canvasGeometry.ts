@@ -8,6 +8,7 @@ import {
   isLayerContentOffscreen,
   isNodeVisibleInFocus,
   isViewportClose,
+  resolveNodeFoldState,
   worldToScreen,
   type CanvasLens,
   type CardBoxSize,
@@ -365,8 +366,9 @@ export function computeViewportHudState(params: {
     measuredSizes,
     insets,
   } = params;
+  const hiddenNodeIds = resolveNodeFoldState(layer).hiddenNodeIds;
   const activeNodes = spotlightChain
-    ? layer.nodes.filter((n) => spotlightChain.nodeIds.has(n.id))
+    ? layer.nodes.filter((n) => spotlightChain.nodeIds.has(n.id) && !hiddenNodeIds.has(n.id))
     : layer.nodes;
   const activeFrames = spotlightChain ? [] : (layer.frames ?? []);
   const isLost = isLayerContentOffscreen(
@@ -375,7 +377,9 @@ export function computeViewportHudState(params: {
     viewport,
     stageSize.w,
     stageSize.h,
-    measuredSizes
+    measuredSizes,
+    16,
+    hiddenNodeIds
   );
   const anchorNode = spotlightNodeId
     ? layer.nodes.find((n) => n.id === spotlightNodeId) ?? null
@@ -384,6 +388,7 @@ export function computeViewportHudState(params: {
     ? computeSpotlightViewport(activeNodes, anchorNode, stageSize.w, stageSize.h, hasMasthead, {
         measuredSizes,
         insets,
+        hiddenNodeIds,
       })
     : computeFitViewport(
         activeNodes,
@@ -392,7 +397,7 @@ export function computeViewportHudState(params: {
         hasMasthead,
         activeFrames,
         "fit",
-        { measuredSizes, insets }
+        { measuredSizes, insets, hiddenNodeIds }
       );
   return { isLost, isDrifted: !isViewportClose(viewport, fitTarget) };
 }

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Focus, Layers2, MoreHorizontal } from "lucide-react";
+import { Focus, FoldHorizontal, Layers2, MoreHorizontal, UnfoldHorizontal } from "lucide-react";
 import type { CardNode, CardShape } from "../../shared/types.js";
 import type { ResolvedPortalView } from "../domain/portalModel.js";
 import { PortalActionBar } from "./PortalCardBody.js";
@@ -31,11 +31,14 @@ export interface NodeActionBarProps {
   layout: SingleBarLayout;
   stageWidth: number;
   hasEdges: boolean;
+  canFold?: boolean;
+  branchFolded?: boolean;
   spotlightAnchor: boolean;
   onMeasureSize?: (size: { w: number; h: number }) => void;
   onEnterSubCanvas: (nodeId: string) => void;
   onSetDeadline: (nodeId: string, iso: string | undefined) => void;
   onToggleSpotlight: (nodeId: string) => void;
+  onToggleFold?: (nodeId: string) => void;
   onSetShape: (nodeId: string, shape: CardShape) => void;
   onGroupIntoFrame?: () => void;
   onTransfer?: (nodeId: string) => void;
@@ -55,11 +58,14 @@ export const NodeActionBar: React.FC<NodeActionBarProps> = ({
   layout,
   stageWidth,
   hasEdges,
+  canFold = false,
+  branchFolded = false,
   spotlightAnchor,
   onMeasureSize,
   onEnterSubCanvas,
   onSetDeadline,
   onToggleSpotlight,
+  onToggleFold,
   onSetShape,
   onGroupIntoFrame,
   onTransfer,
@@ -231,7 +237,9 @@ export const NodeActionBar: React.FC<NodeActionBarProps> = ({
 
   const { t } = useI18n();
   const showSpotlight = hasEdges || spotlightAnchor;
+  const showFold = (canFold || branchFolded) && Boolean(onToggleFold);
   const subLabel = radar.total > 0 ? t("node.subCanvasCount", { count: radar.total }) : t("node.subCanvas");
+  const foldLabel = branchFolded ? t("node.unfoldBranch") : t("node.foldBranch");
   const focusLabel = spotlightAnchor ? t("node.exitFocus") : t("node.causalFocus");
   const focusKbd = spotlightAnchor ? "Esc" : "Ctrl+.";
   const moreLabel = dueInfo ? t("node.moreWithDue", { due: dueInfo.text }) : t("node.moreHint");
@@ -286,6 +294,27 @@ export const NodeActionBar: React.FC<NodeActionBarProps> = ({
           <Layers2 size={ICON_SIZE} strokeWidth={ICON_STROKE} />
           {radar.total > 0 && <span className="df-nab-count">{radar.total}</span>}
         </button>
+
+        {showFold && onToggleFold && (
+          <button
+            type="button"
+            className={`df-nab-btn${branchFolded ? " is-active" : ""}`}
+            data-testid="node-act-fold"
+            aria-pressed={branchFolded}
+            {...bindTip(foldLabel, "Ctrl+/")}
+            onClick={() => {
+              dismissTipImmediate();
+              setMoreAnchor(null);
+              onToggleFold(node.id);
+            }}
+          >
+            {branchFolded ? (
+              <UnfoldHorizontal size={ICON_SIZE} strokeWidth={ICON_STROKE} />
+            ) : (
+              <FoldHorizontal size={ICON_SIZE} strokeWidth={ICON_STROKE} />
+            )}
+          </button>
+        )}
 
         {showSpotlight && (
           <button

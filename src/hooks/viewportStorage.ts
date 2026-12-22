@@ -6,6 +6,7 @@ import {
   MAX_SCALE,
   MIN_SCALE,
   MOBILE_VIEWPORT_MAX_W,
+  resolveNodeFoldState,
   type CardBoxSize,
   type FitViewportInsets,
   type StoredViewportRecord,
@@ -62,6 +63,7 @@ export function loadValidSessionViewport(
       stageH: parsed.stageH,
       bounds: parsed.bounds,
     };
+    const hiddenNodeIds = resolveNodeFoldState(layer).hiddenNodeIds;
     if (
       !isStoredViewportValidForLayer(
         candidate,
@@ -69,7 +71,8 @@ export function loadValidSessionViewport(
         layer.frames ?? [],
         stageW,
         stageH,
-        measuredSizes
+        measuredSizes,
+        hiddenNodeIds
       )
     ) {
       return null;
@@ -94,10 +97,12 @@ export function resolveInitialLayerViewport(params: {
   const saved = loadValidSessionViewport(boardId, path, layer, stageW, stageH, measuredSizes);
   if (saved) return { viewport: saved, autoFitted: false };
   const mode = stageW <= MOBILE_VIEWPORT_MAX_W ? "readable" : "fit";
+  const hiddenNodeIds = resolveNodeFoldState(layer).hiddenNodeIds;
   return {
     viewport: computeFitViewport(layer.nodes, stageW, stageH, hasMasthead, layer.frames ?? [], mode, {
       measuredSizes,
       insets,
+      hiddenNodeIds,
     }),
     autoFitted: true,
   };

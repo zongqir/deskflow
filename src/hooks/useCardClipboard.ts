@@ -12,10 +12,12 @@ import {
   estimateCardBox,
   findNonOverlappingGroupOffset,
   findNonOverlappingWorldPos,
+  getFoldedSubtreeIdsForNodes,
   getFrameSubtreeFrameIds,
   loadOfflineBoard,
   parsePastedLinesToTitles,
   parsePortalRefFromPastedUrl,
+  resolveNodeFoldState,
   saveOfflineBoard,
   sortFramesParentFirst,
   updateLayerAtPath,
@@ -77,9 +79,14 @@ export function useCardClipboard({
         for (const sid of getFrameSubtreeFrameIds(fid, allFrames)) copiedFrameIds.add(sid);
       }
       const selFrames = sortFramesParentFirst(allFrames.filter((f) => copiedFrameIds.has(f.id)));
-      const selNodes = currentLayer.nodes.filter(
-        (n) => selectedIds.has(n.id) || Boolean(n.frameId && copiedFrameIds.has(n.frameId))
-      );
+      const expandedSelNodeIds = new Set<string>(selectedIds);
+      for (const n of currentLayer.nodes) {
+        if (n.frameId && copiedFrameIds.has(n.frameId)) expandedSelNodeIds.add(n.id);
+      }
+      for (const hiddenIds of getFoldedSubtreeIdsForNodes(currentLayer, expandedSelNodeIds).values()) {
+        for (const hid of hiddenIds) expandedSelNodeIds.add(hid);
+      }
+      const selNodes = currentLayer.nodes.filter((n) => expandedSelNodeIds.has(n.id));
       if (selNodes.length === 0 && selFrames.length === 0) return;
 
       const selSet = new Set(selNodes.map((n) => n.id));
@@ -122,7 +129,7 @@ export function useCardClipboard({
         );
       }
     },
-    [currentLayer.edges, currentLayer.frames, currentLayer.nodes, onDeleteNodes, selectedIds, showToast]
+    [currentLayer, onDeleteNodes, selectedIds, showToast]
   );
 
   const pasteCardsIntoCurrentLayer = useCallback(
@@ -207,12 +214,13 @@ export function useCardClipboard({
             layer.edges.push(...cloned.edges);
           })
         );
+        const clonedFold = resolveNodeFoldState({ nodes: cloned.nodes, edges: cloned.edges, frames: cloned.frames });
         const clonedFrameSet = new Set(cloned.frames.map((f) => f.id));
         const topPastedFrameIds = cloned.frames
           .filter((f) => !f.parentFrameId || !clonedFrameSet.has(f.parentFrameId))
           .map((f) => f.id);
         const freePastedNodeIds = cloned.nodes
-          .filter((n) => !n.frameId || !clonedFrameSet.has(n.frameId))
+          .filter((n) => !clonedFold.hiddenNodeIds.has(n.id) && (!n.frameId || !clonedFrameSet.has(n.frameId)))
           .map((n) => n.id);
         useWorkspaceUiStore.getState().selectHybrid(freePastedNodeIds, topPastedFrameIds);
         showToast(

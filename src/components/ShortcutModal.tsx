@@ -12,7 +12,7 @@ interface ShortcutModalProps {
 
 const SECTION_DEFS: Array<{ titleKey: MessageKey; indices: number[] }> = [
   { titleKey: "shortcuts.sec1", indices: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
-  { titleKey: "shortcuts.sec2", indices: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24] },
+  { titleKey: "shortcuts.sec2", indices: [11, 12, 13, 14, 15, 16, 17, 18, 19, 31, 20, 21, 22, 23, 24] },
   { titleKey: "shortcuts.sec3", indices: [25, 26, 27, 28, 29, 30] },
 ];
 

@@ -59,7 +59,8 @@ export const MOBILE_GRID_BASE_PX = 30;
 export function computeBackdropContentBounds(
   nodes: CardNode[],
   frames: StageFrame[] = [],
-  measuredSizes?: ReadonlyMap<string, CardBoxSize>
+  measuredSizes?: ReadonlyMap<string, CardBoxSize>,
+  hiddenNodeIds?: ReadonlySet<string>
 ): BackdropContentBounds {
   let minX = Infinity;
   let maxX = -Infinity;
@@ -71,7 +72,7 @@ export function computeBackdropContentBounds(
   for (const n of nodes) {
     const r = getNodeRect({ x: n.x, y: n.y }, resolveCardBox(n, measuredSizes));
     nodeRects.set(n.id, r);
-    if (isNodeHiddenByCollapsedFrame(n, frameById)) continue;
+    if (isNodeHiddenByCollapsedFrame(n, frameById) || hiddenNodeIds?.has(n.id)) continue;
     if (r.left < minX) minX = r.left;
     if (r.right > maxX) maxX = r.right;
     if (r.top < minY) minY = r.top;
@@ -79,8 +80,11 @@ export function computeBackdropContentBounds(
   }
 
   if (frames.length > 0) {
-    const frameRects = computeAllStageFrameRects({ nodes, edges: [], frames }, nodeRects, {
+    const visibleNodes =
+      hiddenNodeIds && hiddenNodeIds.size > 0 ? nodes.filter((n) => !hiddenNodeIds.has(n.id)) : nodes;
+    const frameRects = computeAllStageFrameRects({ nodes: visibleNodes, edges: [], frames }, nodeRects, {
       respectCollapsed: true,
+      respectNodeFold: false,
     });
     for (const f of frames) {
       if (isFrameHiddenByAncestor(f.id, frameById)) continue;

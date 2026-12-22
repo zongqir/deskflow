@@ -1,5 +1,6 @@
 export * from "./cardBox.js";
 export * from "./frameTree.js";
+export * from "./nodeFold.js";
 export * from "./stageOverview.js";
 export * from "./portalModel.js";
 export * from "./scopedCollision.js";

@@ -134,7 +134,8 @@ function nodesScalarEqual(a: CardNode, b: CardNode): boolean {
     a.done === b.done &&
     (a.shape ?? "rect") === (b.shape ?? "rect") &&
     (a.deadline ?? "") === (b.deadline ?? "") &&
-    portalsEqual(a.portal, b.portal)
+    portalsEqual(a.portal, b.portal) &&
+    Boolean(a.collapsed) === Boolean(b.collapsed)
   );
 }
 

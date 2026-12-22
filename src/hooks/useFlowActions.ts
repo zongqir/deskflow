@@ -6,16 +6,19 @@ import { useUiTransientStore } from "../store/useUiTransientStore.js";
 import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import {
   applyFrameRenameGeometry,
+  canNodeFoldBranch,
   computeEnsureNodeVisibleViewport,
   createEmptyStageFrameInLayer,
   groupSelectedIntoStageFrame,
   refitStageFrames,
+  resolveNodeFoldState,
   sanitizeLayerOwnership,
   screenToWorld,
   syncFrameMembershipForRect,
   syncNestedChildFramesForResizedParent,
   syncNestedFrameParentForRect,
   unfoldFrameAndSeparate,
+  unfoldNodeAndSeparate,
   updateLayerAtPath,
   type CardBoxSize,
   type FrameRect,
@@ -61,6 +64,8 @@ export function useFlowActions({
           if (exact) {
             layer.edges = layer.edges.filter((e) => e.id !== exact.id);
           } else {
+            const fromNode = layer.nodes.find((n) => n.id === fromId);
+            if (fromNode?.collapsed) unfoldNodeAndSeparate(layer, fromId);
             layer.edges.push({ id: createId("e"), from: fromId, to: toId, fromSide, toSide });
           }
         })
@@ -372,6 +377,34 @@ export function useFlowActions({
     [measureCurrentLayerBoxes, mutateBoard, path]
   );
 
+  const handleToggleNodeCollapsed = useCallback(
+    (nodeId: string) => {
+      const boxes = measureCurrentLayerBoxes();
+      let foldedIds: ReadonlySet<string> | null = null;
+      mutateBoard((prev) =>
+        updateLayerAtPath(prev, path, (layer) => {
+          const n = layer.nodes.find((item) => item.id === nodeId);
+          if (!n) return;
+          if (n.collapsed) {
+            unfoldNodeAndSeparate(layer, nodeId, boxes);
+          } else if (canNodeFoldBranch(layer, nodeId)) {
+            n.collapsed = true;
+            foldedIds = resolveNodeFoldState(layer).hiddenNodeIds;
+          }
+        })
+      );
+      if (foldedIds && (foldedIds as Set<string>).size > 0) {
+        const hidden = foldedIds as ReadonlySet<string>;
+        const ui = useWorkspaceUiStore.getState();
+        ui.setSelectedIds((prev) => {
+          const next = new Set(Array.from(prev).filter((id) => !hidden.has(id)));
+          return next.size === prev.size ? prev : next;
+        });
+      }
+    },
+    [measureCurrentLayerBoxes, mutateBoard, path]
+  );
+
   const handleDeleteFrame = useCallback(
     (frameId: string) => {
       mutateBoard((prev) =>
@@ -426,6 +459,7 @@ export function useFlowActions({
     handleSetFrameTint,
     handleToggleFramePinned,
     handleToggleFrameCollapsed,
+    handleToggleNodeCollapsed,
     handleMoveFrame,
     handleResizeFrame,
     handleFitFrameToContent,

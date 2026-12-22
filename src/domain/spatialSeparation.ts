@@ -2,6 +2,7 @@ import type { CanvasLayer, CardNode } from "../../shared/types.js";
 import { getNodeRect, LAYOUT_ROW_GAP, resolveCardBox, type CardBoxSize, type NodeRect } from "./cardBox.js";
 import { buildFrameMap, getFrameSubtreeFrameIds, getRootFrameId } from "./frameTree.js";
 import { computeAllStageFrameRects, expandStageFramesToFit } from "./layerGeometry.js";
+import { resolveNodeFoldState } from "./nodeFold.js";
 import {
   resolveBodyFrontierCollisions,
   type CollidableBody,
@@ -189,11 +190,16 @@ export function resolveIntraContainerCollisions(
     });
   }
 
+  const nodeFold = resolveNodeFoldState(layer);
   for (const n of layer.nodes) {
-    if (n.frameId !== containerFrameId) continue;
+    if (n.frameId !== containerFrameId || nodeFold.hiddenNodeIds.has(n.id)) continue;
     const r = nodeRects.get(n.id)!;
     const bodyId = nodeBodyId(n.id);
     ownerBodyByNode.set(n.id, bodyId);
+    const carriedIds = nodeFold.statsByCollapsedId.get(n.id)?.hiddenIds;
+    const carriedNodes = carriedIds?.length
+      ? layer.nodes.filter((item) => item.id === n.id || carriedIds.includes(item.id))
+      : [n];
     const box = makeBox(r.left, r.top, r.w, r.h);
     bodies.push({
       id: bodyId,
@@ -205,8 +211,10 @@ export function resolveIntraContainerCollisions(
         box.bottom += dy;
         box.cx += dx;
         box.cy += dy;
-        n.x = Math.round(n.x + dx);
-        n.y = Math.round(n.y + dy);
+        for (const cn of carriedNodes) {
+          cn.x = Math.round(cn.x + dx);
+          cn.y = Math.round(cn.y + dy);
+        }
       },
     });
   }

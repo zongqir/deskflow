@@ -78,8 +78,9 @@ export function useCanvasSemanticZoom({
         worldNodeHalfSizes,
         viewport,
         stageSize,
+        spotlightChain,
       }),
-    [layer, nodeMap, resolvedFrameRects, resolvedRects, stageSize, viewport, worldNodeHalfSizes, zoomLod]
+    [layer, nodeMap, resolvedFrameRects, resolvedRects, spotlightChain, stageSize, viewport, worldNodeHalfSizes, zoomLod]
   );
 
   const filteredDetailEdges = useMemo(() => {

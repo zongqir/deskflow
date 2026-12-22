@@ -13,6 +13,7 @@ import {
   isNodeHiddenByCollapsedFrame,
 } from "./frameTree.js";
 import { computeAllStageFrameRects, computeStageFrameRect, type FrameRect } from "./layerGeometry.js";
+import { resolveNodeFoldState } from "./nodeFold.js";
 import { bodiesOverlap, makeBox, type SpatialBodyBox } from "./scopedCollision.js";
 
 export { bodiesOverlap, makeBox, type SpatialBodyBox };
@@ -152,6 +153,7 @@ export function buildSpatialBodies(
   );
   const frames = layer.frames ?? [];
   const frameById = buildFrameMap(frames);
+  const nodeFold = resolveNodeFoldState(layer);
   const allFrameRects = computeAllStageFrameRects(layer, nodeRects, { respectCollapsed: true });
   const bodies: SpatialBody[] = [];
   const byId = new Map<string, SpatialBody>();
@@ -187,12 +189,22 @@ export function buildSpatialBodies(
   }
 
   for (const n of layer.nodes) {
-    if (frameByNode.has(n.id) || isNodeHiddenByCollapsedFrame(n, frameById)) continue;
+    if (
+      frameByNode.has(n.id) ||
+      isNodeHiddenByCollapsedFrame(n, frameById) ||
+      nodeFold.hiddenNodeIds.has(n.id)
+    ) {
+      continue;
+    }
     const r = nodeRects.get(n.id)!;
+    const carriedIds = nodeFold.statsByCollapsedId.get(n.id)?.hiddenIds;
+    const carriedNodes = carriedIds?.length
+      ? layer.nodes.filter((item) => item.id === n.id || carriedIds.includes(item.id))
+      : [n];
     const body: SpatialBody = {
       id: nodeBodyId(n.id),
       kind: "node",
-      nodes: [n],
+      nodes: carriedNodes,
       box: makeBox(r.left, r.top, r.w, r.h),
     };
     bodies.push(body);

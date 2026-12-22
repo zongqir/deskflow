@@ -2,9 +2,11 @@ import React from "react";
 import type { BoardRelationsResponse, BoardSummary, CanvasLayer, CardNode, EdgeItem, OrbKind, ViewportState } from "../../shared/types.js";
 import type { BranchSide } from "../domain/branchLayout.js";
 import {
+  canNodeFoldBranch,
   collectPlacementObstacles,
   findNonOverlappingWorldPos,
   resolvePortalView,
+  type NodeFoldState,
   type Point,
 } from "../domain/index.js";
 import type { InfiniteCanvasNodeOps, InfiniteCanvasViewOps } from "./canvasTypes.js";
@@ -39,6 +41,7 @@ export interface CanvasFloatingChromeProps {
   onDeleteSingleNode: (id: string) => void;
   viewOps: InfiniteCanvasViewOps;
   nodeOps: InfiniteCanvasNodeOps;
+  nodeFold?: NodeFoldState;
   boards?: BoardSummary[];
   portalRelations?: BoardRelationsResponse | null;
 }
@@ -48,9 +51,19 @@ export const CanvasFloatingChrome: React.FC<CanvasFloatingChromeProps> = ({
   selectedIds, singleSelectedNode, editingId, spotlightNodeId, attachedOrbs,
   singleBar, multiBarPos, viewportHudState, marquee,
   singleBarRef, singleBarSizeRef, multiBarRef, editBranchRef,
-  onMeasureSingleBar, onDeleteSingleNode, viewOps, nodeOps,
+  onMeasureSingleBar, onDeleteSingleNode, viewOps, nodeOps, nodeFold,
   boards = [], portalRelations = null,
-}) => (
+}) => {
+  const singleBranchFolded = Boolean(
+    singleSelectedNode &&
+      (nodeFold?.statsByCollapsedId.has(singleSelectedNode.id) || singleSelectedNode.collapsed)
+  );
+  const singleCanFold = Boolean(
+    singleSelectedNode &&
+      !singleSelectedNode.portal &&
+      (singleBranchFolded || canNodeFoldBranch(layer, singleSelectedNode.id))
+  );
+  return (
   <>
     {singleBar && (
       <NodeActionBar
@@ -60,11 +73,14 @@ export const CanvasFloatingChrome: React.FC<CanvasFloatingChromeProps> = ({
         layout={singleBar.layout}
         stageWidth={stageSize.w}
         hasEdges={allEdges.some((e) => e.from === singleBar.node.id || e.to === singleBar.node.id)}
+        canFold={singleCanFold}
+        branchFolded={singleBranchFolded}
         spotlightAnchor={spotlightNodeId === singleBar.node.id}
         onMeasureSize={onMeasureSingleBar}
         onEnterSubCanvas={nodeOps.onEnterSubCanvas}
         onSetDeadline={nodeOps.onSetDeadline}
         onToggleSpotlight={nodeOps.onToggleSpotlight}
+        onToggleFold={nodeOps.onToggleNodeCollapsed}
         onSetShape={nodeOps.onSetShape}
         onGroupIntoFrame={() => nodeOps.onGroupIntoFrame()}
         onTransfer={nodeOps.onTransferNodes ? (id) => nodeOps.onTransferNodes?.([id]) : undefined}
@@ -121,6 +137,8 @@ export const CanvasFloatingChrome: React.FC<CanvasFloatingChromeProps> = ({
             ? allEdges.some((e) => e.from === singleSelectedNode.id || e.to === singleSelectedNode.id)
             : false
         }
+        canFold={singleCanFold}
+        branchFolded={singleBranchFolded}
         isLost={viewportHudState.isLost}
         spotlightNodeId={spotlightNodeId}
         attachedOrbs={attachedOrbs}
@@ -130,6 +148,7 @@ export const CanvasFloatingChrome: React.FC<CanvasFloatingChromeProps> = ({
         onSpawnEditingChild={() => editBranchRef.current?.()}
         onEnterSubCanvas={nodeOps.onEnterSubCanvas}
         onToggleSpotlight={nodeOps.onToggleSpotlight}
+        onToggleFold={nodeOps.onToggleNodeCollapsed}
         onOpenDeadline={nodeOps.onOpenDeadline}
         onCycleShape={nodeOps.onCycleShape}
         onTransferNode={nodeOps.onTransferNodes ? (id) => nodeOps.onTransferNodes?.([id]) : undefined}
@@ -163,4 +182,5 @@ export const CanvasFloatingChrome: React.FC<CanvasFloatingChromeProps> = ({
       />
     )}
   </>
-);
+  );
+};

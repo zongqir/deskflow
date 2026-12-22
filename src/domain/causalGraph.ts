@@ -1,5 +1,7 @@
 import type { CanvasLayer, CardNode } from "../../shared/types.js";
 import { isDeadlineUrgent } from "../../shared/deadline.js";
+import { buildFrameMap, isNodeHiddenByCollapsedFrame } from "./frameTree.js";
+import { resolveNodeFoldState } from "./nodeFold.js";
 import {
   isNodeLitInFrontier,
   type CanvasLens,
@@ -43,14 +45,20 @@ export function selectAllLayerNodeIds(
   spotlightChain: { nodeIds: Set<string>; edgeIds: Set<string> } | null
 ): Set<string> {
   if (layer.nodes.length === 0) return new Set();
+  const frameById = buildFrameMap(layer.frames);
+  const nodeFold = resolveNodeFoldState(layer);
+  const visibleNodes = layer.nodes.filter(
+    (n) => !isNodeHiddenByCollapsedFrame(n, frameById) && !nodeFold.hiddenNodeIds.has(n.id)
+  );
+  if (visibleNodes.length === 0) return new Set();
   if (!focusOnly && !spotlightChain) {
-    return new Set(layer.nodes.map((n) => n.id));
+    return new Set(visibleNodes.map((n) => n.id));
   }
-  const focused = layer.nodes
+  const focused = visibleNodes
     .filter((n) => isNodeVisibleInFocus(n, focusOnly, spotlightChain))
     .map((n) => n.id);
   if (focused.length > 0) return new Set(focused);
-  return new Set(layer.nodes.map((n) => n.id));
+  return new Set(visibleNodes.map((n) => n.id));
 }
 
 /**

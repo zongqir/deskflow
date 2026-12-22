@@ -7,10 +7,13 @@ import {
   computeLocalBoardSummary,
   estimateCardBox,
   getBoardDirtyEntry,
+  getCollapsedAncestorsForNode,
   loadOfflineBoard,
   markBoardDirtyOffline,
   removeOfflineBoard,
   resolveLayerChain,
+  resolveNodeFoldState,
+  revealHiddenNodeInLayer,
   saveOfflineBoard,
   updateLayerAtPath,
 } from "../domain/index.js";
@@ -268,14 +271,29 @@ export function useBoardCrud({
       onSelectHit: (nodeId: string) => void
     ) => {
       onPrepareJump();
+      const revealHitIfHidden = (targetBoard: Board) => {
+        const layer = resolveLayerChain(targetBoard, hit.path).at(-1)?.layer;
+        if (
+          layer &&
+          (getCollapsedAncestorsForNode(layer, hit.nodeId).length > 0 ||
+            resolveNodeFoldState(layer).hiddenNodeIds.has(hit.nodeId))
+        ) {
+          mutateBoard((prev) =>
+            updateLayerAtPath(prev, hit.path, (l) => {
+              revealHiddenNodeInLayer(l, hit.nodeId);
+            })
+          );
+        }
+      };
       if (boardRef.current?.id === hit.boardId) {
         const samePath =
           pathRef.current.length === hit.path.length &&
           pathRef.current.every((seg, i) => seg === hit.path[i]);
         if (samePath) {
-          const chain = resolveLayerChain(boardRef.current, hit.path);
-          const target = chain[chain.length - 1]?.layer.nodes.find((n) => n.id === hit.nodeId);
-          if (target) {
+          const curLayer = resolveLayerChain(boardRef.current, hit.path).at(-1)?.layer;
+          const target = curLayer?.nodes.find((n) => n.id === hit.nodeId);
+          if (curLayer && target) {
+            revealHitIfHidden(boardRef.current);
             const box = estimateCardBox(target);
             onViewportChange({
               scale: 1,
@@ -287,6 +305,7 @@ export function useBoardCrud({
           }
           return;
         }
+        revealHitIfHidden(boardRef.current);
         pendingFocusNodeIdRef.current = hit.nodeId;
         setPath(hit.path);
         return;
@@ -311,6 +330,7 @@ export function useBoardCrud({
         pendingFocusNodeIdRef.current = hit.nodeId;
         boardRef.current = loaded;
         setBoardSilent(loaded);
+        revealHitIfHidden(loaded);
         setPath(hit.path);
         setConflictRemoteBoard(null);
       } catch {
@@ -320,6 +340,7 @@ export function useBoardCrud({
           pendingFocusNodeIdRef.current = hit.nodeId;
           boardRef.current = fallback;
           setBoardSilent(fallback);
+          revealHitIfHidden(fallback);
           setPath(hit.path);
           setIsOffline(true);
           return;
@@ -331,6 +352,7 @@ export function useBoardCrud({
       boardRef,
       flushSave,
       isOfflineRef,
+      mutateBoard,
       onViewportChange,
       pathRef,
       pendingFocusNodeIdRef,

@@ -46,6 +46,7 @@ export interface UseKeyboardShortcutsParams {
   onToggleExecPanel?: () => void;
   onOpenAiCompose?: () => void;
   onToggleSpotlight: (nodeId: string) => void;
+  onToggleNodeCollapsed?: (nodeId: string) => void;
   onSpawnSiblingAfter: (parentId: string, afterSiblingId: string) => void;
   onSpawnCardBelow: (anchorId: string, linkFromIds?: string[]) => void;
   onCreateCardAt: (wx: number, wy: number, linkFromIds?: string[]) => void;
@@ -89,6 +90,7 @@ export function useKeyboardShortcuts({
   onToggleExecPanel,
   onOpenAiCompose,
   onToggleSpotlight,
+  onToggleNodeCollapsed,
   onSpawnSiblingAfter,
   onSpawnCardBelow,
   onCreateCardAt,
@@ -325,6 +327,11 @@ export function useKeyboardShortcuts({
         onToggleSpotlight(selectedList[0]);
         return;
       }
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "/" || e.code === "Slash") && selectedList.length === 1 && onToggleNodeCollapsed) {
+        e.preventDefault();
+        onToggleNodeCollapsed(selectedList[0]);
+        return;
+      }
 
       const singleSelectedNode =
         selectedList.length === 1 ? currentLayer.nodes.find((n) => n.id === selectedList[0]) ?? null : null;
@@ -450,6 +457,7 @@ export function useKeyboardShortcuts({
     onSpawnCardBelow,
     onSpawnSiblingAfter,
     onToggleSpotlight,
+    onToggleNodeCollapsed,
     onUndo,
     onViewportChange,
     path,

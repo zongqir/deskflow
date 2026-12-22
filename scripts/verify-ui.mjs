@@ -32,6 +32,7 @@ import { runAiPlanSuite } from "./verify-ui/suite-ai-plan.mjs";
 import { runDrawerAuthSuite } from "./verify-ui/suite-drawer-auth.mjs";
 import { runKbFlowSuite } from "./verify-ui/suite-kb-flow.mjs";
 import { runHierarchyPortalsSuite } from "./verify-ui/suite-hierarchy-portals.mjs";
+import { runNodeFoldSuite } from "./verify-ui/suite-node-fold.mjs";
 import { runI18nSuite } from "./verify-ui/suite-i18n.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -52,6 +53,7 @@ const SUITE_NAMES = [
   "drawer-auth",
   "kb-flow",
   "hierarchy-portals",
+  "node-fold",
   "i18n",
 ];
 
@@ -180,6 +182,7 @@ async function main() {
     let drawerAuthRes = null;
     let kbFlowRes = null;
     let hierarchyPortalsRes = null;
+    let nodeFoldRes = null;
     let i18nRes = null;
 
     if (has("mobile")) {
@@ -249,6 +252,9 @@ async function main() {
     if (has("hierarchy-portals")) {
       hierarchyPortalsRes = await runHierarchyPortalsSuite(ctx);
     }
+    if (has("node-fold")) {
+      nodeFoldRes = await runNodeFoldSuite(ctx);
+    }
     if (has("i18n")) {
       i18nRes = await runI18nSuite(ctx);
     }
@@ -315,6 +321,9 @@ async function main() {
     }
     if (hierarchyPortalsRes) {
       suites.hierarchyPortals = hierarchyPortalsRes;
+    }
+    if (nodeFoldRes) {
+      suites.nodeFold = nodeFoldRes;
     }
     if (i18nRes) {
       suites.i18n = i18nRes;

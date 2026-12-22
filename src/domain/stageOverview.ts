@@ -3,12 +3,20 @@ import { clamp, findNonOverlappingWorldPos, MIN_SCALE } from "./coordinates.js";
 import { getStageFramePadTop, resolveCardBox, STAGE_FRAME_PAD_X, type CardBoxSize, type NodeRect } from "./cardBox.js";
 import {
   buildFrameMap,
+  getCollapsedAncestorsForNode,
   getOutermostCollapsedFrameId,
   getRootFrameId,
   type StageFrameRect,
 } from "./frameTree.js";
 import { expandStageFramesToFit } from "./layerGeometry.js";
-import { frameBodyId, resolveSpatialBodyCollisions } from "./spatialSeparation.js";
+import { resolveNodeFoldState } from "./nodeFold.js";
+import {
+  frameBodyId,
+  nodeBodyId,
+  propagateContainerGrowth,
+  resolveIntraContainerCollisions,
+  resolveSpatialBodyCollisions,
+} from "./spatialSeparation.js";
 
 export type SemanticZoomTier = "detail" | "macro" | "stage" | "zone";
 
@@ -52,42 +60,50 @@ export function layerHasMeaningfulStages(layer: CanvasLayer): boolean {
 }
 
 /**
- * Unified `resolveVisibleProxy` endpoint resolver (rules BOTH manual folding AND multi-tier semantic zoom):
- * - Manual collapse always takes precedence (outermost collapsed ancestor).
+ * Unified `resolveVisibleProxy` endpoint resolver (rules manual frame folding, manual node branch folding, AND multi-tier semantic zoom):
+ * - Manual StageFrame collapse always takes precedence (outermost collapsed ancestor frame).
  * - In `stage` LOD, framed cards project onto their direct frame (or outermost collapsed ancestor).
  * - In `zone` LOD, framed cards project onto their root outer zone frame.
+ * - Otherwise, cards hidden inside a folded card branch project onto their outermost visible collapsed card.
  */
 export function resolveVisibleEdgeProxy(
   node: CardNode,
   frameById: ReadonlyMap<string, StageFrame>,
-  lod: SemanticZoomTier
+  lod: SemanticZoomTier,
+  foldedRootByHiddenId?: ReadonlyMap<string, string>
 ): EdgeProxyEndpoint {
-  if (!node.frameId || !frameById.has(node.frameId)) {
-    return { kind: "node", id: node.id };
+  if (node.frameId && frameById.has(node.frameId)) {
+    if (lod === "zone") {
+      return { kind: "frame", id: getRootFrameId(node.frameId, frameById) };
+    }
+    const collapsedAnchor = getOutermostCollapsedFrameId(node.frameId, frameById);
+    if (collapsedAnchor) return { kind: "frame", id: collapsedAnchor };
+    if (lod === "stage") {
+      return { kind: "frame", id: node.frameId };
+    }
   }
-  if (lod === "zone") {
-    return { kind: "frame", id: getRootFrameId(node.frameId, frameById) };
-  }
-  const collapsedAnchor = getOutermostCollapsedFrameId(node.frameId, frameById);
-  if (collapsedAnchor) return { kind: "frame", id: collapsedAnchor };
-  if (lod === "stage") {
-    return { kind: "frame", id: node.frameId };
-  }
+  const foldedRoot = foldedRootByHiddenId?.get(node.id);
+  if (foldedRoot) return { kind: "node", id: foldedRoot };
   return { kind: "node", id: node.id };
 }
 
 /**
  * Partition layer edges into hidden detail edges vs deduplicated macro proxy edges.
- * When no frame is collapsed and `lod` is `detail`/`macro`, returns empty sets with zero allocations.
+ * When no frame or card branch is collapsed and `lod` is `detail`/`macro`, returns empty sets with zero allocations.
  */
 export function computeProxyEdgePartition(
   layer: CanvasLayer,
   lod: SemanticZoomTier
 ): { hiddenDetailEdgeIds: Set<string>; macroEdges: AggregatedProxyEdge[] } {
+  if (layer.edges.length === 0) {
+    return { hiddenDetailEdgeIds: new Set(), macroEdges: [] };
+  }
   const frames = layer.frames ?? [];
-  const hasCollapsed = frames.some((f) => Boolean(f.collapsed));
-  const isSemanticProxy = lod === "stage" || lod === "zone";
-  if ((!hasCollapsed && !isSemanticProxy) || frames.length === 0 || layer.edges.length === 0) {
+  const hasCollapsedFrame = frames.some((f) => Boolean(f.collapsed));
+  const isSemanticProxy = (lod === "stage" || lod === "zone") && frames.length > 0;
+  const nodeFold = resolveNodeFoldState(layer);
+  const hasCollapsedNode = nodeFold.hiddenNodeIds.size > 0;
+  if (!hasCollapsedFrame && !isSemanticProxy && !hasCollapsedNode) {
     return { hiddenDetailEdgeIds: new Set(), macroEdges: [] };
   }
 
@@ -103,9 +119,11 @@ export function computeProxyEdgePartition(
     const toNode = nodeById.get(e.to);
     if (!fromNode || !toNode) continue;
 
-    const pu = resolveVisibleEdgeProxy(fromNode, frameById, lod);
-    const pv = resolveVisibleEdgeProxy(toNode, frameById, lod);
-    if (pu.kind === "node" && pv.kind === "node") continue;
+    const pu = resolveVisibleEdgeProxy(fromNode, frameById, lod, nodeFold.foldedRootByHiddenId);
+    const pv = resolveVisibleEdgeProxy(toNode, frameById, lod, nodeFold.foldedRootByHiddenId);
+    const fromProxied = pu.kind !== "node" || pu.id !== fromNode.id;
+    const toProxied = pv.kind !== "node" || pv.id !== toNode.id;
+    if (!fromProxied && !toProxied) continue;
 
     hiddenDetailEdgeIds.add(e.id);
     if (pu.kind === pv.kind && pu.id === pv.id) continue;
@@ -223,4 +241,79 @@ export function depositNodeIntoCollapsedFrame(
   );
   node.x = pos.x;
   node.y = pos.y;
+}
+
+/**
+ * Unfold a collapsed CardNode branch and resolve any collisions introduced while it was folded,
+ * keeping the unfolded parent anchored and respecting pinned StageFrames (zero-op when clear).
+ */
+export function unfoldNodeAndSeparate(
+  layer: CanvasLayer,
+  nodeId: string,
+  measuredSizes?: ReadonlyMap<string, CardBoxSize>
+): boolean {
+  const target = layer.nodes.find((n) => n.id === nodeId);
+  if (!target || !target.collapsed) return false;
+
+  const beforeFold = resolveNodeFoldState(layer);
+  const prevHidden = beforeFold.statsByCollapsedId.get(nodeId)?.hiddenIds ?? [];
+  delete target.collapsed;
+  if (prevHidden.length === 0) return true;
+
+  const afterFold = resolveNodeFoldState(layer);
+  const revealedIds = prevHidden.filter((id) => !afterFold.hiddenNodeIds.has(id));
+  if (revealedIds.length === 0) return true;
+
+  const sizeOf = (n: CardNode) => resolveCardBox(n, measuredSizes);
+  const locked = new Set<string>([nodeBodyId(target.id)]);
+  for (const f of layer.frames ?? []) {
+    if (f.pinned) locked.add(frameBodyId(f.id));
+  }
+
+  if (target.frameId) {
+    resolveIntraContainerCollisions(
+      layer,
+      target.frameId,
+      new Set(revealedIds.map(nodeBodyId)),
+      sizeOf,
+      { lockUpper: false, lockedBodyIds: locked }
+    );
+    propagateContainerGrowth(layer, target.frameId, sizeOf, measuredSizes, {
+      lockUpper: false,
+      lockedBodyIds: locked,
+    });
+  } else {
+    resolveSpatialBodyCollisions(
+      layer,
+      new Set(revealedIds.map(nodeBodyId)),
+      sizeOf,
+      { lockUpper: false, lockedBodyIds: locked }
+    );
+    expandStageFramesToFit(layer, measuredSizes);
+  }
+  return true;
+}
+
+/**
+ * Ensure `targetNodeId` is visible in `layer` by unfolding any enclosing collapsed StageFrames
+ * and any outermost-to-innermost collapsed ancestor card branches.
+ */
+export function revealHiddenNodeInLayer(
+  layer: CanvasLayer,
+  targetNodeId: string,
+  measuredSizes?: ReadonlyMap<string, CardBoxSize>
+): boolean {
+  let changed = false;
+  for (const fid of getCollapsedAncestorsForNode(layer, targetNodeId)) {
+    if (unfoldFrameAndSeparate(layer, fid, measuredSizes)) changed = true;
+  }
+  let guard = layer.nodes.length;
+  while (guard-- > 0) {
+    const fold = resolveNodeFoldState(layer);
+    const rootId = fold.foldedRootByHiddenId.get(targetNodeId);
+    if (!rootId) break;
+    if (!unfoldNodeAndSeparate(layer, rootId, measuredSizes)) break;
+    changed = true;
+  }
+  return changed;
 }

@@ -148,6 +148,7 @@ export function useWorkspaceOps(p: UseWorkspaceOpsParams): WorkspaceActionBundle
     onWrapNodesIntoParent: actions.handleWrapNodesIntoParent,
     onGroupIntoFrame: actions.handleGroupSelectedIntoFrame,
     onToggleSpotlight: actions.handleToggleSpotlight,
+    onToggleNodeCollapsed: actions.handleToggleNodeCollapsed,
     onEnterSubCanvas: handleEnterSubCanvas,
     onDeleteNodes: actions.handleDeleteNodes,
     onTransferNodes: canTransferCards ? openTransferModal : undefined,

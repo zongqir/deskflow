@@ -223,6 +223,7 @@ export function threeWayMergeBoard(
     const shape = mergeScalar(b.shape ?? "rect", l.shape ?? "rect", r.shape ?? "rect", pref);
     const deadline = mergeScalar(b.deadline ?? "", l.deadline ?? "", r.deadline ?? "", pref);
     const portal = mergeScalar(b.portal, l.portal, r.portal, pref, portalsEqual);
+    const collapsed = mergeScalar(Boolean(b.collapsed), Boolean(l.collapsed), Boolean(r.collapsed), pref);
 
     const checks: Array<[string, { conflict: boolean; fromRemote: boolean; fromLocal: boolean }]> = [
       [t("merge.field.content"), content],
@@ -236,6 +237,7 @@ export function threeWayMergeBoard(
       [t("merge.field.shape"), shape],
       [t("merge.field.deadline"), deadline],
       [t("merge.field.portal"), portal],
+      [t("merge.field.collapsed"), collapsed],
     ];
     for (const [label, res] of checks) {
       if (res.conflict) fieldConflicts.push(label);
@@ -278,6 +280,7 @@ export function threeWayMergeBoard(
         ? { createdAt: l.createdAt ?? r.createdAt ?? b.createdAt }
         : {}),
       ...(portal.value ? { portal: { ...portal.value } } : {}),
+      ...(collapsed.value ? { collapsed: true } : {}),
       children: mergeLayer(b.children, l.children, r.children, nextPath),
     };
   };

@@ -10,6 +10,7 @@ import {
 } from "./cardBox.js";
 import { expandStageFramesToFit, resolveLayerGeometry } from "./layerGeometry.js";
 import { nodeCenterX, SIDE_THRESHOLD_PX, type LayoutEdge } from "./layoutComponents.js";
+import { resolveNodeFoldState } from "./nodeFold.js";
 import {
   bodyIdForNode,
   frameBodyId,
@@ -78,11 +79,18 @@ function createEdgeId(): string {
   return `e-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-function collectEdgeComponent(layer: CanvasLayer, seedId: string): {
+function collectEdgeComponent(
+  layer: CanvasLayer,
+  seedId: string,
+  hiddenNodeIds?: ReadonlySet<string>
+): {
   comp: CardNode[];
   compEdges: LayoutEdge[];
 } {
-  const nodeMap = new Map(layer.nodes.map((n) => [n.id, n]));
+  const nodeMap = new Map<string, CardNode>();
+  for (const n of layer.nodes) {
+    if (!hiddenNodeIds?.has(n.id)) nodeMap.set(n.id, n);
+  }
   const ids = new Set<string>([seedId]);
   const queue = [seedId];
   while (queue.length > 0) {
@@ -217,8 +225,10 @@ export function appendBalancedChild(
     to: newNode.id,
   });
 
+  const nodeFold = resolveNodeFoldState(layer);
+  const hiddenByFold = nodeFold.hiddenNodeIds;
   // Check if the updated component is a clean outward-monotonic structural tree (not an inward escape)
-  const { comp, compEdges } = collectEdgeComponent(layer, parent.id);
+  const { comp, compEdges } = collectEdgeComponent(layer, parent.id, hiddenByFold);
   const compById = new Map(comp.map((n) => [n.id, n]));
   const compSizeById = (id: string): CardBoxSize => {
     const n = compById.get(id);
@@ -231,6 +241,10 @@ export function appendBalancedChild(
     const root = layer.nodes.find((n) => n.id === pureTree.rootId)!;
     const origRootX = root.x;
     const origRootY = root.y;
+    const origFoldedPos = new Map<string, { x: number; y: number }>();
+    for (const n of comp) {
+      if (nodeFold.statsByCollapsedId.has(n.id)) origFoldedPos.set(n.id, { x: n.x, y: n.y });
+    }
     const laid = layoutPureTree(pureTree, compSizeById);
     const laidRoot = laid.positions.get(pureTree.rootId) ?? { x: 0, y: 0 };
     const dx = origRootX - laidRoot.x;
@@ -242,12 +256,27 @@ export function appendBalancedChild(
         n.y = Math.round(p.y + dy);
       }
     }
+    if (origFoldedPos.size > 0) {
+      const allById = new Map(layer.nodes.map((n) => [n.id, n]));
+      for (const [fid, op] of origFoldedPos) {
+        const fn = allById.get(fid);
+        const stats = nodeFold.statsByCollapsedId.get(fid);
+        if (!fn || !stats) continue;
+        const sdx = fn.x - op.x;
+        const sdy = fn.y - op.y;
+        if (sdx === 0 && sdy === 0) continue;
+        for (const hid of stats.hiddenIds) {
+          const hn = allById.get(hid);
+          if (hn) { hn.x = Math.round(hn.x + sdx); hn.y = Math.round(hn.y + sdy); }
+        }
+      }
+    }
   } else {
     // Non-tree DAG or inward escape: step cleanly clear of any blocking card or StageFrame via AABB jump-edge
     const preResolved = (layer.frames?.length ?? 0) > 0 ? resolveLayerGeometry(layer, measuredSizes) : null;
     const findBlocker = (candX: number, candY: number): NodeRect | null => {
       for (const n of layer.nodes) {
-        if (n.id === newNode.id || n.id === parent.id) continue;
+        if (n.id === newNode.id || n.id === parent.id || hiddenByFold.has(n.id)) continue;
         const s = sizeOf(n);
         if (
           candX < n.x + s.w + 24 &&
@@ -368,8 +397,10 @@ export function spawnChildAtPort(
     wx = Math.round(px + (pw - nw) / 2);
     const gapX = 28;
     const preResolved = (layer.frames?.length ?? 0) > 0 ? resolveLayerGeometry(layer, measuredSizes) : null;
+    const hiddenAtPort = resolveNodeFoldState(layer).hiddenNodeIds;
     const findBlockerAt = (lx: number, ty: number): NodeRect | null => {
       for (const n of layer.nodes) {
+        if (hiddenAtPort.has(n.id)) continue;
         const raw = sizeOf(n);
         const w = Math.max(raw.w, DEFAULT_CARD_BOX.w);
         const h = raw.h;
