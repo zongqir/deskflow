@@ -51,6 +51,7 @@ export function useFlowActions({
 }: UseFlowActionsParams) {
   const handleToggleEdge = useCallback(
     (fromId: string, toId: string, fromSide?: PortSide, toSide?: PortSide) => {
+      const boxes = measureCurrentLayerBoxes();
       mutateBoard((prev) =>
         updateLayerAtPath(prev, path, (layer) => {
           const exact = layer.edges.find((e) =>
@@ -65,13 +66,13 @@ export function useFlowActions({
             layer.edges = layer.edges.filter((e) => e.id !== exact.id);
           } else {
             const fromNode = layer.nodes.find((n) => n.id === fromId);
-            if (fromNode?.collapsed) unfoldNodeAndSeparate(layer, fromId);
+            if (fromNode?.collapsed) unfoldNodeAndSeparate(layer, fromId, boxes);
             layer.edges.push({ id: createId("e"), from: fromId, to: toId, fromSide, toSide });
           }
         })
       );
     },
-    [mutateBoard, path]
+    [measureCurrentLayerBoxes, mutateBoard, path]
   );
 
   const handleBendEdge = useCallback(
@@ -400,6 +401,9 @@ export function useFlowActions({
           const next = new Set(Array.from(prev).filter((id) => !hidden.has(id)));
           return next.size === prev.size ? prev : next;
         });
+        if (ui.spotlightNodeId && hidden.has(ui.spotlightNodeId)) {
+          ui.setSpotlightNodeId(null);
+        }
       }
     },
     [measureCurrentLayerBoxes, mutateBoard, path]

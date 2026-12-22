@@ -109,12 +109,24 @@ function computeExclusiveDescendantsFromAdj(
     keptQueue.push(id);
   };
 
-  const rootSolidParents = new Set<string>(solidInAll.get(rootId) ?? []);
-  for (const v of reachOrder) {
-    if ((dist.get(v) ?? 0) >= 2 && rootSolidParents.has(v)) {
-      markKept(v);
-      continue;
+  // Protect all strict upstream cycle-return ancestors (dist >= 2) reachable backward from rootId
+  // while stopping at direct children (dist === 1) so 2-cycles remain foldable and subtree-only loops stay enclosed.
+  const ancVisited = new Set<string>([rootId]);
+  const ancQueue: string[] = [rootId];
+  while (ancQueue.length > 0) {
+    const cur = ancQueue.shift()!;
+    for (const prev of solidInAll.get(cur) ?? []) {
+      if (ancVisited.has(prev)) continue;
+      ancVisited.add(prev);
+      if ((dist.get(prev) ?? 0) >= 2) {
+        markKept(prev);
+        ancQueue.push(prev);
+      }
     }
+  }
+
+  for (const v of reachOrder) {
+    if (kept.has(v)) continue;
     for (const w of solidInAll.get(v) ?? []) {
       if (w !== rootId && !dist.has(w)) {
         markKept(v);

@@ -8,6 +8,7 @@ import {
   absorbNodesIntoCard,
   alignNodesCleanly,
   deleteNodesPreservingTrees,
+  getFoldedSubtreeIdsForNodes,
   moveNodesToAncestorLayer,
   updateLayerAtPath,
   wrapNodesIntoNewParentCard,
@@ -78,13 +79,18 @@ export function useLayerHierarchyActions({
   const handleWrapNodesIntoParent = useCallback(
     (ids: string[]) => {
       if (ids.length === 0) return;
+      const expanded = new Set<string>(ids);
+      for (const hiddenList of getFoldedSubtreeIdsForNodes(currentLayer, ids).values()) {
+        for (const hid of hiddenList) expanded.add(hid);
+      }
+      const wrappedIds = Array.from(expanded);
       const newParentId = createId("n");
-      mutateBoard((prev) => wrapNodesIntoNewParentCard(prev, path, ids, newParentId));
+      mutateBoard((prev) => wrapNodesIntoNewParentCard(prev, path, wrappedIds, newParentId));
       const ui = useWorkspaceUiStore.getState();
       ui.beginNewCardEdit(newParentId);
-      ui.showToast(t("toast.wrappedParent", { count: ids.length }), { undo: true });
+      ui.showToast(t("toast.wrappedParent", { count: wrappedIds.length }), { undo: true });
     },
-    [mutateBoard, path]
+    [currentLayer, mutateBoard, path]
   );
 
   const handleSweepDone = useCallback(() => {

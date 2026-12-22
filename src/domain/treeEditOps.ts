@@ -7,6 +7,7 @@ import {
   type CardBoxSize,
 } from "./cardBox.js";
 import { expandStageFramesToFit } from "./layerGeometry.js";
+import { getFoldedSubtreeIdsForNodes, resolveNodeFoldState } from "./nodeFold.js";
 import { expandStageFramesAndSeparate } from "./spatialSeparation.js";
 import { detectStructuralTree, layoutPureTree } from "./treeLayout.js";
 
@@ -108,17 +109,18 @@ export function deleteNodesPreservingTrees(
     return n ? resolveCardBox(n, measuredSizes) : DEFAULT_CARD_BOX;
   };
 
+  const postFold = resolveNodeFoldState(layer);
   for (const pid of touchedParentIds) {
-    if (!nodeMap.has(pid)) continue;
+    if (!nodeMap.has(pid) || postFold.hiddenNodeIds.has(pid)) continue;
     const ids = new Set<string>([pid]);
     const queue = [pid];
     while (queue.length > 0) {
       const cur = queue.shift()!;
       for (const e of layer.edges) {
-        if (e.from === cur && nodeMap.has(e.to) && !ids.has(e.to)) {
+        if (e.from === cur && nodeMap.has(e.to) && !postFold.hiddenNodeIds.has(e.to) && !ids.has(e.to)) {
           ids.add(e.to);
           queue.push(e.to);
-        } else if (e.to === cur && nodeMap.has(e.from) && !ids.has(e.from)) {
+        } else if (e.to === cur && nodeMap.has(e.from) && !postFold.hiddenNodeIds.has(e.from) && !ids.has(e.from)) {
           ids.add(e.from);
           queue.push(e.from);
         }
@@ -132,6 +134,10 @@ export function deleteNodesPreservingTrees(
     const root = nodeMap.get(tree.rootId)!;
     const origX = root.x;
     const origY = root.y;
+    const foldedRootsBefore = new Map<string, { x: number; y: number }>();
+    for (const n of comp) {
+      if (postFold.statsByCollapsedId.has(n.id)) foldedRootsBefore.set(n.id, { x: n.x, y: n.y });
+    }
     const laid = layoutPureTree(tree, sizeById);
     const laidRoot = laid.positions.get(tree.rootId) ?? { x: 0, y: 0 };
     const dx = origX - laidRoot.x;
@@ -141,6 +147,20 @@ export function deleteNodesPreservingTrees(
       if (p) {
         n.x = Math.round(p.x + dx);
         n.y = Math.round(p.y + dy);
+      }
+    }
+    for (const [fid, beforePos] of foldedRootsBefore) {
+      const movedRoot = nodeMap.get(fid);
+      if (!movedRoot) continue;
+      const rdx = movedRoot.x - beforePos.x;
+      const rdy = movedRoot.y - beforePos.y;
+      if (rdx === 0 && rdy === 0) continue;
+      for (const hid of postFold.statsByCollapsedId.get(fid)?.hiddenIds ?? []) {
+        const hn = nodeMap.get(hid);
+        if (hn) {
+          hn.x = Math.round(hn.x + rdx);
+          hn.y = Math.round(hn.y + rdy);
+        }
       }
     }
   }
@@ -163,6 +183,30 @@ export function alignNodesCleanly(
   if (targets.length < 2) return null;
 
   const sizeOf = (n: CardNode): CardBoxSize => resolveCardBox(n, measuredSizes);
+  const foldedCarry = getFoldedSubtreeIdsForNodes(layer, targets.map((n) => n.id));
+  const nodeById = new Map(layer.nodes.map((n) => [n.id, n]));
+  const rootBefore = new Map<string, { x: number; y: number }>();
+  for (const rid of foldedCarry.keys()) {
+    const rn = nodeById.get(rid);
+    if (rn) rootBefore.set(rid, { x: rn.x, y: rn.y });
+  }
+  const shiftCarriedSubtrees = () => {
+    for (const [rid, hiddenIds] of foldedCarry) {
+      const before = rootBefore.get(rid);
+      const after = nodeById.get(rid);
+      if (!before || !after) continue;
+      const dx = after.x - before.x;
+      const dy = after.y - before.y;
+      if (dx === 0 && dy === 0) continue;
+      for (const hid of hiddenIds) {
+        const hn = nodeById.get(hid);
+        if (hn) {
+          hn.x = Math.round(hn.x + dx);
+          hn.y = Math.round(hn.y + dy);
+        }
+      }
+    }
+  };
   const xs = targets.map((n) => n.x);
   const ys = targets.map((n) => n.y);
   const spanX = Math.max(...xs) - Math.min(...xs);
@@ -186,6 +230,7 @@ export function alignNodesCleanly(
         prevRight = n.x + box.w;
       }
     });
+    shiftCarriedSubtrees();
     expandStageFramesAndSeparate(layer, measuredSizes);
     return "horizontal";
   }
@@ -203,6 +248,7 @@ export function alignNodesCleanly(
       prevBottom = n.y + box.h;
     }
   });
+  shiftCarriedSubtrees();
   expandStageFramesAndSeparate(layer, measuredSizes);
   return "vertical";
 }

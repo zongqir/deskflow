@@ -223,14 +223,18 @@ export function depositNodeIntoCollapsedFrame(
   layer: CanvasLayer,
   node: CardNode,
   frame: StageFrame,
-  measuredSizes?: ReadonlyMap<string, CardBoxSize>
+  measuredSizes?: ReadonlyMap<string, CardBoxSize>,
+  carriedHiddenIds?: readonly string[]
 ): void {
-  const peers = layer.nodes.filter((o) => o.id !== node.id && o.frameId === frame.id);
+  const skipIds = new Set<string>([node.id, ...(carriedHiddenIds ?? [])]);
+  const peers = layer.nodes.filter((o) => !skipIds.has(o.id) && o.frameId === frame.id);
   const padTop = getStageFramePadTop(frame);
   const maxB = peers.reduce(
     (m, o) => Math.max(m, o.y + resolveCardBox(o, measuredSizes).h),
     frame.y + padTop
   );
+  const prevX = node.x;
+  const prevY = node.y;
   const pos = findNonOverlappingWorldPos(
     peers,
     frame.x + STAGE_FRAME_PAD_X,
@@ -241,6 +245,68 @@ export function depositNodeIntoCollapsedFrame(
   );
   node.x = pos.x;
   node.y = pos.y;
+  if (carriedHiddenIds && carriedHiddenIds.length > 0) {
+    const dx = node.x - prevX;
+    const dy = node.y - prevY;
+    const carriedSet = new Set(carriedHiddenIds);
+    for (const o of layer.nodes) {
+      if (!carriedSet.has(o.id)) continue;
+      o.frameId = frame.id;
+      o.x = Math.round(o.x + dx);
+      o.y = Math.round(o.y + dy);
+    }
+  }
+}
+
+/**
+ * Commit dragged card positions and StageFrame assignments atomically while keeping
+ * folded branch subtrees rigid when dropped onto a collapsed StageFrame.
+ */
+export function applyCommittedNodeMoves(
+  layer: CanvasLayer,
+  positions: ReadonlyMap<string, { x: number; y: number }>,
+  frameAssignments: ReadonlyMap<string, string | null> | undefined,
+  measuredSizes: ReadonlyMap<string, CardBoxSize> | undefined,
+  fallbackStageTitle: string
+): Array<{ nodeId: string; frameTitle: string }> {
+  const preFold = resolveNodeFoldState(layer);
+  for (const n of layer.nodes) {
+    const p = positions.get(n.id);
+    if (p) {
+      n.x = p.x;
+      n.y = p.y;
+    }
+  }
+  const deposited: Array<{ nodeId: string; frameTitle: string }> = [];
+  if (!frameAssignments || frameAssignments.size === 0) return deposited;
+
+  const frameById = new Map((layer.frames ?? []).map((f) => [f.id, f]));
+  const rigidlyHandled = new Set<string>();
+  for (const n of layer.nodes) {
+    if (!frameAssignments.has(n.id) || rigidlyHandled.has(n.id)) continue;
+    const nextFrameId = frameAssignments.get(n.id);
+    const prevFrameId = n.frameId;
+    if (nextFrameId) {
+      const parentRoot = preFold.foldedRootByHiddenId.get(n.id);
+      if (parentRoot && frameAssignments.get(parentRoot) === nextFrameId) {
+        n.frameId = nextFrameId;
+        continue;
+      }
+      n.frameId = nextFrameId;
+      const tf = frameById.get(nextFrameId);
+      if (tf?.collapsed && prevFrameId !== nextFrameId) {
+        const carried = (preFold.statsByCollapsedId.get(n.id)?.hiddenIds ?? []).filter(
+          (hid) => frameAssignments.get(hid) === nextFrameId
+        );
+        for (const hid of carried) rigidlyHandled.add(hid);
+        depositNodeIntoCollapsedFrame(layer, n, tf, measuredSizes, carried);
+        deposited.push({ nodeId: n.id, frameTitle: tf.title || fallbackStageTitle });
+      }
+    } else {
+      delete n.frameId;
+    }
+  }
+  return deposited;
 }
 
 /**

@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { Board, CanvasLayer, CardNode, EdgeItem, StageFrame } from "../shared/types.js";
 import {
+  alignNodesCleanly,
+  applyCommittedNodeMoves,
   canNodeFoldBranch,
   computeFitViewport,
   computeProxyEdgePartition,
+  deleteNodesPreservingTrees,
   findNextNodeInDirection,
   getFoldedSubtreeIdsForNodes,
+  groupSelectedIntoStageFrame,
   resolveNodeFoldState,
   revealHiddenNodeInLayer,
   selectAllLayerNodeIds,
+  syncFrameMembershipForRect,
   unfoldNodeAndSeparate,
 } from "../src/domain/index.js";
 import { autoLayoutLayer } from "../src/domain/autoLayout.js";
@@ -321,5 +326,133 @@ describe("Node Branch Folding (CardNode.collapsed)", () => {
     expect(merged.conflicts).toHaveLength(0);
     expect(merged.merged.root.nodes[0].title).toBe("Updated Title");
     expect(merged.merged.root.nodes[0].collapsed).toBe(true);
+  });
+
+  it("protects multi-hop upstream ancestors in 4-node cycles while keeping subtree-only loops foldable", () => {
+    // 4-cycle G -> P -> A -> B -> G: folding A must protect BOTH P and grandparent G, hiding only B
+    const cycle4: CanvasLayer = {
+      nodes: [makeNode("G", 0, 0), makeNode("P", 220, 0), makeNode("A", 440, 0, { collapsed: true }), makeNode("B", 660, 0)],
+      edges: [
+        makeEdge("e1", "G", "P"),
+        makeEdge("e2", "P", "A"),
+        makeEdge("e3", "A", "B"),
+        makeEdge("e4", "B", "G"),
+      ],
+    };
+    const f4 = resolveNodeFoldState(cycle4);
+    expect(Array.from(f4.hiddenNodeIds)).toEqual(["B"]);
+    const proxy4 = computeProxyEdgePartition(cycle4, "detail");
+    expect(proxy4.macroEdges.map((m) => `${m.from.id}->${m.to.id}`)).toEqual(["A->G"]);
+
+    // Pure downstream subtree cycle A -> B -> C -> B: both B and C are exclusive to A and fold cleanly
+    const subLoop: CanvasLayer = {
+      nodes: [makeNode("A", 0, 0, { collapsed: true }), makeNode("B", 220, 0), makeNode("C", 440, 0)],
+      edges: [
+        makeEdge("e1", "A", "B"),
+        makeEdge("e2", "B", "C"),
+        makeEdge("e3", "C", "B"),
+      ],
+    };
+    const fSub = resolveNodeFoldState(subLoop);
+    expect(Array.from(fSub.hiddenNodeIds).sort()).toEqual(["B", "C"]);
+  });
+
+  it("carries folded hidden subtrees cleanly through StageFrame grouping and resize membership sync", () => {
+    const layer: CanvasLayer = {
+      nodes: [
+        makeNode("A", 100, 100, { collapsed: true }),
+        makeNode("B", 340, 60),
+        makeNode("C", 340, 150),
+      ],
+      edges: [makeEdge("e1", "A", "B"), makeEdge("e2", "A", "C")],
+      frames: [],
+    };
+    const grouped = groupSelectedIntoStageFrame(layer, new Set(["A"]), { newFrameId: "f-new" });
+    expect(grouped.ok).toBe(true);
+    // All 3 nodes belong to f-new so A remains folded, while f-new fits tightly around visible A (not bloated to x=340)
+    expect(layer.nodes.every((n) => n.frameId === "f-new")).toBe(true);
+    expect(Array.from(resolveNodeFoldState(layer).hiddenNodeIds).sort()).toEqual(["B", "C"]);
+    const frame = layer.frames![0];
+    expect(frame.x + frame.w).toBeLessThan(340);
+
+    // Resizing f-new away from A detaches A AND its hidden descendants B, C together so fold stays intact
+    syncFrameMembershipForRect(layer, "f-new", { x: 600, y: 600, w: 260, h: 180 });
+    expect(layer.nodes.every((n) => !n.frameId)).toBe(true);
+    expect(Array.from(resolveNodeFoldState(layer).hiddenNodeIds).sort()).toEqual(["B", "C"]);
+  });
+
+  it("preserves rigid hidden subtree offsets across alignNodesCleanly, deleteNodesPreservingTrees, and collapsed-frame deposit", () => {
+    // 1. Align two folded roots vertically -> hidden children inherit exact parent shift
+    const alignLayer: CanvasLayer = {
+      nodes: [
+        makeNode("A", 40, 0, { collapsed: true }),
+        makeNode("A1", 280, -20),
+        makeNode("B", 90, 140, { collapsed: true }),
+        makeNode("B1", 330, 180),
+      ],
+      edges: [makeEdge("e1", "A", "A1"), makeEdge("e2", "B", "B1")],
+    };
+    const relA1 = { dx: 280 - 40, dy: -20 - 0 };
+    const relB1 = { dx: 330 - 90, dy: 180 - 140 };
+    alignNodesCleanly(alignLayer, ["A", "B"]);
+    const aAfter = alignLayer.nodes.find((n) => n.id === "A")!;
+    const a1After = alignLayer.nodes.find((n) => n.id === "A1")!;
+    const bAfter = alignLayer.nodes.find((n) => n.id === "B")!;
+    const b1After = alignLayer.nodes.find((n) => n.id === "B1")!;
+    expect(a1After.x - aAfter.x).toBe(relA1.dx);
+    expect(a1After.y - aAfter.y).toBe(relA1.dy);
+    expect(b1After.x - bAfter.x).toBe(relB1.dx);
+    expect(b1After.y - bAfter.y).toBe(relB1.dy);
+
+    // 2. Delete middle sibling D next to folded A -> pure tree re-align excludes hidden A1/A2 and translates them rigidly with A
+    const delLayer: CanvasLayer = {
+      nodes: [
+        makeNode("R", 0, 100),
+        makeNode("A", 240, 0, { collapsed: true }),
+        makeNode("A1", 480, -40),
+        makeNode("A2", 480, 40),
+        makeNode("D", 240, 160),
+        makeNode("E", 480, 160),
+      ],
+      edges: [
+        makeEdge("e1", "R", "A"),
+        makeEdge("e2", "A", "A1"),
+        makeEdge("e3", "A", "A2"),
+        makeEdge("e4", "R", "D"),
+        makeEdge("e5", "D", "E"),
+      ],
+    };
+    deleteNodesPreservingTrees(delLayer, new Set(["D"]));
+    const da = delLayer.nodes.find((n) => n.id === "A")!;
+    const da1 = delLayer.nodes.find((n) => n.id === "A1")!;
+    const da2 = delLayer.nodes.find((n) => n.id === "A2")!;
+    expect(da1.x - da.x).toBe(240);
+    expect(da1.y - da.y).toBe(-40);
+    expect(da2.x - da.x).toBe(240);
+    expect(da2.y - da.y).toBe(40);
+
+    // 3. Deposit folded branch into collapsed StageFrame regardless of node ordering ([child, root])
+    const depLayer: CanvasLayer = {
+      nodes: [
+        makeNode("C1", 320, 40),
+        makeNode("P", 100, 0, { collapsed: true }),
+      ],
+      edges: [makeEdge("e1", "P", "C1")],
+      frames: [{ id: "fc", title: "Folded Stage", x: 500, y: 500, w: 220, h: 66, collapsed: true }],
+    };
+    const deposited = applyCommittedNodeMoves(
+      depLayer,
+      new Map([["P", { x: 520, y: 510 }], ["C1", { x: 740, y: 550 }]]),
+      new Map([["P", "fc"], ["C1", "fc"]]),
+      undefined,
+      "Stage"
+    );
+    expect(deposited).toHaveLength(1);
+    const dp = depLayer.nodes.find((n) => n.id === "P")!;
+    const dc1 = depLayer.nodes.find((n) => n.id === "C1")!;
+    expect(dp.frameId).toBe("fc");
+    expect(dc1.frameId).toBe("fc");
+    expect(dc1.x - dp.x).toBe(220);
+    expect(dc1.y - dp.y).toBe(40);
   });
 });

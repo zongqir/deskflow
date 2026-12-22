@@ -3,7 +3,7 @@ import type { Board, BoardSummary } from "../../shared/types.js";
 import { t } from "../../shared/i18n/index.js";
 import { api, ApiError } from "../api/client.js";
 import { isDemoMode } from "../api/demoState.js";
-import { saveOfflineBoard } from "../domain/index.js";
+import { getFoldedSubtreeIdsForNodes, resolveLayerChain, saveOfflineBoard } from "../domain/index.js";
 import { clearBoardHistory, setBoardSilent, useBoardStore } from "../store/useBoardStore.js";
 import type { ToastOptions } from "./useBoardSync.js";
 import { exportSingleBoardJson, triggerBlobDownload } from "./boardCrudHelpers.js";
@@ -177,9 +177,18 @@ export function useBoardIoCrud({
       }
       try {
         await flushSave();
+        const curLayer = boardRef.current
+          ? resolveLayerChain(boardRef.current, pathRef.current).at(-1)?.layer
+          : undefined;
+        const expandedIds = new Set<string>(nodeIds);
+        if (curLayer) {
+          for (const hiddenList of getFoldedSubtreeIdsForNodes(curLayer, nodeIds).values()) {
+            for (const hid of hiddenList) expandedIds.add(hid);
+          }
+        }
         const res = await api.transferCards(cur.id, {
           path: pathRef.current,
-          nodeIds,
+          nodeIds: Array.from(expandedIds),
           targetBoardId,
           sourceExpectedRev: boardRef.current?.rev,
         });

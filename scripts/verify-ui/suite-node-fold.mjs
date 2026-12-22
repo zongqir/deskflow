@@ -273,6 +273,23 @@ export async function runNodeFoldSuite({ cdp, baseUrl, screenshotsDir, shots }) 
   await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await sleep(160);
 
+  // 6b. Spotlight on child a1 clears cleanly if upstream parent root-a is folded (no ghost spotlight)
+  await clickNode(cdp, "a1");
+  await cdp.eval(`document.querySelector('[data-testid="node-act-spotlight"]')?.click()`);
+  await sleep(240);
+  assert.equal(await cdp.eval(`document.querySelector('.df-stage')?.getAttribute('data-ambient-mode')`), "spotlight", "a1 must activate spotlight");
+  await clickNode(cdp, "root-a");
+  await cdp.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', ctrlKey: true, bubbles: true }))`);
+  await sleep(200);
+  assert.notEqual(
+    await cdp.eval(`document.querySelector('.df-stage')?.getAttribute('data-ambient-mode')`),
+    "spotlight",
+    "Folding parent root-a while child a1 is spotlight anchor must clear spotlight cleanly"
+  );
+  // Unfold root-a back cleanly
+  await cdp.eval(`document.querySelector('[data-node-id="root-a"] [data-testid="node-fold-pill"]')?.click()`);
+  await sleep(180);
+
   // 7. Auto-unfold on Command Palette search jump to hidden card b1 ("归档文档")
   await cdp.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))`);
   await cdp.waitForSelector('[data-testid="cmd-palette-input"]', 3000);

@@ -9,10 +9,10 @@ import { createId } from "../utils/id.js";
 import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import {
   appendBalancedChild,
+  applyCommittedNodeMoves,
   captureRootSnapshot,
   countDescendantCards,
   deleteNodesPreservingTrees,
-  depositNodeIntoCollapsedFrame,
   diffRootShifts,
   EMPTY_EDIT_CARD_BOX,
   expandStageFramesAndSeparate,
@@ -369,28 +369,10 @@ export function useCardActions({
     (positions: Map<string, Point>, frameAssignments?: Map<string, string | null>) => {
       if (positions.size === 0) return;
       const boxes = measureCurrentLayerBoxes();
-      const deposited: { nodeId: string; frameTitle: string }[] = [];
+      let deposited: Array<{ nodeId: string; frameTitle: string }> = [];
       mutateBoard((prev) =>
         updateLayerAtPath(prev, path, (layer) => {
-          const frameById = new Map((layer.frames ?? []).map((f) => [f.id, f]));
-          layer.nodes.forEach((n) => {
-            const p = positions.get(n.id);
-            if (p) { n.x = p.x; n.y = p.y; }
-            if (frameAssignments && frameAssignments.has(n.id)) {
-              const nextFrameId = frameAssignments.get(n.id);
-              const prevFrameId = n.frameId;
-              if (nextFrameId) {
-                n.frameId = nextFrameId;
-                const tf = frameById.get(nextFrameId);
-                if (tf?.collapsed && prevFrameId !== nextFrameId) {
-                  depositNodeIntoCollapsedFrame(layer, n, tf, boxes);
-                  deposited.push({ nodeId: n.id, frameTitle: tf.title || t("common.stage") });
-                }
-              } else {
-                delete n.frameId;
-              }
-            }
-          });
+          deposited = applyCommittedNodeMoves(layer, positions, frameAssignments, boxes, t("common.stage"));
           expandStageFramesAndSeparate(layer, boxes);
         })
       );

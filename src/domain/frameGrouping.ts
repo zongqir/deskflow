@@ -26,6 +26,7 @@ import {
   resolveLayerGeometry,
   type FrameRect,
 } from "./layerGeometry.js";
+import { getFoldedSubtreeIdsForNodes } from "./nodeFold.js";
 import { frameBodyId, resolveSpatialBodyCollisions } from "./spatialSeparation.js";
 
 export type GroupIntoStageFrameResult =
@@ -114,8 +115,19 @@ export function groupSelectedIntoStageFrame(
       if (frameById.has(fid)) explicitFrameIds.add(fid);
     }
   }
-  const selNodes = layer.nodes.filter((n) => selectedIds.has(n.id));
-  if (selNodes.length + explicitFrameIds.size < 1) return { ok: false, reason: "too-few" };
+  const visibleSelNodes = layer.nodes.filter((n) => selectedIds.has(n.id));
+  if (visibleSelNodes.length + explicitFrameIds.size < 1) return { ok: false, reason: "too-few" };
+
+  const foldedCarry = getFoldedSubtreeIdsForNodes(layer, selectedIds);
+  const effectiveSelectedIds = new Set<string>(selectedIds);
+  const hiddenCarriedIds = new Set<string>();
+  for (const list of foldedCarry.values()) {
+    for (const hid of list) {
+      effectiveSelectedIds.add(hid);
+      hiddenCarriedIds.add(hid);
+    }
+  }
+  const selNodes = layer.nodes.filter((n) => effectiveSelectedIds.has(n.id));
 
   const { frameRects } = resolveLayerGeometry(layer, measuredSizes);
 
@@ -149,7 +161,8 @@ export function groupSelectedIntoStageFrame(
     if (soleDepth === 0) {
       // Strict subset inside root frame (or root frame already contains child frames) -> nest inside it
       if (soleSel.length < allDirect.length || childCount > 0) {
-        const bounds = buildBoundsFromItems(soleSel, new Set(), frameRects, measuredSizes);
+        const visibleSoleSel = soleSel.filter((n) => !hiddenCarriedIds.has(n.id));
+        const bounds = buildBoundsFromItems(visibleSoleSel.length > 0 ? visibleSoleSel : soleSel, new Set(), frameRects, measuredSizes);
         const resolvedTint = pickDistinctFrameTint(layer.frames, [soleFrame.tint], tint);
         for (const n of soleSel) n.frameId = newFrameId;
         layer.frames.push({
@@ -193,7 +206,8 @@ export function groupSelectedIntoStageFrame(
     if (soleSel.length < allDirect.length && soleFrame.parentFrameId && frameById.has(soleFrame.parentFrameId)) {
       const outerId = soleFrame.parentFrameId;
       const outerFrame = frameById.get(outerId)!;
-      const bounds = buildBoundsFromItems(soleSel, new Set(), frameRects, measuredSizes);
+      const visibleSoleSel = soleSel.filter((n) => !hiddenCarriedIds.has(n.id));
+      const bounds = buildBoundsFromItems(visibleSoleSel.length > 0 ? visibleSoleSel : soleSel, new Set(), frameRects, measuredSizes);
       const resolvedTint = pickDistinctFrameTint(layer.frames, [outerFrame.tint, soleFrame.tint], tint);
       for (const n of soleSel) n.frameId = newFrameId;
       layer.frames.push({
@@ -234,7 +248,7 @@ export function groupSelectedIntoStageFrame(
     if (absorbedChildIds.has(fid)) continue;
     const subChildren = getChildFrameIds(fid, layer.frames);
     const subNodes = getFrameSubtreeNodes(layer, fid);
-    const allSubSelected = subNodes.length > 0 && subNodes.every((n) => selectedIds.has(n.id));
+    const allSubSelected = subNodes.length > 0 && subNodes.every((n) => effectiveSelectedIds.has(n.id));
     if (subChildren.length > 0 && allSubSelected) {
       return { ok: false, reason: "max-depth" };
     }
@@ -249,7 +263,7 @@ export function groupSelectedIntoStageFrame(
     const rootSubNodes = getFrameSubtreeNodes(layer, rootId);
     const allCovered =
       rootSubNodes.length > 0 &&
-      rootSubNodes.every((n) => selectedIds.has(n.id) || Boolean(n.frameId && absorbedChildIds.has(n.frameId)));
+      rootSubNodes.every((n) => effectiveSelectedIds.has(n.id) || Boolean(n.frameId && absorbedChildIds.has(n.frameId)));
     if (allCovered) {
       return { ok: false, reason: "max-depth" };
     }
@@ -271,13 +285,19 @@ export function groupSelectedIntoStageFrame(
   }
 
   const directNewNodes = selNodes.filter((n) => !n.frameId || !absorbedChildIds.has(n.frameId));
+  const visibleDirectNewNodes = directNewNodes.filter((n) => !hiddenCarriedIds.has(n.id));
   const avoidTints: Array<FrameTint | undefined> = [];
   if (parentFrameId) avoidTints.push(frameById.get(parentFrameId)?.tint);
   for (const cid of absorbedChildIds) {
     avoidTints.push(frameById.get(cid)?.tint);
   }
 
-  const bounds = buildBoundsFromItems(directNewNodes, absorbedChildIds, frameRects, measuredSizes);
+  const bounds = buildBoundsFromItems(
+    visibleDirectNewNodes.length > 0 ? visibleDirectNewNodes : directNewNodes,
+    absorbedChildIds,
+    frameRects,
+    measuredSizes
+  );
   const resolvedTint = pickDistinctFrameTint(layer.frames, avoidTints, tint);
 
   for (const cid of absorbedChildIds) {

@@ -21,6 +21,7 @@ import {
   findFrameContainingPoint,
   type FrameRect,
 } from "./layerGeometry.js";
+import { resolveNodeFoldState } from "./nodeFold.js";
 
 /**
  * Compute lifted frame rect when an untitled StageFrame enters title-editing mode so its header
@@ -123,8 +124,12 @@ export function syncFrameMembershipForRect(
 
   // Never steal cards that already belong to a child frame nested inside targetFrame
   const childIds = new Set(getChildFrameIds(frameId, layer.frames));
+  const nodeFoldBefore = resolveNodeFoldState(layer);
+  const nodeById = new Map(layer.nodes.map((n) => [n.id, n]));
+  const changedFoldedRootFrame = new Map<string, string | null>();
 
   for (const n of layer.nodes) {
+    if (nodeFoldBefore.hiddenNodeIds.has(n.id)) continue;
     if (n.frameId && childIds.has(n.frameId)) continue;
     const r = rects.get(n.id);
     if (!r) continue;
@@ -139,9 +144,25 @@ export function syncFrameMembershipForRect(
         );
         if (fallback) n.frameId = fallback;
         else delete n.frameId;
+        if (nodeFoldBefore.statsByCollapsedId.has(n.id)) {
+          changedFoldedRootFrame.set(n.id, fallback ?? null);
+        }
       }
     } else if (!n.frameId && insideTarget) {
       n.frameId = frameId;
+      if (nodeFoldBefore.statsByCollapsedId.has(n.id)) {
+        changedFoldedRootFrame.set(n.id, frameId);
+      }
+    }
+  }
+
+  for (const [rootId, nextFid] of changedFoldedRootFrame) {
+    const hiddenIds = nodeFoldBefore.statsByCollapsedId.get(rootId)?.hiddenIds ?? [];
+    for (const hid of hiddenIds) {
+      const hn = nodeById.get(hid);
+      if (!hn) continue;
+      if (nextFid) hn.frameId = nextFid;
+      else delete hn.frameId;
     }
   }
 
@@ -150,7 +171,13 @@ export function syncFrameMembershipForRect(
     const cr = allRects.get(cid);
     if (cr) childRects.push(cr);
   }
-  const settled = computeStageFrameRect(targetFrame, layer.nodes, rects, childRects);
+  const settled = computeStageFrameRect(
+    targetFrame,
+    layer.nodes,
+    rects,
+    childRects,
+    resolveNodeFoldState(layer).hiddenNodeIds
+  );
   targetFrame.x = settled.x;
   targetFrame.y = settled.y;
   targetFrame.w = settled.w;
