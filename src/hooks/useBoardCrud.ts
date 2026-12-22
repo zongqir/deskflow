@@ -294,14 +294,18 @@ export function useBoardCrud({
           const target = curLayer?.nodes.find((n) => n.id === hit.nodeId);
           if (curLayer && target) {
             revealHitIfHidden(boardRef.current);
-            const box = estimateCardBox(target);
+            const focusTarget =
+              resolveLayerChain(boardRef.current, hit.path)
+                .at(-1)
+                ?.layer.nodes.find((n) => n.id === hit.nodeId) ?? target;
+            const box = estimateCardBox(focusTarget);
             onViewportChange({
               scale: 1,
-              x: Math.round(-(target.x + box.w / 2)),
-              y: Math.round(-(target.y + box.h / 2)),
+              x: Math.round(-(focusTarget.x + box.w / 2)),
+              y: Math.round(-(focusTarget.y + box.h / 2)),
             });
-            onSelectHit(target.id);
-            triggerPop(target.id);
+            onSelectHit(focusTarget.id);
+            triggerPop(focusTarget.id);
           }
           return;
         }

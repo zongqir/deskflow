@@ -5,6 +5,7 @@ import {
   canNodeFoldBranch,
   collectPlacementObstacles,
   findNonOverlappingWorldPos,
+  getVisiblePlacementNodes,
   resolvePortalView,
   type NodeFoldState,
   type Point,
@@ -55,8 +56,7 @@ export const CanvasFloatingChrome: React.FC<CanvasFloatingChromeProps> = ({
   boards = [], portalRelations = null,
 }) => {
   const singleBranchFolded = Boolean(
-    singleSelectedNode &&
-      (nodeFold?.statsByCollapsedId.has(singleSelectedNode.id) || singleSelectedNode.collapsed)
+    singleSelectedNode && nodeFold?.statsByCollapsedId.has(singleSelectedNode.id)
   );
   const singleCanFold = Boolean(
     singleSelectedNode &&
@@ -156,7 +156,7 @@ export const CanvasFloatingChrome: React.FC<CanvasFloatingChromeProps> = ({
         onCreateAtCenter={() => {
           const vp = viewportRef.current;
           const pos = findNonOverlappingWorldPos(
-            layer.nodes,
+            getVisiblePlacementNodes(layer),
             Math.round(-vp.x / vp.scale - 60),
             Math.round(-vp.y / vp.scale - 24),
             undefined,

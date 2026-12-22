@@ -2,6 +2,7 @@ import type { CanvasLayer, CardNode, ViewportState } from "../../shared/types.js
 import {
   buildFrameMap,
   findFrameContainingPoint,
+  getFoldedSubtreeIdsForNodes,
   getFrameAncestors,
   getFrameSubtreeFrameIds,
   isNodeHiddenByCollapsedFrame,
@@ -228,7 +229,7 @@ export function collectHybridCarrySnapshot(
   resolved: ResolvedLayerGeometry,
   seedNodeIds: ReadonlySet<string>,
   seedFrameIds: ReadonlySet<string>,
-  opts?: { excludeSelfFrameId?: string }
+  opts?: { excludeSelfFrameId?: string; includeFoldedSubtrees?: boolean }
 ): HybridCarrySnapshot {
   const frames = layer.frames ?? [];
   const frameById = buildFrameMap(frames);
@@ -268,6 +269,11 @@ export function collectHybridCarrySnapshot(
   if (coveredFids.size > 0) {
     for (const n of layer.nodes) {
       if (n.frameId && coveredFids.has(n.frameId)) addNode(n.id);
+    }
+  }
+  if (opts?.includeFoldedSubtrees && carriedNodeIds.size > 0) {
+    for (const hiddenIds of getFoldedSubtreeIdsForNodes(layer, carriedNodeIds).values()) {
+      for (const hid of hiddenIds) addNode(hid);
     }
   }
   return { carriedNodeIds, carriedNodeOrigins, carriedFrameRects, carriedFrameOrigins };

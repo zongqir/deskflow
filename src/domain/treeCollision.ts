@@ -1,7 +1,7 @@
 import type { CanvasLayer, CardNode, EdgeItem, StageFrame } from "../../shared/types.js";
 import { LAYOUT_ROW_GAP, type CardBoxSize } from "./cardBox.js";
 import { buildFrameMap, getFrameSubtreeFrameIds, getRootFrameId } from "./frameTree.js";
-import { resolveNodeFoldState } from "./nodeFold.js";
+import { getFoldedSubtreeIdsForNodes, resolveNodeFoldState } from "./nodeFold.js";
 import {
   makeBox,
   resolveBodyFrontierCollisions,
@@ -194,7 +194,17 @@ function collectComponentClusters(
       }
     }
 
-    clusters.push(buildComponentCluster(`${idPrefix}-${seq++}`, members, ownedFrames, sizeOf, frameRects, hiddenNodeIds));
+    const cluster = buildComponentCluster(
+      `${idPrefix}-${seq++}`,
+      members,
+      ownedFrames,
+      sizeOf,
+      frameRects,
+      hiddenNodeIds
+    );
+    if (cluster.boxes.length > 0) {
+      clusters.push(cluster);
+    }
   }
   return clusters;
 }
@@ -264,8 +274,12 @@ export function resolveSubsetExternalCollisions(
   frameRects?: ReadonlyMap<string, FrameBounds>
 ): ExternalCollisionShifts {
   const shifts: ExternalCollisionShifts = { nodes: new Map(), frames: new Map() };
-  const movedNodes = layer.nodes.filter((n) => movedIds.has(n.id));
-  const externalNodes = layer.nodes.filter((n) => !movedIds.has(n.id));
+  const effectiveMovedIds = new Set<string>(movedIds);
+  for (const hiddenList of getFoldedSubtreeIdsForNodes(layer, movedIds).values()) {
+    for (const hid of hiddenList) effectiveMovedIds.add(hid);
+  }
+  const movedNodes = layer.nodes.filter((n) => effectiveMovedIds.has(n.id));
+  const externalNodes = layer.nodes.filter((n) => !effectiveMovedIds.has(n.id));
   if (movedNodes.length === 0 || externalNodes.length === 0) return shifts;
 
   const frames = layer.frames ?? [];
@@ -277,6 +291,7 @@ export function resolveSubsetExternalCollisions(
 
   const hiddenNodeIds = resolveNodeFoldState(layer).hiddenNodeIds;
   const ownCluster = buildComponentCluster("subset-own", movedNodes, [], sizeOf, frameRects, hiddenNodeIds);
+  if (ownCluster.boxes.length === 0) return shifts;
   const extClusters = collectComponentClusters(
     externalNodes,
     layer.edges,
@@ -287,6 +302,7 @@ export function resolveSubsetExternalCollisions(
     "subset-ext",
     hiddenNodeIds
   );
+  if (extClusters.length === 0) return shifts;
   runClusterCascade(ownCluster, [ownCluster, ...extClusters], shifts, false);
   return shifts;
 }

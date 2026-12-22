@@ -1,7 +1,7 @@
 import type { CanvasLayer, CardNode } from "../../shared/types.js";
 import { isDeadlineUrgent } from "../../shared/deadline.js";
 import { buildFrameMap, isNodeHiddenByCollapsedFrame } from "./frameTree.js";
-import { resolveNodeFoldState } from "./nodeFold.js";
+import { resolveNodeFoldState, type FoldedBranchStats } from "./nodeFold.js";
 import {
   isNodeLitInFrontier,
   type CanvasLens,
@@ -16,22 +16,37 @@ export function isNodeVisibleInFocus(
   focusOnly: boolean,
   spotlightChain: { nodeIds: Set<string>; edgeIds: Set<string> } | null,
   canvasLens: CanvasLens = focusOnly ? "focus" : "all",
-  topology?: LayerTopologyAnalysis | null
+  topology?: LayerTopologyAnalysis | null,
+  foldedStats?: FoldedBranchStats | null
 ): boolean {
   if (spotlightChain) return spotlightChain.nodeIds.has(node.id);
   const effectiveLens: CanvasLens = canvasLens !== "all" ? canvasLens : focusOnly ? "focus" : "all";
   if (effectiveLens === "all") return true;
   if (effectiveLens === "frontier" && topology?.hasDependencyFlow) {
-    return isNodeLitInFrontier(topology.byId.get(node.id));
+    if (isNodeLitInFrontier(topology.byId.get(node.id))) return true;
+    return Boolean(
+      foldedStats?.hiddenIds.some((hid) => isNodeLitInFrontier(topology.byId.get(hid)))
+    );
   }
-  if (node.done || node.weight === -1) return false;
-  return (
-    node.weight === 1 ||
-    node.flow === "active" ||
-    node.flow === "fuzzy" ||
-    node.flow === "waiting" ||
-    isDeadlineUrgent(node.deadline)
-  );
+  const selfFocused =
+    !node.done &&
+    node.weight !== -1 &&
+    (node.weight === 1 ||
+      node.flow === "active" ||
+      node.flow === "fuzzy" ||
+      node.flow === "waiting" ||
+      isDeadlineUrgent(node.deadline));
+  if (selfFocused) return true;
+  if (foldedStats && !foldedStats.allDone) {
+    return (
+      foldedStats.core > 0 ||
+      foldedStats.active > 0 ||
+      foldedStats.fuzzy > 0 ||
+      foldedStats.waiting > 0 ||
+      foldedStats.urgent > 0
+    );
+  }
+  return false;
 }
 
 /**
@@ -55,7 +70,9 @@ export function selectAllLayerNodeIds(
     return new Set(visibleNodes.map((n) => n.id));
   }
   const focused = visibleNodes
-    .filter((n) => isNodeVisibleInFocus(n, focusOnly, spotlightChain))
+    .filter((n) =>
+      isNodeVisibleInFocus(n, focusOnly, spotlightChain, undefined, undefined, nodeFold.statsByCollapsedId.get(n.id))
+    )
     .map((n) => n.id);
   if (focused.length > 0) return new Set(focused);
   return new Set(visibleNodes.map((n) => n.id));

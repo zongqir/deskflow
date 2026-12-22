@@ -1,22 +1,20 @@
-import type {
-  CanvasLayer,
-  CardNode,
-  EdgeItem,
-  OrbKind,
-  StageFrame,
-} from "../../shared/types.js";
+import type { CanvasLayer, CardNode, EdgeItem, OrbKind, StageFrame } from "../../shared/types.js";
 import { getOrbSpecs } from "../../shared/orbSpecs.js";
 import { getLocale, type Locale } from "../../shared/i18n/index.js";
-import { isDeadlineUrgent } from "../../shared/deadline.js";
 import type { CardBoxSize, NodeRect } from "./cardBox.js";
+import { isNodeVisibleInFocus } from "./causalGraph.js";
 import { clamp, type Point } from "./coordinates.js";
 import { computeCurvedEdge, computeParallelSpreadMap } from "./edgeRouting.js";
 import { buildFrameMap, isFrameHiddenByAncestor, isNodeHiddenByCollapsedFrame } from "./frameTree.js";
-import { resolveNodeFoldState } from "./nodeFold.js";
+import { resolveNodeFoldState, type FoldedBranchStats } from "./nodeFold.js";
+import { resolveLayerGeometry, type FrameRect } from "./layerGeometry.js";
 import {
-  resolveLayerGeometry,
-  type FrameRect,
-} from "./layerGeometry.js";
+  applyFoldPillEdgeClearance,
+  computeProxyEdgePartition,
+  estimateFoldPillReach,
+  frameRectToNodeRect,
+  type EdgeProxyEndpoint,
+} from "./stageOverview.js";
 
 export interface ExportBounds {
   left: number;
@@ -52,6 +50,9 @@ export interface ExportEdgeItem {
   done: boolean;
   isTree: boolean;
   dimmed: boolean;
+  isMacro?: boolean;
+  hasBlocked?: boolean;
+  macroCount?: number;
 }
 
 export interface ExportLegendItem {
@@ -143,18 +144,69 @@ export interface BuildLayerExportSceneParams {
 function isNodeVisible(
   node: CardNode,
   focusOnly: boolean,
-  spotlightChain: { nodeIds: Set<string>; edgeIds: Set<string> } | null
+  spotlightChain: { nodeIds: Set<string>; edgeIds: Set<string> } | null,
+  foldedStats?: FoldedBranchStats | null
 ): boolean {
-  if (spotlightChain) return spotlightChain.nodeIds.has(node.id);
-  if (!focusOnly) return true;
-  if (node.done || node.weight === -1) return false;
-  return (
-    node.weight === 1 ||
-    node.flow === "active" ||
-    node.flow === "fuzzy" ||
-    node.flow === "waiting" ||
-    isDeadlineUrgent(node.deadline)
+  return isNodeVisibleInFocus(node, focusOnly, spotlightChain, focusOnly ? "focus" : "all", null, foldedStats);
+}
+
+function resolveProxyEndpointRect(
+  ep: EdgeProxyEndpoint,
+  rects: ReadonlyMap<string, NodeRect>,
+  frameRects: ReadonlyMap<string, FrameRect>
+): NodeRect | null {
+  if (ep.kind === "frame") {
+    const fr = frameRects.get(ep.id);
+    return fr ? frameRectToNodeRect(fr) : null;
+  }
+  return rects.get(ep.id) ?? null;
+}
+
+function computeExportProxyGeom(
+  me: ReturnType<typeof computeProxyEdgePartition>["macroEdges"][number],
+  rects: ReadonlyMap<string, NodeRect>,
+  frameRects: ReadonlyMap<string, FrameRect>,
+  statsByCollapsedId: ReadonlyMap<string, FoldedBranchStats>,
+  macroPairSet: ReadonlySet<string>,
+  offsetX = 0,
+  offsetY = 0
+) {
+  const rawFrom = resolveProxyEndpointRect(me.from, rects, frameRects);
+  const rawTo = resolveProxyEndpointRect(me.to, rects, frameRects);
+  if (!rawFrom || !rawTo) return null;
+  const aRect =
+    me.from.kind === "node"
+      ? applyFoldPillEdgeClearance(rawFrom, rawTo, statsByCollapsedId.get(me.from.id))
+      : rawFrom;
+  const bRect =
+    me.to.kind === "node"
+      ? applyFoldPillEdgeClearance(rawTo, rawFrom, statsByCollapsedId.get(me.to.id))
+      : rawTo;
+  const isBidir = macroPairSet.has(`${me.to.kind}:${me.to.id}->${me.from.kind}:${me.from.id}`);
+  const dx = bRect.cx - aRect.cx;
+  const dy = bRect.cy - aRect.cy;
+  const len = Math.hypot(dx, dy) || 1;
+  const spread = isBidir ? { x: (-dy / len) * 10, y: (dx / len) * 10 } : null;
+  const geom = computeCurvedEdge(
+    { x: aRect.cx - offsetX, y: aRect.cy - offsetY },
+    { x: bRect.cx - offsetX, y: bRect.cy - offsetY },
+    aRect.w / 2,
+    aRect.h / 2,
+    bRect.w / 2,
+    bRect.h / 2,
+    "curve",
+    undefined,
+    undefined,
+    null,
+    spread,
+    1
   );
+  if (!geom) return null;
+  const span = Math.hypot(
+    Math.max(0, Math.abs(dx) - aRect.w / 2 - bRect.w / 2),
+    Math.max(0, Math.abs(dy) - aRect.h / 2 - bRect.h / 2)
+  );
+  return { geom, span };
 }
 
 /**
@@ -211,6 +263,8 @@ export function buildLayerExportScene({
 
   const frameById = buildFrameMap(frames);
   const nodeFold = resolveNodeFoldState(layer);
+  const proxyPartition = computeProxyEdgePartition(layer, "detail");
+  const edgeById = new Map(layer.edges.map((e) => [e.id, e]));
   const visibleNodeIds = new Set<string>();
   for (const n of layer.nodes) {
     if (!isNodeHiddenByCollapsedFrame(n, frameById) && !nodeFold.hiddenNodeIds.has(n.id)) {
@@ -219,15 +273,26 @@ export function buildLayerExportScene({
   }
   for (const [id, r] of resolved.rects.entries()) {
     if (!visibleNodeIds.has(id)) continue;
-    expand(r.left, r.top, r.right, r.bottom);
+    let l = r.left;
+    let rightEdge = r.right;
+    const stats = nodeFold.statsByCollapsedId.get(id);
+    if (stats) {
+      for (const side of stats.sides) {
+        const reach = estimateFoldPillReach(side);
+        if (side.side === "left") l = Math.min(l, r.left - reach);
+        else rightEdge = Math.max(rightEdge, r.right + reach);
+      }
+    }
+    expand(l, r.top, rightEdge, r.bottom);
   }
   for (const [fid, fr] of resolved.frameRects.entries()) {
     if (isFrameHiddenByAncestor(fid, frameById)) continue;
     expand(fr.x, fr.y, fr.x + fr.w, fr.y + fr.h);
   }
 
-  // First pass: check edge midpoints/labels in world space so wide bends stay inside bounds
+  // First pass: check normal + proxy edge midpoints/labels in world space so wide bends stay inside bounds
   for (const edge of resolved.allEdges) {
+    if (proxyPartition.hiddenDetailEdgeIds.has(edge.id)) continue;
     if (!visibleNodeIds.has(edge.from) || !visibleNodeIds.has(edge.to)) continue;
     const aRect = resolved.rects.get(edge.from);
     const bRect = resolved.rects.get(edge.to);
@@ -253,6 +318,19 @@ export function buildLayerExportScene({
     expand(geom.mid.x - padX, geom.mid.y - padY, geom.mid.x + padX, geom.mid.y + padY);
   }
 
+  const macroPairSet = new Set(
+    proxyPartition.macroEdges.map((m) => `${m.from.kind}:${m.from.id}->${m.to.kind}:${m.to.id}`)
+  );
+  for (const me of proxyPartition.macroEdges) {
+    const res = computeExportProxyGeom(
+      me, resolved.rects, resolved.frameRects, nodeFold.statsByCollapsedId, macroPairSet
+    );
+    if (!res) continue;
+    const lbl = me.count > 1 ? `×${me.count}` : me.labels[0];
+    const padX = lbl ? Math.max(36, lbl.length * 7 + 16) : 14;
+    expand(res.geom.mid.x - padX, res.geom.mid.y - 16, res.geom.mid.x + padX, res.geom.mid.y + 16);
+  }
+
   if (!Number.isFinite(minLeft)) return null;
 
   const left = Math.floor(minLeft - padding);
@@ -272,7 +350,7 @@ export function buildLayerExportScene({
       rect,
       x: rect.left - left,
       y: rect.top - top,
-      dimmed: !isNodeVisible(node, focusOnly, spotlightChain),
+      dimmed: !isNodeVisible(node, focusOnly, spotlightChain, nodeFold.statsByCollapsedId.get(node.id)),
     });
   }
 
@@ -298,6 +376,7 @@ export function buildLayerExportScene({
 
   const exportEdges: ExportEdgeItem[] = [];
   for (const edge of resolved.allEdges) {
+    if (proxyPartition.hiddenDetailEdgeIds.has(edge.id)) continue;
     if (!visibleNodeIds.has(edge.from) || !visibleNodeIds.has(edge.to)) continue;
     const a = nodeMap.get(edge.from);
     const b = nodeMap.get(edge.to);
@@ -324,8 +403,8 @@ export function buildLayerExportScene({
     const dimmed = spotlightChain
       ? !spotlightChain.edgeIds.has(edge.id)
       : focusOnly &&
-        !isNodeVisible(a, focusOnly, spotlightChain) &&
-        !isNodeVisible(b, focusOnly, spotlightChain);
+        !isNodeVisible(a, focusOnly, spotlightChain, nodeFold.statsByCollapsedId.get(a.id)) &&
+        !isNodeVisible(b, focusOnly, spotlightChain, nodeFold.statsByCollapsedId.get(b.id));
     exportEdges.push({
       edge,
       path: geom.path,
@@ -333,6 +412,42 @@ export function buildLayerExportScene({
       done,
       isTree: false,
       dimmed,
+    });
+  }
+
+  for (const me of proxyPartition.macroEdges) {
+    const res = computeExportProxyGeom(
+      me, resolved.rects, resolved.frameRects, nodeFold.statsByCollapsedId, macroPairSet, left, top
+    );
+    if (!res) continue;
+    const label = res.span >= 54 ? (me.count > 1 ? `×${me.count}` : me.labels[0]) : undefined;
+    const epFocused = (ep: EdgeProxyEndpoint) => {
+      if (ep.kind !== "node") return false;
+      const n = nodeMap.get(ep.id);
+      return Boolean(n && isNodeVisible(n, true, null, nodeFold.statsByCollapsedId.get(ep.id)));
+    };
+    const dimmed = spotlightChain
+      ? !me.edgeIds.some((id) => spotlightChain.edgeIds.has(id))
+      : focusOnly &&
+        !epFocused(me.from) &&
+        !epFocused(me.to) &&
+        !me.edgeIds.some((id) => {
+          const e = edgeById.get(id);
+          if (!e) return false;
+          const fn = nodeMap.get(e.from);
+          const tn = nodeMap.get(e.to);
+          return Boolean((fn && isNodeVisible(fn, true, null)) || (tn && isNodeVisible(tn, true, null)));
+        });
+    exportEdges.push({
+      edge: { id: me.id, from: me.from.id, to: me.to.id, dashed: me.dashed, ...(label ? { label } : {}) },
+      path: res.geom.path,
+      mid: res.geom.mid,
+      done: me.allDone,
+      isTree: false,
+      dimmed,
+      isMacro: true,
+      hasBlocked: me.hasBlocked,
+      macroCount: me.count,
     });
   }
 

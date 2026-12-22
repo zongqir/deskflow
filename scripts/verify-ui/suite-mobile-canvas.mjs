@@ -102,7 +102,7 @@ export async function runMobileCanvasAndStressSuite({
       hasReset,
       separateDock,
       withinViewport: Boolean(tr && tr.left >= 8 && tr.right <= 382),
-      hasTransferBtn: Boolean(tray?.querySelector('[data-testid="mcanvas-transfer"]')),
+      hasMoreBtn: Boolean(tray?.querySelector('[data-testid="mcanvas-more"]')),
       btnOverflow: Array.from(tray?.querySelectorAll('button') ?? []).some((b) => {
         const r = b.getBoundingClientRect();
         return r.left < 0 || r.right > 390;
@@ -114,8 +114,23 @@ export async function runMobileCanvasAndStressSuite({
   assert.equal(mobileCanvasTray.hasReset, false, "Mobile canvas tray must not leak desktop reset eraser");
   assert.equal(mobileCanvasTray.separateDock, 0, "Mobile canvas must not mount duplicate OpticalDock");
   assert.equal(mobileCanvasTray.withinViewport, true, `Mobile canvas tray must fit cleanly inside 390px: ${JSON.stringify(mobileCanvasTray)}`);
-  assert.equal(mobileCanvasTray.hasTransferBtn, true, "Mobile canvas tray must expose cross-board transfer icon");
+  assert.equal(mobileCanvasTray.hasMoreBtn, true, "Mobile canvas tray must expose overflow more button");
   assert.equal(mobileCanvasTray.btnOverflow, false, "Mobile canvas tray buttons must fit cleanly inside 390px");
+  await cdp.eval(`document.querySelector('[data-testid="mcanvas-more"]')?.click()`);
+  await cdp.waitForSelector('[data-testid="mcanvas-more-menu"]', 2500);
+  const moreMenuCheck = await cdp.eval(`(() => {
+    const menu = document.querySelector('[data-testid="mcanvas-more-menu"]');
+    const r = menu?.getBoundingClientRect();
+    return {
+      hasTransfer: Boolean(menu?.querySelector('[data-testid="mcanvas-transfer"]')),
+      hasDelete: Boolean(menu?.querySelector('[data-testid="mcanvas-delete"]')),
+      withinViewport: Boolean(r && r.left >= 4 && r.right <= 386),
+    };
+  })()`);
+  assert.equal(moreMenuCheck.hasTransfer && moreMenuCheck.hasDelete, true, `Mobile overflow menu must expose transfer & delete: ${JSON.stringify(moreMenuCheck)}`);
+  assert.equal(moreMenuCheck.withinViewport, true, `Mobile overflow menu must fit inside 390px: ${JSON.stringify(moreMenuCheck)}`);
+  await cdp.eval(`document.querySelector('[data-testid="mcanvas-more"]')?.click()`);
+  await sleep(100);
   shots.mobileCanvasPorts = await cdp.screenshot(
     path.join(screenshotsDir, "mobile-09-canvas-ports.png")
   );

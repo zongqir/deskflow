@@ -15,9 +15,7 @@ import {
 } from "./cardBox.js";
 import { findNonOverlappingWorldPos, type Point } from "./coordinates.js";
 import {
-  buildFrameMap,
   getChildFrameIds,
-  isNodeHiddenByCollapsedFrame,
   pickAutoStageFrameTint,
 } from "./frameTree.js";
 import { resolveGrowthCollisions } from "./growthCollision.js";
@@ -25,10 +23,12 @@ import {
   computeAllStageFrameRects,
   resolveLayerGeometry,
 } from "./layerGeometry.js";
+import { resolveNodeFoldState } from "./nodeFold.js";
 import { computeUntitledFrameTitleLiftRect } from "./frameMembership.js";
 import {
   collectPlacementObstacles,
   frameBodyId,
+  getVisiblePlacementNodes,
   resolveSpatialBodyCollisions,
   SPATIAL_GAP_X,
 } from "./spatialSeparation.js";
@@ -68,8 +68,9 @@ export function createEmptyStageFrameInLayer(
     const r = frameRects.get(f.id) ?? f;
     obstacles.push({ left: r.x, top: r.y, right: r.x + r.w, bottom: r.y + r.h, isFrame: true });
   }
+  const hiddenByFold = resolveNodeFoldState(layer).hiddenNodeIds;
   for (const n of layer.nodes) {
-    if (n.frameId) continue;
+    if (n.frameId || hiddenByFold.has(n.id)) continue;
     const r = rects.get(n.id)!;
     obstacles.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, isFrame: false });
   }
@@ -151,9 +152,10 @@ export function applyFrameRenameGeometry(
     return;
   }
 
+  const hiddenByFold = resolveNodeFoldState(layer).hiddenNodeIds;
   let memberMinY = Infinity;
   for (const n of layer.nodes) {
-    if (n.frameId === f.id && n.y < memberMinY) memberMinY = n.y;
+    if (n.frameId === f.id && !hiddenByFold.has(n.id) && n.y < memberMinY) memberMinY = n.y;
   }
   for (const cf of layer.frames ?? []) {
     if (cf.parentFrameId === f.id && cf.y < memberMinY) memberMinY = cf.y;
@@ -215,7 +217,7 @@ export function spawnStackedCardBelowInLayer(
   } else {
     const obstacles = collectPlacementObstacles(layer, { measuredSizes });
     const pos = findNonOverlappingWorldPos(
-      layer.nodes,
+      getVisiblePlacementNodes(layer),
       anchor.x,
       anchor.y + anchorBox.h + LAYOUT_ROW_GAP,
       EMPTY_EDIT_CARD_BOX,
@@ -278,8 +280,7 @@ export function placeQuickAddCardInLayer(
     children: { nodes: [], edges: [] },
   };
   const newBox = estimateCardBox(draftNode);
-  const frameById = buildFrameMap(layer.frames);
-  const visibleNodes = layer.nodes.filter((n) => !isNodeHiddenByCollapsedFrame(n, frameById));
+  const visibleNodes = getVisiblePlacementNodes(layer);
   const extraObstacles = collectPlacementObstacles(layer, { measuredSizes });
   const prefX = visibleNodes.length > 0 ? Math.min(...visibleNodes.map((n) => n.x)) : 0;
   const maxNodeBottom =

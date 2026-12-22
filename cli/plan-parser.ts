@@ -72,6 +72,9 @@ function normalizeLayer(raw: unknown, layerPath: string, parseErrors: string[]):
     if (nObj.deadline !== undefined && nObj.deadline !== null && nObj.deadline !== "") {
       node.deadline = String(nObj.deadline).trim();
     }
+    if (typeof nObj.collapsed === "boolean" && nObj.collapsed) {
+      node.collapsed = true;
+    }
     if (nObj.pos !== undefined) node.pos = nObj.pos as AIPlanNode["pos"];
     if (nObj.portal && typeof nObj.portal === "object" && !Array.isArray(nObj.portal)) {
       const pObj = nObj.portal as Record<string, unknown>;
@@ -309,9 +312,18 @@ export async function layoutAIPlan(input: AIPlan): Promise<LayoutPlanSummary> {
     }
 
     const posById = new Map(canvas.nodes.map((n) => [n.id, { x: n.x, y: n.y }]));
+    const collapsedIds = new Set<string>();
     for (const n of layer.nodes) {
       const p = posById.get(n.id);
       if (p) n.pos = { x: Math.round(p.x), y: Math.round(p.y) };
+      if (n.collapsed) collapsedIds.add(n.id);
+    }
+    // Apply persisted node.collapsed AFTER full tree layout so hidden descendants still get valid
+    // non-overlapping coordinates for later unfolding, while rootSpatial reflects visible folded state.
+    if (collapsedIds.size > 0) {
+      for (const cn of canvas.nodes) {
+        if (collapsedIds.has(cn.id)) cn.collapsed = true;
+      }
     }
     const frameById = new Map((canvas.frames ?? []).map((f) => [f.id, f]));
     for (let i = 0; i < (layer.stages ?? []).length; i++) {

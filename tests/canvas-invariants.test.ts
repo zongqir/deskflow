@@ -204,7 +204,12 @@ describe("Batch 2 canvas geometry & layout invariants", () => {
     expect(scene).not.toBeNull();
     expect(scene!.nodes.map((x) => x.node.id)).toEqual(["vis"]);
     expect(scene!.frames.map((x) => x.frame.id)).toEqual(["root"]);
-    expect(scene!.edges).toHaveLength(0);
+    expect(scene!.bounds.right).toBeLessThan(1000);
+    expect(scene!.bounds.bottom).toBeLessThan(1000);
+    expect(scene!.edges).toHaveLength(1);
+    expect(scene!.edges[0].isMacro).toBe(true);
+    expect(scene!.edges[0].edge.from).toBe("vis");
+    expect(scene!.edges[0].edge.to).toBe("root");
 
     const obs = collectPlacementObstacles(layer);
     expect(obs).toHaveLength(1);

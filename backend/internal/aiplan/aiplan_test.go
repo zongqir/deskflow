@@ -175,3 +175,55 @@ func TestAIPlanNestedStagesCollapsedAndPortals(t *testing.T) {
 		t.Fatalf("expected depth-3 plan error, got %v", err)
 	}
 }
+
+func TestAIPlanNodeCollapsedCompileAndPatch(t *testing.T) {
+	plan := Plan{
+		Name: "卡片分支折叠编译测试",
+		Nodes: []PlanNode{
+			{ID: "r1", MD: "根卡片", Collapsed: true},
+			{ID: "c1", MD: "子卡片"},
+		},
+		Edges: []PlanEdge{{From: "r1", To: "c1"}},
+	}
+	res, err := ValidateAndCompile(plan)
+	if err != nil {
+		t.Fatalf("ValidateAndCompile collapsed node failed: %v", err)
+	}
+	if !res.Root.Nodes[0].Collapsed || res.Root.Nodes[1].Collapsed {
+		t.Fatalf("expected r1.Collapsed=true and c1.Collapsed=false, got %v / %v", res.Root.Nodes[0].Collapsed, res.Root.Nodes[1].Collapsed)
+	}
+
+	foldTrue := true
+	foldFalse := false
+	patchRes, _, err := ValidateAndCompilePatch(
+		RawLayerPatch{
+			Summary: "折叠更新测试",
+			AddNodes: []RawPatchAddNode{
+				{ID: "n-new", MD: "新折叠根", Collapsed: true},
+			},
+			UpdateNodes: []RawPatchUpdateNode{
+				{ID: "r1", Collapsed: &foldFalse},
+				{ID: "c1", Collapsed: &foldTrue},
+			},
+		},
+		LayerContext{
+			Nodes: []LayerNodeSummary{
+				{ID: "r1", Title: "根卡片", Collapsed: true},
+				{ID: "c1", Title: "子卡片"},
+			},
+		},
+		map[string]bool{"r1": true, "c1": true},
+	)
+	if err != nil {
+		t.Fatalf("ValidateAndCompilePatch collapsed failed: %v", err)
+	}
+	if len(patchRes.AddNodes) != 1 || !patchRes.AddNodes[0].Node.Collapsed {
+		t.Fatalf("expected added node Collapsed=true, got %+v", patchRes.AddNodes)
+	}
+	if len(patchRes.UpdateNodes) != 2 || patchRes.UpdateNodes[0].Collapsed == nil || *patchRes.UpdateNodes[0].Collapsed {
+		t.Fatalf("expected r1 patch Collapsed=false, got %+v", patchRes.UpdateNodes)
+	}
+	if patchRes.UpdateNodes[1].Collapsed == nil || !*patchRes.UpdateNodes[1].Collapsed {
+		t.Fatalf("expected c1 patch Collapsed=true, got %+v", patchRes.UpdateNodes)
+	}
+}

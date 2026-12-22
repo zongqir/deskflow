@@ -128,6 +128,7 @@ export function useFrameInteraction({
       carriedFrameOrigins,
     } = collectHybridCarrySnapshot(curLayer, resolved, seedNodeIds, seedFrameIds, {
       excludeSelfFrameId: frame.id,
+      includeFoldedSubtrees: true,
     });
 
     let moved = false;

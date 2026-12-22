@@ -9,7 +9,7 @@ import {
   type StageFrameRect,
 } from "./frameTree.js";
 import { expandStageFramesToFit } from "./layerGeometry.js";
-import { resolveNodeFoldState } from "./nodeFold.js";
+import { resolveNodeFoldState, type FoldedBranchStats, type FoldedSideBadge } from "./nodeFold.js";
 import {
   frameBodyId,
   nodeBodyId,
@@ -34,6 +34,7 @@ export interface AggregatedProxyEdge {
   hasBlocked: boolean;
   dashed: boolean;
   labels: string[];
+  edgeIds: string[];
 }
 
 /** True when a layer has at least one nested (depth >= 1) StageFrame, enabling the 4th `zone` zoom tier. */
@@ -113,22 +114,21 @@ export function computeProxyEdgePartition(
 
   const hiddenDetailEdgeIds = new Set<string>();
   const aggMap = new Map<string, AggregatedProxyEdge>();
+  const directCandidates: Array<{
+    e: CanvasLayer["edges"][number];
+    fromNode: CardNode;
+    toNode: CardNode;
+    key: string;
+  }> = [];
 
-  for (const e of layer.edges) {
-    const fromNode = nodeById.get(e.from);
-    const toNode = nodeById.get(e.to);
-    if (!fromNode || !toNode) continue;
-
-    const pu = resolveVisibleEdgeProxy(fromNode, frameById, lod, nodeFold.foldedRootByHiddenId);
-    const pv = resolveVisibleEdgeProxy(toNode, frameById, lod, nodeFold.foldedRootByHiddenId);
-    const fromProxied = pu.kind !== "node" || pu.id !== fromNode.id;
-    const toProxied = pv.kind !== "node" || pv.id !== toNode.id;
-    if (!fromProxied && !toProxied) continue;
-
-    hiddenDetailEdgeIds.add(e.id);
-    if (pu.kind === pv.kind && pu.id === pv.id) continue;
-
-    const key = `${pu.kind}:${pu.id}->${pv.kind}:${pv.id}`;
+  const mergeIntoAgg = (
+    key: string,
+    pu: EdgeProxyEndpoint,
+    pv: EdgeProxyEndpoint,
+    e: CanvasLayer["edges"][number],
+    fromNode: CardNode,
+    toNode: CardNode
+  ) => {
     const edgeDone = fromNode.done || toNode.done;
     const edgeBlocked =
       (!fromNode.done && fromNode.flow === "waiting") ||
@@ -139,6 +139,7 @@ export function computeProxyEdgePartition(
       existing.allDone = existing.allDone && edgeDone;
       existing.hasBlocked = existing.hasBlocked || edgeBlocked;
       existing.dashed = existing.dashed && Boolean(e.dashed);
+      existing.edgeIds.push(e.id);
       if (e.label && !existing.labels.includes(e.label)) existing.labels.push(e.label);
     } else {
       aggMap.set(key, {
@@ -150,8 +151,42 @@ export function computeProxyEdgePartition(
         hasBlocked: edgeBlocked,
         dashed: Boolean(e.dashed),
         labels: e.label ? [e.label] : [],
+        edgeIds: [e.id],
       });
     }
+  };
+
+  for (const e of layer.edges) {
+    const fromNode = nodeById.get(e.from);
+    const toNode = nodeById.get(e.to);
+    if (!fromNode || !toNode) continue;
+
+    const pu = resolveVisibleEdgeProxy(fromNode, frameById, lod, nodeFold.foldedRootByHiddenId);
+    const pv = resolveVisibleEdgeProxy(toNode, frameById, lod, nodeFold.foldedRootByHiddenId);
+    const fromProxied = pu.kind !== "node" || pu.id !== fromNode.id;
+    const toProxied = pv.kind !== "node" || pv.id !== toNode.id;
+    if (!fromProxied && !toProxied) {
+      directCandidates.push({
+        e,
+        fromNode,
+        toNode,
+        key: `${pu.kind}:${pu.id}->${pv.kind}:${pv.id}`,
+      });
+      continue;
+    }
+
+    hiddenDetailEdgeIds.add(e.id);
+    if (pu.kind === pv.kind && pu.id === pv.id) continue;
+    mergeIntoAgg(`${pu.kind}:${pu.id}->${pv.kind}:${pv.id}`, pu, pv, e, fromNode, toNode);
+  }
+
+  // Absorb visible direct edges sharing the exact endpoint pair of an active proxy edge
+  // so direct + proxy edges never draw twice on top of each other.
+  for (const cand of directCandidates) {
+    const existing = aggMap.get(cand.key);
+    if (!existing) continue;
+    hiddenDetailEdgeIds.add(cand.e.id);
+    mergeIntoAgg(cand.key, existing.from, existing.to, cand.e, cand.fromNode, cand.toNode);
   }
 
   return { hiddenDetailEdgeIds, macroEdges: Array.from(aggMap.values()) };
@@ -193,6 +228,47 @@ export function frameRectToNodeRect(r: StageFrameRect): NodeRect {
     cx: r.x + r.w / 2,
     cy: r.y + r.h / 2,
   };
+}
+
+/**
+ * Estimate world-space horizontal protrusion of `.df-fold-pill` beyond its host card border
+ * (stem + pill padding + optical dots/check + `+N` count + breathing room).
+ * Single source of truth shared by proxy-edge pill clearance and PNG export bounding boxes.
+ */
+export function estimateFoldPillReach(badge: FoldedSideBadge): number {
+  const digits = String(badge.total).length;
+  const iconW = badge.allDone
+    ? 14
+    : ((badge.urgent > 0 ? 1 : 0) +
+        (badge.waiting > 0 ? 1 : 0) +
+        (badge.core > 0 ? 1 : 0) +
+        (badge.active > 0 ? 1 : 0) +
+        (badge.fuzzy > 0 && badge.waiting === 0 && badge.active === 0 ? 1 : 0)) *
+      8.5;
+  return Math.ceil(8 + 16 + (digits + 1) * 7 + iconW + 4);
+}
+
+/** Extend a folded node's world rect on the pill-occupied side so horizontal proxy edges anchor cleanly at the pill outer tip. */
+export function applyFoldPillEdgeClearance(
+  rect: NodeRect,
+  otherRect: NodeRect,
+  stats: FoldedBranchStats | undefined
+): NodeRect {
+  if (!stats || stats.sides.length === 0) return rect;
+  const dx = otherRect.cx - rect.cx;
+  const dy = otherRect.cy - rect.cy;
+  if (Math.abs(dx) < Math.abs(dy)) return rect;
+  const side: "left" | "right" = dx >= 0 ? "right" : "left";
+  const badge = stats.sides.find((s) => s.side === side);
+  if (!badge) return rect;
+  const reach = estimateFoldPillReach(badge);
+  if (side === "right") {
+    const w = rect.w + reach;
+    return { ...rect, right: rect.right + reach, w, cx: rect.left + w / 2 };
+  }
+  const left = rect.left - reach;
+  const w = rect.w + reach;
+  return { ...rect, left, w, cx: left + w / 2 };
 }
 
 /**

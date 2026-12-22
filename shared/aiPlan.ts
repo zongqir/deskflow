@@ -64,6 +64,7 @@ export interface AIPlanNode {
   orb?: AIPlanOrb;
   shape?: CardShape;
   deadline?: string;
+  collapsed?: boolean;
   pos?: AIPlanPos;
   portal?: AIPlanPortal;
   children?: AIPlanLayer;
@@ -257,6 +258,13 @@ export function validateAIPlanStructure(plan: AIPlan): AIPlanValidationResult {
           severity: "error",
           path: `${np}.deadline`,
           message: `invalid deadline "${n.deadline}" (must be ISO YYYY-MM-DD)`,
+        });
+      }
+      if (n.collapsed !== undefined && typeof n.collapsed !== "boolean") {
+        errors.push({
+          severity: "error",
+          path: `${np}.collapsed`,
+          message: "collapsed must be a boolean",
         });
       }
       if (n.pos !== undefined) {

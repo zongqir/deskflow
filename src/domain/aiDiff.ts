@@ -4,6 +4,7 @@ import { extractTitleFromHtml, htmlToMarkdown } from "../../shared/markdown.js";
 import { isZhLocale, t } from "../../shared/i18n/index.js";
 import { estimateCardBox, getNodeRect } from "./cardBox.js";
 import { getCollapsedAncestorsForNode } from "./frameTree.js";
+import { resolveNodeFoldState } from "./nodeFold.js";
 
 export interface SnapshotNodeRecord {
   path: string[];
@@ -214,8 +215,9 @@ export function computeSemanticDiff(prev: SemanticSnapshot, current: Board): Sem
 }
 
 export function computeSpatialSummary(layer: CanvasLayer): SpatialSummary {
+  const hiddenByFold = resolveNodeFoldState(layer).hiddenNodeIds;
   const visibleNodes = layer.nodes.filter(
-    (n) => getCollapsedAncestorsForNode(layer, n.id).length === 0
+    (n) => getCollapsedAncestorsForNode(layer, n.id).length === 0 && !hiddenByFold.has(n.id)
   );
   if (visibleNodes.length === 0) {
     return { bbox: "0x0", aspectRatio: 1, overlaps: 0 };

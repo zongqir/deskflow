@@ -87,7 +87,16 @@ export const MobileListView: React.FC<MobileListViewProps> = ({
   const [captureParent, setCaptureParent] = useState<CaptureParentTarget | null>(null);
   const [showDone, setShowDone] = useState(false);
   const [subLens, setSubLens] = useState<"outline" | "stage" | "workspace">("outline");
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
+  const layerSeedKey = `${activeBoard?.id ?? ""}:${crumbs.map((c) => c.id).join("/")}`;
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(
+    () => new Set(layer.nodes.filter((n) => n.collapsed).map((n) => n.id))
+  );
+  const seededLayerKeyRef = useRef(layerSeedKey);
+  useEffect(() => {
+    if (seededLayerKeyRef.current === layerSeedKey) return;
+    seededLayerKeyRef.current = layerSeedKey;
+    setCollapsedIds(new Set(layer.nodes.filter((n) => n.collapsed).map((n) => n.id)));
+  }, [layer.nodes, layerSeedKey]);
 
   const editorCommitRef = useRef<(() => void) | null>(null);
   const quickInputRef = useRef<HTMLInputElement>(null);

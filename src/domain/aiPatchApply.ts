@@ -6,7 +6,8 @@ import type { CanvasLayer, CardNode, StageFrame } from "../../shared/types.js";
 import { layoutGeneratedTree } from "./aiLayout.js";
 import { estimateCardBox } from "./cardBox.js";
 import { findNonOverlappingWorldPos } from "./coordinates.js";
-import { collectPlacementObstacles } from "./spatialSeparation.js";
+import { pruneStaleNodeCollapsed, resolveNodeFoldState } from "./nodeFold.js";
+import { collectPlacementObstacles, getVisiblePlacementNodes } from "./spatialSeparation.js";
 
 export interface AppliedAiPatchSummary {
   nextLayer: CanvasLayer;
@@ -39,6 +40,7 @@ export function buildLayerContextForAi(
       orb: nodeFlagsToOrbLabel(n.weight, n.flow, n.done),
       shape: n.shape || "rect",
       frameId: n.frameId,
+      ...(n.collapsed ? { collapsed: true } : {}),
     })),
     edges: layer.edges.slice(0, 160).map((e) => ({
       from: e.from,
@@ -175,6 +177,11 @@ export async function applyAiPatchToLayer(
       target.deadline = upd.deadline || undefined;
       modified = true;
     }
+    if (upd.collapsed !== undefined) {
+      if (upd.collapsed) target.collapsed = true;
+      else delete target.collapsed;
+      modified = true;
+    }
     if (modified) {
       updatedCount += 1;
       updatedIds.push(target.id);
@@ -215,7 +222,7 @@ export async function applyAiPatchToLayer(
       patch
     );
     const placed = findNonOverlappingWorldPos(
-      nextLayer.nodes,
+      getVisiblePlacementNodes(nextLayer),
       pref.x,
       pref.y,
       estimateCardBox(node),
@@ -280,9 +287,11 @@ export async function applyAiPatchToLayer(
     stageParentMap.set(frame.id, frame.parentFrameId);
   }
 
+  pruneStaleNodeCollapsed(nextLayer);
+  const postFoldHidden = resolveNodeFoldState(nextLayer).hiddenNodeIds;
   nextLayer.frames = nextLayer.frames.map((frame) => {
     if (frame.collapsed) return frame;
-    const members = nextLayer.nodes.filter((n) => n.frameId === frame.id);
+    const members = nextLayer.nodes.filter((n) => n.frameId === frame.id && !postFoldHidden.has(n.id));
     return expandFrameToContainNodes(frame, members);
   });
 

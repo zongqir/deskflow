@@ -145,3 +145,8 @@
 - **现象**：① `JobManager.Start` 在解锁后才调 `wg.Add(1)`，与 `Close()` 并发时会触发 `sync: WaitGroup is reused/race`；② 优雅停机先调 `app.Close()` 再 `srv.Shutdown()` 会让在途请求失去后台资源；③ 用本地时区 `target.Sub(today).Hours() / 24` 在春季夏令时 23 小时日会把“明天”截断成 `0` 天。
 - **根因**：生命周期标志与 `WaitGroup` 计数未在同一把锁内原子检查更新；SSE 长连接未在 `Shutdown` 前独立关闭；日历日差混入了本地夏令时偏移。
 - **禁区与门禁**：`JobManager.Start` 必须在 `m.mu` 内同时检查 `m.closed` 并完成 `m.wg.Add(1)`；停机严格执行两阶段 `app.CloseEvents() -> srv.Shutdown(ctx) -> app.Close()`；截止日天数差一律归口 UTC 零点相减除以 `24 * time.Hour`；已由 `backend/internal/aiplan/batch4_test.go`、`backend/internal/storage/batch4_test.go` 及全量 `go test -race` 锁死。
+
+### P25 · 卡片分支折叠（`CardNode.collapsed`）环路吞祖、重排二次平移与视觉投影分裂
+- **现象**：① 3+ 节点纯环路（如 `Root -> A -> B -> Root`）折叠末节点 `B` 时，因仅按 `dist >= 2` 护祖导致吞掉上游 `Root`；② `autoLayoutLayer` 在 `applyPostLayoutClearance` 之后才按 `rootNode - origPos` 平移折叠隐藏子树，而空间防撞已随根一起搬过一次隐藏子树，导致二次平移（Double-Shift）；③ Orb Peek / Focus / Frontier / PNG 导出 / 落位避障 / 混拖 / 手机底栏漏过滤或未归因隐藏节点，造成全画布误暗、导出丢代理边与 390px 底栏溢出。
+- **根因**：折叠态隐藏节点既不能作为几何障碍或未归因透镜孤岛，又必须在布局、防撞、删除、混拖、导出、大纲和 AI 链路中保持单一真源语义。
+- **禁区与门禁**：① 纯无外源 SCC 环路统一由确定性最左最上 canonical 起点护祖；② `autoLayoutLayer` 必须在 `refitAffectedStageFrames` 与 `applyPostLayoutClearance` 之前完成折叠子树刚体平移，且 `resolveSubsetExternalCollisions` 先展开折叠子树并过滤空盒簇；③ 所有新卡/底框/粘贴/传送门/AI/CLI 落位统一走 `getVisiblePlacementNodes(layer)`；④ `MobileSelectionBar` 依赖 `.df-msel-tray` 默认 `position: absolute` 零跳动，新增 `.df-msel-wrap` 容器仅覆盖 `.df-msel-wrap > .df-msel-tray`；已由 `tests/node-fold-hardening.test.ts`、`backend/internal/aiplan/aiplan_test.go` 与 `suite-node-fold` / `suite-mobile-canvas` 锁死。

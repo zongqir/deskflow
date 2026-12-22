@@ -16,6 +16,7 @@ import { createId } from "../utils/id.js";
 import {
   collectPlacementObstacles,
   findNonOverlappingWorldPos,
+  getVisiblePlacementNodes,
   resolvePortalView,
   updateLayerAtPath,
   type PortalReturnEntry,
@@ -96,7 +97,7 @@ export function usePortalActions({
       const prefX = Math.round(-vp.x / vp.scale - 102);
       const prefY = Math.round(-vp.y / vp.scale - 32);
       const pos = findNonOverlappingWorldPos(
-        currentLayer.nodes,
+        getVisiblePlacementNodes(currentLayer),
         prefX,
         prefY,
         { w: 204, h: cleanRef.nodeId ? 58 : 66 },

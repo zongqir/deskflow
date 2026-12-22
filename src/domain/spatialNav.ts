@@ -4,7 +4,7 @@ import { isNodeVisibleInFocus } from "./causalGraph.js";
 import { screenToWorld, worldToScreen, type Rect } from "./coordinates.js";
 import { buildFrameMap, isNodeHiddenByCollapsedFrame } from "./frameTree.js";
 import { resolveLayerGeometry } from "./layerGeometry.js";
-import { resolveNodeFoldState } from "./nodeFold.js";
+import { resolveNodeFoldState, type FoldedBranchStats } from "./nodeFold.js";
 
 export type NavDirection = "up" | "down" | "left" | "right";
 
@@ -106,14 +106,15 @@ function buildEligibleIds(
   nodes: CardNode[],
   selectedIds: ReadonlySet<string>,
   focusOnly: boolean,
-  spotlightChain: { nodeIds: Set<string>; edgeIds: Set<string> } | null
+  spotlightChain: { nodeIds: Set<string>; edgeIds: Set<string> } | null,
+  statsByCollapsedId?: ReadonlyMap<string, FoldedBranchStats>
 ): Set<string> {
   const allIds = new Set(nodes.map((n) => n.id));
   if (!focusOnly && !spotlightChain) return allIds;
 
   const focused = new Set<string>();
   for (const n of nodes) {
-    if (isNodeVisibleInFocus(n, focusOnly, spotlightChain)) {
+    if (isNodeVisibleInFocus(n, focusOnly, spotlightChain, undefined, undefined, statsByCollapsedId?.get(n.id))) {
       focused.add(n.id);
     }
   }
@@ -231,7 +232,8 @@ export function findNextNodeInDirection(
     visibleNodes,
     selectedIds,
     Boolean(opts.focusOnly),
-    opts.spotlightChain ?? null
+    opts.spotlightChain ?? null,
+    nodeFold.statsByCollapsedId
   );
   const nodeMap = new Map(visibleNodes.map((n) => [n.id, n]));
   const eligibleNodes = visibleNodes.filter((n) => eligibleIds.has(n.id));

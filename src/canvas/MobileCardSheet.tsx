@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   ArrowRightLeft,
   Calendar,
@@ -9,6 +9,7 @@ import {
   GitBranchPlus,
   Layers,
   LocateFixed,
+  MoreHorizontal,
   Plus,
   Trash2,
   UnfoldHorizontal,
@@ -81,6 +82,12 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
   const { locale, t } = useI18n();
   const mobileOrbSpecs = getMobileOrbSpecs(locale);
   const trayPresence = useAnimatedValue(!editingId ? selectedNode : null, 110);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const activeNodeId = trayPresence.value?.id ?? null;
+
+  useEffect(() => {
+    setMoreOpen(false);
+  }, [activeNodeId, editingId]);
 
   if (editingId) {
     return (
@@ -134,152 +141,194 @@ export const MobileCardSheet: React.FC<MobileCardSheetProps> = ({
         aria-hidden={trayPresence.exiting || undefined}
       >
         <div
-          className="df-msel-tray"
-          data-testid="mobile-canvas-bar"
-          role="region"
-          aria-label={t("node.actionsAria")}
+          className="df-msel-wrap"
           onPointerDown={(e) => e.stopPropagation()}
           onDoubleClick={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="df-msel-actions">
-            <button
-              type="button"
-              className="df-msel-act primary"
-              data-testid="mcanvas-edit"
-              onClick={() => onStartEdit(activeNode.id)}
+          {moreOpen && !trayPresence.exiting && (
+            <div
+              className="df-msel-more-menu"
+              data-testid="mcanvas-more-menu"
+              role="menu"
+              aria-label={t("mobile.sheetMore")}
             >
-              <Edit3 size={13.5} strokeWidth={2} />
-              <span>{t("common.edit")}</span>
-            </button>
-
-            <button
-              type="button"
-              className="df-msel-act"
-              data-testid="mcanvas-subcanvas"
-              onClick={() => {
-                hapticTap(7);
-                onEnterSubCanvas(activeNode.id);
-              }}
-            >
-              <Layers size={13.5} strokeWidth={1.95} />
-              <span>{radar.total > 0 ? t("mobile.sheetSubCount", { count: radar.total }) : t("mobile.sheetSub")}</span>
-            </button>
-
-            <button
-              type="button"
-              className={`df-msel-act${dueInfo && (dueInfo.urgency === "urgent" || dueInfo.urgency === "overdue") ? " urgent" : ""}`}
-              data-testid="mcanvas-deadline"
-              onClick={(e) => {
-                hapticTap(7);
-                onOpenDeadline(activeNode, e.currentTarget.getBoundingClientRect());
-              }}
-            >
-              <Calendar size={13.5} strokeWidth={1.95} />
-              <span>{dueInfo ? dueInfo.text : t("mobile.sheetDue")}</span>
-            </button>
-
-            <div className="df-msel-end">
-              {(canFold || branchFolded) && onToggleFold && (
-                <button
-                  type="button"
-                  className={`df-msel-ico${branchFolded ? " is-active" : ""}`}
-                  data-testid="mcanvas-fold"
-                  aria-label={branchFolded ? t("mobile.sheetUnfold") : t("mobile.sheetFold")}
-                  aria-pressed={branchFolded}
-                  onClick={() => {
-                    hapticTap(7);
-                    onToggleFold(activeNode.id);
-                  }}
-                >
-                  {branchFolded ? (
-                    <UnfoldHorizontal size={15} strokeWidth={1.9} />
-                  ) : (
-                    <FoldHorizontal size={15} strokeWidth={1.9} />
-                  )}
-                </button>
-              )}
-              {hasEdges && (
-                <button
-                  type="button"
-                  className={`df-msel-ico${spotlightActive ? " is-active" : ""}`}
-                  data-testid="mcanvas-spotlight"
-                  aria-label={t("node.causalFocus")}
-                  aria-pressed={spotlightActive}
-                  onClick={() => {
-                    hapticTap(7);
-                    onToggleSpotlight(activeNode.id);
-                  }}
-                >
-                  <Focus size={15} strokeWidth={1.9} />
-                </button>
-              )}
               <button
                 type="button"
-                className="df-msel-ico"
+                role="menuitem"
+                className="df-msel-more-item"
                 data-testid="mcanvas-shape"
-                aria-label={t("mobile.sheetToggleShape")}
                 onClick={() => {
                   hapticTap(7);
+                  setMoreOpen(false);
                   onCycleShape(activeNode.id);
                 }}
               >
                 <CardShapeGlyph shape={shape} size={15} strokeWidth={1.75} />
+                <span>{t("mobile.sheetToggleShape")}</span>
               </button>
               {onTransferNode && (
                 <button
                   type="button"
-                  className="df-msel-ico"
+                  role="menuitem"
+                  className="df-msel-more-item"
                   data-testid="mcanvas-transfer"
-                  aria-label={t("multi.move")}
                   onClick={() => {
                     hapticTap(7);
+                    setMoreOpen(false);
                     onTransferNode(activeNode.id);
                   }}
                 >
                   <ArrowRightLeft size={14.5} strokeWidth={1.9} />
+                  <span>{t("multi.move")}</span>
                 </button>
               )}
+              <div className="df-msel-more-sep" />
               <button
                 type="button"
-                className="df-msel-ico danger"
+                role="menuitem"
+                className="df-msel-more-item danger"
                 data-testid="mcanvas-delete"
-                aria-label={t("mobile.sheetDeleteCard")}
                 onClick={() => {
                   hapticTap(12);
+                  setMoreOpen(false);
                   onDeleteNode(activeNode.id);
                 }}
               >
                 <Trash2 size={14.5} strokeWidth={1.9} />
+                <span>{t("mobile.sheetDeleteCard")}</span>
               </button>
             </div>
-          </div>
+          )}
+          <div
+            className="df-msel-tray"
+            data-testid="mobile-canvas-bar"
+            role="region"
+            aria-label={t("node.actionsAria")}
+          >
+            <div className="df-msel-actions">
+              <button
+                type="button"
+                className="df-msel-act primary"
+                data-testid="mcanvas-edit"
+                onClick={() => {
+                  setMoreOpen(false);
+                  onStartEdit(activeNode.id);
+                }}
+              >
+                <Edit3 size={13.5} strokeWidth={2} />
+                <span>{t("common.edit")}</span>
+              </button>
 
-          <div className="df-msel-orbs">
-            {mobileOrbSpecs.map((spec) => {
-              const isAttached = attachedOrbs.has(spec.kind);
-              return (
-                <React.Fragment key={spec.kind}>
-                  {spec.dividerBefore && <div className="df-msel-orb-sep" />}
+              <button
+                type="button"
+                className="df-msel-act"
+                data-testid="mcanvas-subcanvas"
+                onClick={() => {
+                  hapticTap(7);
+                  setMoreOpen(false);
+                  onEnterSubCanvas(activeNode.id);
+                }}
+              >
+                <Layers size={13.5} strokeWidth={1.95} />
+                <span>{radar.total > 0 ? t("mobile.sheetSubCount", { count: radar.total }) : t("mobile.sheetSub")}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`df-msel-act df-msel-act-due${dueInfo && (dueInfo.urgency === "urgent" || dueInfo.urgency === "overdue") ? " urgent" : ""}`}
+                data-testid="mcanvas-deadline"
+                onClick={(e) => {
+                  hapticTap(7);
+                  setMoreOpen(false);
+                  onOpenDeadline(activeNode, e.currentTarget.getBoundingClientRect());
+                }}
+              >
+                <Calendar size={13.5} strokeWidth={1.95} />
+                <span className="df-msel-act-lbl">{dueInfo ? dueInfo.text : t("mobile.sheetDue")}</span>
+              </button>
+
+              <div className="df-msel-end">
+                {(canFold || branchFolded) && onToggleFold && (
                   <button
                     type="button"
-                    data-testid={`msel-orb-${spec.kind}`}
-                    data-attached={isAttached ? "true" : "false"}
-                    aria-pressed={isAttached}
-                    className={`df-msel-orb${isAttached ? " attached" : ""}`}
+                    className={`df-msel-ico${branchFolded ? " is-active" : ""}`}
+                    data-testid="mcanvas-fold"
+                    aria-label={branchFolded ? t("mobile.sheetUnfold") : t("mobile.sheetFold")}
+                    aria-pressed={branchFolded}
                     onClick={() => {
-                      hapticTap(spec.kind === "core" || spec.kind === "done" ? 12 : 7);
-                      onClickOrb?.(spec.kind);
+                      hapticTap(7);
+                      setMoreOpen(false);
+                      onToggleFold(activeNode.id);
                     }}
                   >
-                    <span className={`df-tok df-tok-${spec.kind}`}>
-                      <OrbIcon kind={spec.kind} active={isAttached} size={14} />
-                    </span>
-                    <span className="df-msel-orb-lbl">{spec.shortLabel}</span>
+                    {branchFolded ? (
+                      <UnfoldHorizontal size={15} strokeWidth={1.9} />
+                    ) : (
+                      <FoldHorizontal size={15} strokeWidth={1.9} />
+                    )}
                   </button>
-                </React.Fragment>
-              );
-            })}
+                )}
+                {hasEdges && (
+                  <button
+                    type="button"
+                    className={`df-msel-ico${spotlightActive ? " is-active" : ""}`}
+                    data-testid="mcanvas-spotlight"
+                    aria-label={t("node.causalFocus")}
+                    aria-pressed={spotlightActive}
+                    onClick={() => {
+                      hapticTap(7);
+                      setMoreOpen(false);
+                      onToggleSpotlight(activeNode.id);
+                    }}
+                  >
+                    <Focus size={15} strokeWidth={1.9} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`df-msel-ico${moreOpen ? " is-active" : ""}`}
+                  data-testid="mcanvas-more"
+                  aria-label={t("mobile.sheetMore")}
+                  aria-haspopup="menu"
+                  aria-expanded={moreOpen}
+                  onClick={() => {
+                    hapticTap(7);
+                    setMoreOpen((v) => !v);
+                  }}
+                >
+                  <MoreHorizontal size={16} strokeWidth={2} />
+                </button>
+              </div>
+            </div>
+
+            <div className="df-msel-orbs">
+              {mobileOrbSpecs.map((spec) => {
+                const isAttached = attachedOrbs.has(spec.kind);
+                return (
+                  <React.Fragment key={spec.kind}>
+                    {spec.dividerBefore && <div className="df-msel-orb-sep" />}
+                    <button
+                      type="button"
+                      data-testid={`msel-orb-${spec.kind}`}
+                      data-attached={isAttached ? "true" : "false"}
+                      aria-pressed={isAttached}
+                      className={`df-msel-orb${isAttached ? " attached" : ""}`}
+                      onClick={() => {
+                        hapticTap(spec.kind === "core" || spec.kind === "done" ? 12 : 7);
+                        setMoreOpen(false);
+                        onClickOrb?.(spec.kind);
+                      }}
+                    >
+                      <span className={`df-tok df-tok-${spec.kind}`}>
+                        <OrbIcon kind={spec.kind} active={isAttached} size={14} />
+                      </span>
+                      <span className="df-msel-orb-lbl">{spec.shortLabel}</span>
+                    </button>
+                  </React.Fragment>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>

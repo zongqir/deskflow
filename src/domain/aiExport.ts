@@ -22,6 +22,7 @@ export interface BoardMapNode {
   orb: AIPlanOrb;
   title: string;
   deadline?: string;
+  collapsed?: boolean;
   portal?: { boardId: string; nodeId?: string };
   radar?: NestedRadar;
   children?: BoardMapNode[];
@@ -41,6 +42,7 @@ export interface ExportedNodeView {
   orb: AIPlanOrb;
   shape?: string;
   deadline?: string;
+  collapsed?: boolean;
   portal?: { boardId: string; nodeId?: string; fallbackTitle?: string };
   md: string;
   sub?: NestedRadar & { dirty?: boolean };
@@ -106,6 +108,7 @@ export interface QueryNodeHit {
   orb: AIPlanOrb;
   shape?: string;
   deadline?: string;
+  collapsed?: boolean;
   md: string;
   radar?: NestedRadar;
 }
@@ -125,6 +128,7 @@ export function buildBoardMap(board: Board, maxDepth = 32, now = new Date()): Bo
         title: shortCardTitle(n, 30),
       };
       if (n.deadline) entry.deadline = n.deadline;
+      if (n.collapsed) entry.collapsed = true;
       if (n.portal) {
         entry.portal = { boardId: n.portal.boardId, ...(n.portal.nodeId ? { nodeId: n.portal.nodeId } : {}) };
       }
@@ -233,6 +237,7 @@ export function exportLayerView(board: Board, opts: ExportLayerOptions = {}): La
       };
       if (n.shape && n.shape !== "rect") view.shape = n.shape;
       if (n.deadline) view.deadline = n.deadline;
+      if (n.collapsed) view.collapsed = true;
       if (n.portal) view.portal = { ...n.portal };
 
       if (n.children && n.children.nodes.length > 0) {
@@ -359,6 +364,7 @@ export function queryBoardNodes(board: Board, filter: QueryNodesFilter): QueryNo
         };
         if (n.shape && n.shape !== "rect") hit.shape = n.shape;
         if (n.deadline) hit.deadline = n.deadline;
+        if (n.collapsed) hit.collapsed = true;
         if (n.children && n.children.nodes.length > 0) {
           hit.radar = computeNestedRadar(n.children, now);
         }

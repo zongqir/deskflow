@@ -159,6 +159,12 @@
   left: -3px;
   right: -14px;
 }
+.df-port-link.df-port-mobile.df-port-top {
+  top: -26px;
+}
+.df-port-link.df-port-mobile.df-port-bottom {
+  bottom: -26px;
+}
 .df-port-link.df-port-mobile:active,
 .df-node.drop-target .df-port-link.df-port-mobile.is-snap-target {
   background: var(--accent);

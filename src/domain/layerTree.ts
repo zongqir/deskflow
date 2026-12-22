@@ -2,7 +2,8 @@ import type { Board, CanvasLayer, CardNode, EdgeItem, NestedRadar } from "../../
 import { isDeadlineUrgent } from "../../shared/deadline.js";
 import { t } from "../../shared/i18n/index.js";
 import { findNonOverlappingGroupOffset } from "./coordinates.js";
-import { collectPlacementObstacles } from "./spatialSeparation.js";
+import { pruneStaleNodeCollapsed, resolveNodeFoldState } from "./nodeFold.js";
+import { collectPlacementObstacles, getVisiblePlacementNodes } from "./spatialSeparation.js";
 import {
   estimateCardBox,
   LAYOUT_COL_GAP,
@@ -223,12 +224,16 @@ export function moveNodesToAncestorLayer(
   srcLayer.nodes = srcLayer.nodes.filter((n) => !moveSet.has(n.id));
   srcLayer.edges = srcLayer.edges.filter((e) => !moveSet.has(e.from) && !moveSet.has(e.to));
   sanitizeLayerOwnership(srcLayer);
+  pruneStaleNodeCollapsed(srcLayer);
 
+  const movingFold = resolveNodeFoldState({ nodes: movingNodes, edges: internalEdges });
+  const visibleMoving = movingNodes.filter((n) => !movingFold.hiddenNodeIds.has(n.id));
+  const layoutMoving = visibleMoving.length > 0 ? visibleMoving : movingNodes;
   const originContainerId = currentPath[targetDepth];
   const originCard = dstLayer.nodes.find((n) => n.id === originContainerId);
-  const movingMinLeft = Math.min(...movingNodes.map((n) => n.x));
-  const movingMinTop = Math.min(...movingNodes.map((n) => n.y));
-  const movingMaxBottom = Math.max(...movingNodes.map((n) => n.y + estimateCardBox(n).h));
+  const movingMinLeft = Math.min(...layoutMoving.map((n) => n.x));
+  const movingMinTop = Math.min(...layoutMoving.map((n) => n.y));
+  const movingMaxBottom = Math.max(...layoutMoving.map((n) => n.y + estimateCardBox(n).h));
   const movingCenterY = (movingMinTop + movingMaxBottom) / 2;
 
   const initOffsetX = originCard
@@ -238,8 +243,8 @@ export function moveNodesToAncestorLayer(
     ? Math.round(originCard.y + estimateCardBox(originCard).h / 2 - movingCenterY)
     : Math.round(-movingCenterY);
   const { x: offsetX, y: offsetY } = findNonOverlappingGroupOffset(
-    dstLayer.nodes,
-    movingNodes,
+    getVisiblePlacementNodes(dstLayer),
+    layoutMoving,
     initOffsetX,
     initOffsetY,
     24,
@@ -289,23 +294,28 @@ export function absorbNodesIntoCard(
   layer.nodes = layer.nodes.filter((n) => !moveSet.has(n.id));
   layer.edges = layer.edges.filter((e) => !moveSet.has(e.from) && !moveSet.has(e.to));
   sanitizeLayerOwnership(layer);
+  pruneStaleNodeCollapsed(layer);
 
   const dstLayer = targetCard.children;
-  const movingMinLeft = Math.min(...movingNodes.map((n) => n.x));
-  const movingMaxRight = Math.max(...movingNodes.map((n) => n.x + estimateCardBox(n).w));
+  const movingFold = resolveNodeFoldState({ nodes: movingNodes, edges: internalEdges });
+  const visibleMoving = movingNodes.filter((n) => !movingFold.hiddenNodeIds.has(n.id));
+  const layoutMoving = visibleMoving.length > 0 ? visibleMoving : movingNodes;
+  const visibleDst = getVisiblePlacementNodes(dstLayer);
+  const movingMinLeft = Math.min(...layoutMoving.map((n) => n.x));
+  const movingMaxRight = Math.max(...layoutMoving.map((n) => n.x + estimateCardBox(n).w));
   const movingCenterX = (movingMinLeft + movingMaxRight) / 2;
-  const movingMinTop = Math.min(...movingNodes.map((n) => n.y));
-  const movingMaxBottom = Math.max(...movingNodes.map((n) => n.y + estimateCardBox(n).h));
+  const movingMinTop = Math.min(...layoutMoving.map((n) => n.y));
+  const movingMaxBottom = Math.max(...layoutMoving.map((n) => n.y + estimateCardBox(n).h));
   const movingCenterY = (movingMinTop + movingMaxBottom) / 2;
 
   let initOffsetY = -movingCenterY;
-  if (dstLayer.nodes.length > 0) {
-    const maxBottom = Math.max(...dstLayer.nodes.map((n) => n.y + estimateCardBox(n).h));
+  if (visibleDst.length > 0) {
+    const maxBottom = Math.max(...visibleDst.map((n) => n.y + estimateCardBox(n).h));
     initOffsetY = maxBottom + LAYOUT_ROW_GAP - movingMinTop;
   }
   const { x: offsetX, y: offsetY } = findNonOverlappingGroupOffset(
-    dstLayer.nodes,
-    movingNodes,
+    visibleDst,
+    layoutMoving,
     -movingCenterX,
     initOffsetY,
     24,
@@ -345,9 +355,12 @@ export function wrapNodesIntoNewParentCard(
   const movingNodes = layer.nodes.filter((n) => moveSet.has(n.id));
   if (movingNodes.length === 0) return board;
 
-  const avgX = Math.round(movingNodes.reduce((s, n) => s + n.x, 0) / movingNodes.length);
-  const avgY = Math.round(movingNodes.reduce((s, n) => s + n.y, 0) / movingNodes.length);
   const internalEdges = layer.edges.filter((e) => moveSet.has(e.from) && moveSet.has(e.to));
+  const movingFold = resolveNodeFoldState({ nodes: movingNodes, edges: internalEdges });
+  const visibleMoving = movingNodes.filter((n) => !movingFold.hiddenNodeIds.has(n.id));
+  const centroidNodes = visibleMoving.length > 0 ? visibleMoving : movingNodes;
+  const avgX = Math.round(centroidNodes.reduce((s, n) => s + n.x, 0) / centroidNodes.length);
+  const avgY = Math.round(centroidNodes.reduce((s, n) => s + n.y, 0) / centroidNodes.length);
 
   const externalEdges: EdgeItem[] = [];
   const seenExternal = new Set<string>();
@@ -398,6 +411,7 @@ export function wrapNodesIntoNewParentCard(
   };
   layer.nodes.push(parentCard);
   sanitizeLayerOwnership(layer);
+  pruneStaleNodeCollapsed(layer);
   sanitizeLayerOwnership(parentCard.children);
   next.updatedAt = new Date().toISOString();
   return next;

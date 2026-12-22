@@ -100,11 +100,12 @@ func ValidateAndCompilePatch(raw RawLayerPatch, ctx LayerContext, existingBoardI
 			continue
 		}
 		nodePlan := PlanNode{
-			ID:       mappedID,
-			MD:       an.MD,
-			Orb:      an.Orb,
-			Shape:    an.Shape,
-			Deadline: an.Deadline,
+			ID:        mappedID,
+			MD:        an.MD,
+			Orb:       an.Orb,
+			Shape:     an.Shape,
+			Deadline:  an.Deadline,
+			Collapsed: an.Collapsed,
 		}
 		compiled, err := CompileNode(nodePlan, Pos{X: 0, Y: 0})
 		if err != nil {
@@ -232,6 +233,11 @@ func ValidateAndCompilePatch(raw RawLayerPatch, ctx LayerContext, existingBoardI
 				}
 			}
 			cu.Deadline = &dl
+			hasChange = true
+		}
+		if un.Collapsed != nil {
+			v := *un.Collapsed
+			cu.Collapsed = &v
 			hasChange = true
 		}
 		if !hasChange {

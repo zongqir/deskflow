@@ -122,6 +122,7 @@ func CompileNode(n PlanNode, fallbackPos Pos) (model.CardNode, error) {
 		Done:      done,
 		Shape:     n.Shape,
 		Deadline:  n.Deadline,
+		Collapsed: n.Collapsed,
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
 		Portal:    portal,
 		Children: model.CanvasLayer{

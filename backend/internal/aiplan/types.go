@@ -108,14 +108,15 @@ type PlanLayer struct {
 }
 
 type PlanNode struct {
-	ID       string      `json:"id"`
-	MD       string      `json:"md,omitempty"`
-	Orb      string      `json:"orb,omitempty"`
-	Shape    string      `json:"shape,omitempty"`
-	Deadline string      `json:"deadline,omitempty"`
-	Pos      *Pos        `json:"pos,omitempty"`
-	Portal   *PlanPortal `json:"portal,omitempty"`
-	Children *PlanLayer  `json:"children,omitempty"`
+	ID        string      `json:"id"`
+	MD        string      `json:"md,omitempty"`
+	Orb       string      `json:"orb,omitempty"`
+	Shape     string      `json:"shape,omitempty"`
+	Deadline  string      `json:"deadline,omitempty"`
+	Collapsed bool        `json:"collapsed,omitempty"`
+	Pos       *Pos        `json:"pos,omitempty"`
+	Portal    *PlanPortal `json:"portal,omitempty"`
+	Children  *PlanLayer  `json:"children,omitempty"`
 }
 
 type Plan struct {
@@ -140,12 +141,13 @@ type CompileResult struct {
 
 // LayerNodeSummary provides compact existing-card context for incremental patch_layer prompts.
 type LayerNodeSummary struct {
-	ID      string `json:"id"`
-	Title   string `json:"title"`
-	Text    string `json:"text,omitempty"`
-	Orb     string `json:"orb,omitempty"`
-	Shape   string `json:"shape,omitempty"`
-	FrameID string `json:"frameId,omitempty"`
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Text      string `json:"text,omitempty"`
+	Orb       string `json:"orb,omitempty"`
+	Shape     string `json:"shape,omitempty"`
+	FrameID   string `json:"frameId,omitempty"`
+	Collapsed bool   `json:"collapsed,omitempty"`
 }
 
 type LayerEdgeSummary struct {
@@ -176,18 +178,20 @@ type RawPatchAddNode struct {
 	Orb         string     `json:"orb,omitempty"`
 	Shape       string     `json:"shape,omitempty"`
 	Deadline    string     `json:"deadline,omitempty"`
+	Collapsed   bool       `json:"collapsed,omitempty"`
 	StageID     string     `json:"stageId,omitempty"`
 	AfterNodeID string     `json:"afterNodeId,omitempty"`
 	Children    *PlanLayer `json:"children,omitempty"`
 }
 
 type RawPatchUpdateNode struct {
-	ID       string  `json:"id"`
-	MD       *string `json:"md,omitempty"`
-	AppendMD *string `json:"appendMd,omitempty"`
-	Orb      *string `json:"orb,omitempty"`
-	Shape    *string `json:"shape,omitempty"`
-	Deadline *string `json:"deadline,omitempty"`
+	ID        string  `json:"id"`
+	MD        *string `json:"md,omitempty"`
+	AppendMD  *string `json:"appendMd,omitempty"`
+	Orb       *string `json:"orb,omitempty"`
+	Shape     *string `json:"shape,omitempty"`
+	Deadline  *string `json:"deadline,omitempty"`
+	Collapsed *bool   `json:"collapsed,omitempty"`
 }
 
 type PatchEdgeRef struct {
@@ -220,6 +224,7 @@ type CompiledPatchUpdateNode struct {
 	Done       *bool   `json:"done,omitempty"`
 	Shape      *string `json:"shape,omitempty"`
 	Deadline   *string `json:"deadline,omitempty"`
+	Collapsed  *bool   `json:"collapsed,omitempty"`
 }
 
 type CompiledPatchAddStage struct {

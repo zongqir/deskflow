@@ -12,6 +12,7 @@ import {
 import { resolveLayerChain } from "../src/domain/layerTree.js";
 import { findNonOverlappingWorldPos } from "../src/domain/coordinates.js";
 import { estimateCardBox } from "../src/domain/layoutComponents.js";
+import { collectPlacementObstacles, getVisiblePlacementNodes } from "../src/domain/spatialSeparation.js";
 import { markdownToCardHtml, extractTitleFromMarkdown } from "../shared/aiPlan.js";
 import { loadLocaleMessages, setLocale } from "../shared/i18n/index.js";
 import { parseCliArgs, parseIntFlag, resolveCliLocale } from "./args.js";
@@ -70,7 +71,7 @@ function formatCliHelp(locale: "zh-CN" | "en"): string {
     "  query <boardId> [--orb fuzzy,core] [--changed] [--urgent] [--text kw] [--json]",
     "  validate <file|-> [--strict] [--json]",
     "  create <file|-> [--activate] [--json]",
-    "  patch <boardId> [--ops <file|->] [--expected-rev N] [--node <id> --path a/b --orb ... --md ... --append-md ...] [--json]",
+    "  patch <boardId> [--ops <file|->] [--expected-rev N] [--node <id> --path a/b --orb ... --md ... --append-md ... --collapsed|--unfold] [--json]",
     "  archive <boardId> [--undo] [--json]",
     "  triage [--json]",
     "  snapshots <boardId> [--json]",
@@ -308,6 +309,8 @@ async function main() {
         if (typeof flags.orb === "string") op.orb = flags.orb as AIPlanOrb;
         if (typeof flags.shape === "string") op.shape = flags.shape as CardShape;
         if (typeof flags.deadline === "string") op.deadline = flags.deadline;
+        if (flags.collapsed === true) op.collapsed = true;
+        else if (flags.unfold === true) op.collapsed = false;
         ops.push(op);
       } else {
         throw new Error("patch requires --ops <file|-> or --node <nodeId>");
@@ -335,18 +338,22 @@ async function main() {
             deadline: op.node.deadline,
             children: { nodes: [], edges: [] },
           };
+          const visibleNodes = getVisiblePlacementNodes(layer);
           const anchor =
-            layer.nodes.length > 0
+            visibleNodes.length > 0
               ? {
-                  x: layer.nodes[layer.nodes.length - 1].x,
-                  y: layer.nodes[layer.nodes.length - 1].y + 110,
+                  x: visibleNodes[visibleNodes.length - 1].x,
+                  y: visibleNodes[visibleNodes.length - 1].y + 110,
                 }
               : { x: 0, y: 0 };
           const safePos = findNonOverlappingWorldPos(
-            layer.nodes,
+            visibleNodes,
             anchor.x,
             anchor.y,
-            estimateCardBox(draftNode)
+            estimateCardBox(draftNode),
+            24,
+            20,
+            collectPlacementObstacles(layer)
           );
           op.pos = safePos;
           layer.nodes.push({ ...draftNode, x: safePos.x, y: safePos.y });

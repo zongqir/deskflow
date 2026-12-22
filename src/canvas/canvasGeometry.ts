@@ -13,6 +13,7 @@ import {
   type CanvasLens,
   type CardBoxSize,
   type FitViewportInsets,
+  type FoldedBranchStats,
   type LayerTopologyAnalysis,
   type NodeRect,
   type Point,
@@ -164,6 +165,7 @@ export function computeRenderedEdges(params: {
   layerTopology?: LayerTopologyAnalysis | null;
   spotlightChain: { nodeIds: Set<string>; edgeIds: Set<string> } | null;
   orbPeekMatchIds?: ReadonlySet<string> | null;
+  statsByCollapsedId?: ReadonlyMap<string, FoldedBranchStats>;
 }): RenderedEdgeItem[] {
   const {
     layer,
@@ -183,6 +185,7 @@ export function computeRenderedEdges(params: {
     layerTopology = null,
     spotlightChain,
     orbPeekMatchIds = null,
+    statsByCollapsedId,
   } = params;
   const useMacroCompact = zoomLod !== undefined && zoomLod !== "detail";
 
@@ -208,15 +211,17 @@ export function computeRenderedEdges(params: {
       });
       if (!geom) return null;
       const done = a.done || b.done;
+      const aFold = statsByCollapsedId?.get(a.id);
+      const bFold = statsByCollapsedId?.get(b.id);
       const dimmed = spotlightChain
         ? !spotlightChain.edgeIds.has(edge.id)
         : orbPeekMatchIds
           ? !orbPeekMatchIds.has(a.id) && !orbPeekMatchIds.has(b.id)
           : canvasLens === "frontier" && layerTopology?.hasDependencyFlow
-            ? edge.dashed || !isNodeVisibleInFocus(a, false, null, "frontier", layerTopology)
+            ? edge.dashed || !isNodeVisibleInFocus(a, false, null, "frontier", layerTopology, aFold)
             : focusOnly &&
-              !isNodeVisibleInFocus(a, focusOnly, spotlightChain) &&
-              !isNodeVisibleInFocus(b, focusOnly, spotlightChain);
+              !isNodeVisibleInFocus(a, focusOnly, spotlightChain, canvasLens, layerTopology, aFold) &&
+              !isNodeVisibleInFocus(b, focusOnly, spotlightChain, canvasLens, layerTopology, bFold);
       return { edge, geom, done, dimmed };
     })
     .filter((item): item is RenderedEdgeItem => Boolean(item));

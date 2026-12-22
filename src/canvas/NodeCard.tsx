@@ -278,6 +278,14 @@ const NodeCardInner: React.FC<NodeCardProps> = ({
           <div className="df-node-macro-inner" data-macro-pill="">
             {!isPortal && <NodeOpticalGlyph node={node} decorative />}
             <span className="df-node-macro-text">{(isPortal && portalView ? `↗ ${portalView.title}` : node.title) || t("common.blankCard")}</span>
+            {foldedBranch && (
+              <span
+                className={`df-macro-fold-chip${foldedBranch.allDone ? " is-all-done" : foldedBranch.waiting > 0 ? " has-waiting" : ""}`}
+                data-testid="node-macro-fold-chip"
+              >
+                +{foldedBranch.total}
+              </span>
+            )}
           </div>
         </div>
       )}
@@ -386,7 +394,7 @@ const NodeCardInner: React.FC<NodeCardProps> = ({
           dropTarget={dropTarget}
           dropSide={dropSide}
           linkSourceSide={linkSourceSide}
-          suppressedSide={foldedBranch?.badgeSide ?? null}
+          suppressedSides={foldedBranch ? foldedBranch.sides.map((s) => s.side) : null}
           onLinkPortDown={onLinkPortDown}
         />
       )}

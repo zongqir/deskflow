@@ -1,4 +1,5 @@
-import type { CardNode, OrbKind } from "../../shared/types.js";
+import type { CardNode, OrbKind, StageFrame } from "../../shared/types.js";
+import { isNodeHiddenByCollapsedFrame } from "./frameTree.js";
 
 /** Check whether a card currently has a given optical orb active */
 export function nodeHasOrb(node: CardNode, kind: OrbKind): boolean {
@@ -87,20 +88,45 @@ export function toggleOrbOnNodes(nodes: CardNode[], kind: OrbKind): void {
   });
 }
 
+export interface OrbPeekVisibilityContext {
+  frameById?: ReadonlyMap<string, StageFrame>;
+  foldedRootByHiddenId?: ReadonlyMap<string, string>;
+}
+
 /**
- * Resolve matched card IDs for desktop quiescent hover-peek on an optical orb:
+ * Resolve matched visible card IDs for desktop quiescent hover-peek on an optical orb:
  * - Only real optical states can peek (never utility action "reset").
- * - Guardrail: returns null when 0 cards match on the current layer so hovering an empty orb
- *   never dims the entire canvas.
+ * - Matches inside a folded card branch attribute cleanly up to their visible folded root;
+ *   matches hidden inside collapsed StageFrames are ignored.
+ * - Guardrail: returns null when 0 visible cards match so hovering an empty orb never dims the canvas.
  */
 export function resolveOrbPeekMatchIds(
   nodes: readonly CardNode[],
-  orbPeekKind: OrbKind | null
+  orbPeekKind: OrbKind | null,
+  visibility?: OrbPeekVisibilityContext
 ): Set<string> | null {
   if (!orbPeekKind || orbPeekKind === "reset") return null;
+  const frameById = visibility?.frameById;
+  const foldedRootByHiddenId = visibility?.foldedRootByHiddenId;
+  const visibleIds = frameById || foldedRootByHiddenId ? new Set<string>() : null;
+  if (visibleIds) {
+    for (const n of nodes) {
+      if (
+        (!frameById || !isNodeHiddenByCollapsedFrame(n, frameById)) &&
+        !foldedRootByHiddenId?.has(n.id)
+      ) {
+        visibleIds.add(n.id);
+      }
+    }
+  }
   const matched = new Set<string>();
   for (const n of nodes) {
-    if (nodeHasOrb(n, orbPeekKind)) matched.add(n.id);
+    if (!nodeHasOrb(n, orbPeekKind)) continue;
+    if (frameById && isNodeHiddenByCollapsedFrame(n, frameById)) continue;
+    const targetId = foldedRootByHiddenId?.get(n.id) ?? n.id;
+    if (!visibleIds || visibleIds.has(targetId)) {
+      matched.add(targetId);
+    }
   }
   return matched.size > 0 ? matched : null;
 }

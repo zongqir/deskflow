@@ -34,9 +34,10 @@ export function computeUntitledFrameTitleLiftRect(
   resolvedFrameRects?: ReadonlyMap<string, FrameRect>
 ): FrameRect {
   if (!isStageFrameUntitled(frame) || frame.collapsed) return baseRect;
+  const hiddenByFold = resolveNodeFoldState(layer).hiddenNodeIds;
   let memberMinY = Infinity;
   for (const n of layer.nodes) {
-    if (n.frameId === frame.id && n.y < memberMinY) memberMinY = n.y;
+    if (n.frameId === frame.id && !hiddenByFold.has(n.id) && n.y < memberMinY) memberMinY = n.y;
   }
   for (const cf of layer.frames ?? []) {
     if (cf.parentFrameId !== frame.id) continue;

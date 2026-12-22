@@ -1,12 +1,20 @@
-import type { CanvasLayer, CardNode, ViewportState } from "../../shared/types.js";
+import type { CanvasLayer, CardNode, EdgeItem, ViewportState } from "../../shared/types.js";
 import {
+  applyFoldPillEdgeClearance,
   computeCurvedEdge,
   computeProxyEdgePartition,
   estimateCardBox,
   frameRectToNodeRect,
+  isNodeLitInFrontier,
+  isNodeVisibleInFocus,
+  resolveNodeFoldState,
   worldToScreen,
+  type AggregatedProxyEdge,
+  type CanvasLens,
   type EdgeProxyEndpoint,
   type FrameRect,
+  type LayerTopologyAnalysis,
+  type NodeFoldState,
   type NodeRect,
   type ZoomLod,
 } from "../domain/index.js";
@@ -49,9 +57,57 @@ function resolveEndpointWorldRect(
   });
 }
 
+function isProxyEdgeDimmed(params: {
+  me: AggregatedProxyEdge;
+  nodeMap: ReadonlyMap<string, CardNode>;
+  edgeById: ReadonlyMap<string, EdgeItem>;
+  nodeFold: NodeFoldState;
+  spotlightChain: { nodeIds: Set<string>; edgeIds: Set<string> } | null;
+  orbPeekMatchIds: ReadonlySet<string> | null;
+  focusOnly: boolean;
+  canvasLens: CanvasLens;
+  layerTopology: LayerTopologyAnalysis | null;
+}): boolean {
+  const { me, nodeMap, edgeById, nodeFold, spotlightChain, orbPeekMatchIds, focusOnly, canvasLens, layerTopology } = params;
+  if (spotlightChain) {
+    return !me.edgeIds.some((id) => spotlightChain.edgeIds.has(id));
+  }
+  if (orbPeekMatchIds) {
+    const fromLit = me.from.kind === "node" && orbPeekMatchIds.has(me.from.id);
+    const toLit = me.to.kind === "node" && orbPeekMatchIds.has(me.to.id);
+    return !fromLit && !toLit;
+  }
+  if (canvasLens === "frontier" && layerTopology?.hasDependencyFlow) {
+    if (me.dashed) return true;
+    return !me.edgeIds.some((id) => {
+      const e = edgeById.get(id);
+      return Boolean(e && !e.dashed && isNodeLitInFrontier(layerTopology.byId.get(e.from)));
+    });
+  }
+  if (!focusOnly) return false;
+  const endpointFocused = (ep: EdgeProxyEndpoint): boolean => {
+    if (ep.kind !== "node") return false;
+    const node = nodeMap.get(ep.id);
+    return Boolean(
+      node && isNodeVisibleInFocus(node, true, null, "focus", layerTopology, nodeFold.statsByCollapsedId.get(ep.id))
+    );
+  };
+  if (endpointFocused(me.from) || endpointFocused(me.to)) return false;
+  return !me.edgeIds.some((id) => {
+    const e = edgeById.get(id);
+    if (!e) return false;
+    const a = nodeMap.get(e.from);
+    const b = nodeMap.get(e.to);
+    return Boolean(
+      (a && isNodeVisibleInFocus(a, true, null, "focus", layerTopology)) ||
+      (b && isNodeVisibleInFocus(b, true, null, "focus", layerTopology))
+    );
+  });
+}
+
 /**
- * Compute screen-space aggregated macro proxy edges (for both manually collapsed StageFrames
- * and semantic zoom `stage`/`zone` overview tiers) alongside the set of superseded detail edge IDs.
+ * Compute screen-space aggregated macro proxy edges (for manually collapsed StageFrames,
+ * manually folded card branches, and semantic zoom `stage`/`zone` overview tiers).
  */
 export function computeProxyRenderedEdges(params: {
   layer: CanvasLayer;
@@ -63,13 +119,25 @@ export function computeProxyRenderedEdges(params: {
   viewport: ViewportState;
   stageSize: { w: number; h: number };
   spotlightChain?: { nodeIds: Set<string>; edgeIds: Set<string> } | null;
+  focusOnly?: boolean;
+  canvasLens?: CanvasLens;
+  layerTopology?: LayerTopologyAnalysis | null;
+  orbPeekMatchIds?: ReadonlySet<string> | null;
+  nodeFold?: NodeFoldState;
 }): { hiddenDetailEdgeIds: Set<string>; renderedMacroEdges: RenderedMacroEdgeItem[] } {
-  const { layer, zoomLod, nodeMap, resolvedRects, resolvedFrameRects, worldNodeHalfSizes, viewport, stageSize, spotlightChain = null } = params;
+  const {
+    layer, zoomLod, nodeMap, resolvedRects, resolvedFrameRects, worldNodeHalfSizes,
+    viewport, stageSize, spotlightChain = null, focusOnly = false,
+    canvasLens = focusOnly ? "focus" : "all", layerTopology = null,
+    orbPeekMatchIds = null,
+  } = params;
   const useMacroCompact = zoomLod !== "detail";
+  const nodeFold = params.nodeFold ?? resolveNodeFoldState(layer);
   const { hiddenDetailEdgeIds, macroEdges } = computeProxyEdgePartition(layer, zoomLod);
   if (macroEdges.length === 0) {
     return { hiddenDetailEdgeIds, renderedMacroEdges: [] };
   }
+  const edgeById = new Map(layer.edges.map((e) => [e.id, e]));
 
   const epKey = (ep: EdgeProxyEndpoint) => `${ep.kind}:${ep.id}`;
   const pairSet = new Set(macroEdges.map((m) => `${epKey(m.from)}->${epKey(m.to)}`));
@@ -89,9 +157,17 @@ export function computeProxyRenderedEdges(params: {
   const prepared: PreparedMacro[] = [];
   const toSideBuckets = new Map<string, PreparedMacro[]>();
   for (const me of macroEdges) {
-    const fromRect = resolveEndpointWorldRect(me.from, nodeMap, resolvedRects, resolvedFrameRects, worldNodeHalfSizes, useMacroCompact);
-    const toRect = resolveEndpointWorldRect(me.to, nodeMap, resolvedRects, resolvedFrameRects, worldNodeHalfSizes, useMacroCompact);
-    if (!fromRect || !toRect) continue;
+    const rawFromRect = resolveEndpointWorldRect(me.from, nodeMap, resolvedRects, resolvedFrameRects, worldNodeHalfSizes, useMacroCompact);
+    const rawToRect = resolveEndpointWorldRect(me.to, nodeMap, resolvedRects, resolvedFrameRects, worldNodeHalfSizes, useMacroCompact);
+    if (!rawFromRect || !rawToRect) continue;
+    const fromRect =
+      !useMacroCompact && me.from.kind === "node"
+        ? applyFoldPillEdgeClearance(rawFromRect, rawToRect, nodeFold.statsByCollapsedId.get(me.from.id))
+        : rawFromRect;
+    const toRect =
+      !useMacroCompact && me.to.kind === "node"
+        ? applyFoldPillEdgeClearance(rawToRect, rawFromRect, nodeFold.statsByCollapsedId.get(me.to.id))
+        : rawToRect;
     const fromPt = worldToScreen(fromRect.cx, fromRect.cy, viewport, stageSize.w, stageSize.h);
     const toPt = worldToScreen(toRect.cx, toRect.cy, viewport, stageSize.w, stageSize.h);
     const dx = toPt.x - fromPt.x;
@@ -164,14 +240,9 @@ export function computeProxyRenderedEdges(params: {
     const gapY = Math.max(0, Math.abs(toPt.y - fromPt.y) - sHhFrom - sHhTo);
     const screenSpan = Math.hypot(gapX, gapY);
     const label = screenSpan >= 64 ? (me.count > 1 ? `×${me.count}` : me.labels[0]) : undefined;
-    const dimmed = spotlightChain
-      ? !(
-          me.from.kind === "node" &&
-          me.to.kind === "node" &&
-          spotlightChain.nodeIds.has(me.from.id) &&
-          spotlightChain.nodeIds.has(me.to.id)
-        )
-      : false;
+    const dimmed = isProxyEdgeDimmed({
+      me, nodeMap, edgeById, nodeFold, spotlightChain, orbPeekMatchIds, focusOnly, canvasLens, layerTopology,
+    });
     renderedMacroEdges.push({
       id: me.id,
       geom,

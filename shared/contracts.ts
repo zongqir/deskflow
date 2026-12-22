@@ -171,6 +171,7 @@ export type BoardPatchOp =
       shape?: CardShape;
       deadline?: string | null;
       frameId?: string;
+      collapsed?: boolean;
       portal?: AIPlanNode["portal"] | null;
     }
   | {

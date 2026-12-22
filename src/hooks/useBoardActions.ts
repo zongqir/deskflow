@@ -7,7 +7,9 @@ import {
   deleteNodesPreservingTrees,
   estimateCardBox,
   expandStageFramesToFit,
+  getFoldedSubtreeIdsForNodes,
   getFrameSubtreeFrameIds,
+  pruneStaleNodeCollapsed,
   resolveCardBox,
   resolveGrowthCollisions,
   resolveLayerChain,
@@ -223,11 +225,18 @@ export function useBoardActions(params: UseBoardActionsParams) {
       const boxes = measureCurrentLayerBoxes();
       mutateBoard((prev) =>
         updateLayerAtPath(prev, path, (layer) => {
-          if (nodeDelSet.size > 0) deleteNodesPreservingTrees(layer, nodeDelSet, boxes);
+          if (nodeDelSet.size > 0) {
+            const effectiveDel = new Set(nodeDelSet);
+            for (const hiddenIds of getFoldedSubtreeIdsForNodes(layer, effectiveDel).values()) {
+              for (const hid of hiddenIds) effectiveDel.add(hid);
+            }
+            deleteNodesPreservingTrees(layer, effectiveDel, boxes);
+          }
           if (layer.frames) {
             layer.frames = layer.frames.filter((f) => !frameDelSet.has(f.id));
           }
           sanitizeLayerOwnership(layer);
+          pruneStaleNodeCollapsed(layer);
           expandStageFramesToFit(layer, boxes);
         })
       );

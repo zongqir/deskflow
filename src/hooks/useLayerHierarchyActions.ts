@@ -7,9 +7,13 @@ import { useWorkspaceUiStore } from "../store/useWorkspaceUiStore.js";
 import {
   absorbNodesIntoCard,
   alignNodesCleanly,
+  buildFrameMap,
   deleteNodesPreservingTrees,
   getFoldedSubtreeIdsForNodes,
+  isNodeHiddenByCollapsedFrame,
   moveNodesToAncestorLayer,
+  resolveNodeFoldState,
+  unfoldNodeAndSeparate,
   updateLayerAtPath,
   wrapNodesIntoNewParentCard,
   type CardBoxSize,
@@ -94,12 +98,28 @@ export function useLayerHierarchyActions({
   );
 
   const handleSweepDone = useCallback(() => {
-    const doneNodes = currentLayer.nodes.filter((n) => n.done);
-    if (doneNodes.length === 0) return;
-    const kill = new Set(doneNodes.map((n) => n.id));
+    const frameById = buildFrameMap(currentLayer.frames);
+    const nodeFold = resolveNodeFoldState(currentLayer);
+    const visibleDone = currentLayer.nodes.filter(
+      (n) => n.done && !isNodeHiddenByCollapsedFrame(n, frameById) && !nodeFold.hiddenNodeIds.has(n.id)
+    );
+    if (visibleDone.length === 0) return;
+
+    const kill = new Set<string>();
+    const unfoldBeforeDeleteIds: string[] = [];
+    for (const n of visibleDone) {
+      kill.add(n.id);
+      const stats = nodeFold.statsByCollapsedId.get(n.id);
+      if (stats?.allDone) {
+        for (const hid of stats.hiddenIds) kill.add(hid);
+      } else if (stats) {
+        unfoldBeforeDeleteIds.push(n.id);
+      }
+    }
+    const sweptNodes = currentLayer.nodes.filter((n) => kill.has(n.id));
     const scopeTrail = crumbs.slice(1).map((c) => c.title);
     const nowIso = new Date().toISOString();
-    const logEntries: SweptItem[] = doneNodes.map((n) => ({
+    const logEntries: SweptItem[] = sweptNodes.map((n) => ({
       title: n.title || extractTitleFromHtml(n.html, t("common.completedItem")),
       path: scopeTrail,
       sweptAt: nowIso,
@@ -110,6 +130,9 @@ export function useLayerHierarchyActions({
     const boxes = measureCurrentLayerBoxes();
     mutateBoard((prev) => {
       const updated = updateLayerAtPath(prev, path, (layer) => {
+        for (const uid of unfoldBeforeDeleteIds) {
+          unfoldNodeAndSeparate(layer, uid, boxes);
+        }
         deleteNodesPreservingTrees(layer, kill, boxes);
       });
       updated.sweptLog = [...logEntries, ...(updated.sweptLog ?? [])].slice(0, 200);
@@ -121,8 +144,8 @@ export function useLayerHierarchyActions({
       ui.setSpotlightNodeId(null);
       preSpotlightVpRef.current = null;
     }
-    ui.showToast(t("toast.sweptDone", { count: doneNodes.length }), { undo: true });
-  }, [crumbs, currentLayer.nodes, measureCurrentLayerBoxes, mutateBoard, path, preSpotlightVpRef]);
+    ui.showToast(t("toast.sweptDone", { count: sweptNodes.length }), { undo: true });
+  }, [crumbs, currentLayer, measureCurrentLayerBoxes, mutateBoard, path, preSpotlightVpRef]);
 
   return {
     handlePromoteNodesToAncestor,

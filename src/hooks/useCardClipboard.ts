@@ -14,6 +14,7 @@ import {
   findNonOverlappingWorldPos,
   getFoldedSubtreeIdsForNodes,
   getFrameSubtreeFrameIds,
+  getVisiblePlacementNodes,
   loadOfflineBoard,
   parsePastedLinesToTitles,
   parsePortalRefFromPastedUrl,
@@ -168,27 +169,30 @@ export function useCardClipboard({
           createId,
           storedClip.frames
         );
+        const clonedFold = resolveNodeFoldState({ nodes: cloned.nodes, edges: cloned.edges, frames: cloned.frames });
+        const visibleClonedNodes = cloned.nodes.filter((n) => !clonedFold.hiddenNodeIds.has(n.id));
+        const layoutClonedNodes = visibleClonedNodes.length > 0 ? visibleClonedNodes : cloned.nodes;
         const allLefts = [
-          ...cloned.nodes.map((n) => n.x),
+          ...layoutClonedNodes.map((n) => n.x),
           ...cloned.frames.map((f) => f.x),
         ];
         const allRights = [
-          ...cloned.nodes.map((n) => n.x + estimateCardBox(n).w),
+          ...layoutClonedNodes.map((n) => n.x + estimateCardBox(n).w),
           ...cloned.frames.map((f) => f.x + f.w),
         ];
         const allTops = [
-          ...cloned.nodes.map((n) => n.y),
+          ...layoutClonedNodes.map((n) => n.y),
           ...cloned.frames.map((f) => f.y),
         ];
         const allBottoms = [
-          ...cloned.nodes.map((n) => n.y + estimateCardBox(n).h),
+          ...layoutClonedNodes.map((n) => n.y + estimateCardBox(n).h),
           ...cloned.frames.map((f) => f.y + f.h),
         ];
         const groupCx = (Math.min(...allLefts) + Math.max(...allRights)) / 2;
         const groupCy = (Math.min(...allTops) + Math.max(...allBottoms)) / 2;
         const { x: offsetX, y: offsetY } = findNonOverlappingGroupOffset(
-          currentLayer.nodes,
-          cloned.nodes,
+          getVisiblePlacementNodes(currentLayer),
+          layoutClonedNodes,
           Math.round(cx - groupCx),
           Math.round(cy - groupCy),
           24,
@@ -214,7 +218,6 @@ export function useCardClipboard({
             layer.edges.push(...cloned.edges);
           })
         );
-        const clonedFold = resolveNodeFoldState({ nodes: cloned.nodes, edges: cloned.edges, frames: cloned.frames });
         const clonedFrameSet = new Set(cloned.frames.map((f) => f.id));
         const topPastedFrameIds = cloned.frames
           .filter((f) => !f.parentFrameId || !clonedFrameSet.has(f.parentFrameId))
@@ -260,7 +263,7 @@ export function useCardClipboard({
               children: { nodes: [], edges: [] },
             };
             const pos = findNonOverlappingWorldPos(
-              layer.nodes,
+              getVisiblePlacementNodes(layer),
               cx,
               startY + idx * stepY,
               estimateCardBox(draftNode),

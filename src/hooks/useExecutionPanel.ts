@@ -240,14 +240,19 @@ export function useExecutionPanel({
         if (!curLayer || !target) return;
         const collapsedAncestors = getCollapsedAncestorsForNode(curLayer, nodeId);
         const hiddenByNodeFold = resolveNodeFoldState(curLayer).hiddenNodeIds.has(nodeId);
+        let focusTarget = target;
         if (collapsedAncestors.length > 0 || hiddenByNodeFold) {
           mutateBoard((prev) =>
             updateLayerAtPath(prev, targetPath, (l) => {
               revealHiddenNodeInLayer(l, nodeId);
             })
           );
+          const refreshed = boardRef.current
+            ? resolveLayerChain(boardRef.current, targetPath).at(-1)?.layer.nodes.find((n) => n.id === nodeId)
+            : undefined;
+          if (refreshed) focusTarget = refreshed;
         }
-        const box = estimateCardBox(target);
+        const box = estimateCardBox(focusTarget);
         const stageW = stageRef.current?.clientWidth ?? window.innerWidth;
         const offsetX =
           rightInsetPxRef.current > 0 && stageW >= 900
@@ -256,17 +261,17 @@ export function useExecutionPanel({
         const focusScale = resolveCardFocusScale(viewportRef.current.scale);
         const targetVp: ViewportState = {
           scale: focusScale,
-          x: Math.round(-(target.x + box.w / 2) * focusScale - offsetX),
-          y: Math.round(-(target.y + box.h / 2) * focusScale),
+          x: Math.round(-(focusTarget.x + box.w / 2) * focusScale - offsetX),
+          y: Math.round(-(focusTarget.y + box.h / 2) * focusScale),
         };
-        onSelectNode(target.id);
+        onSelectNode(focusTarget.id);
         if (smoothPanToRef.current) {
           smoothPanToRef.current(targetVp, undefined, {
-            onSettled: () => triggerPop(target.id),
+            onSettled: () => triggerPop(focusTarget.id),
           });
         } else {
           onViewportChange(targetVp);
-          triggerPop(target.id);
+          triggerPop(focusTarget.id);
         }
         return;
       }

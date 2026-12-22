@@ -23,6 +23,7 @@ export interface AILayerNodeSummary {
   orb?: string;
   shape?: string;
   frameId?: string;
+  collapsed?: boolean;
 }
 
 export interface AILayerEdgeSummary {
@@ -61,6 +62,7 @@ export interface AICompiledPatchUpdateNode {
   done?: boolean;
   shape?: CardShape | "";
   deadline?: string;
+  collapsed?: boolean;
 }
 
 export interface AICompiledPatchAddStage {

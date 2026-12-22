@@ -7,7 +7,10 @@ import {
   layerHasMeaningfulStages,
   layerHasNestedFrames,
   resolveZoomLod,
+  type CanvasLens,
   type FrameRect,
+  type LayerTopologyAnalysis,
+  type NodeFoldState,
   type NodeRect,
   type ResolveZoomLodOptions,
   type SmoothPanToFn,
@@ -27,6 +30,11 @@ export interface UseCanvasSemanticZoomParams {
   stageSize: { w: number; h: number };
   editingId: string | null;
   spotlightChain: { nodeIds: Set<string>; edgeIds: Set<string> } | null;
+  focusOnly?: boolean;
+  canvasLens?: CanvasLens;
+  layerTopology?: LayerTopologyAnalysis | null;
+  orbPeekMatchIds?: ReadonlySet<string> | null;
+  nodeFold?: NodeFoldState;
   isMobile: boolean;
   onSelectClear: () => void;
 }
@@ -42,6 +50,11 @@ export function useCanvasSemanticZoom({
   stageSize,
   editingId,
   spotlightChain,
+  focusOnly = false,
+  canvasLens = focusOnly ? "focus" : "all",
+  layerTopology = null,
+  orbPeekMatchIds = null,
+  nodeFold,
   isMobile,
   onSelectClear,
 }: UseCanvasSemanticZoomParams) {
@@ -79,8 +92,16 @@ export function useCanvasSemanticZoom({
         viewport,
         stageSize,
         spotlightChain,
+        focusOnly,
+        canvasLens,
+        layerTopology,
+        orbPeekMatchIds,
+        nodeFold,
       }),
-    [layer, nodeMap, resolvedFrameRects, resolvedRects, spotlightChain, stageSize, viewport, worldNodeHalfSizes, zoomLod]
+    [
+      canvasLens, focusOnly, layer, layerTopology, nodeFold, nodeMap, orbPeekMatchIds,
+      resolvedFrameRects, resolvedRects, spotlightChain, stageSize, viewport, worldNodeHalfSizes, zoomLod,
+    ]
   );
 
   const filteredDetailEdges = useMemo(() => {

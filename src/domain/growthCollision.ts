@@ -1,6 +1,7 @@
 import type { CanvasLayer, CardNode } from "../../shared/types.js";
 import { LAYOUT_ROW_GAP, type CardBoxSize } from "./cardBox.js";
 import { expandStageFramesToFit } from "./layerGeometry.js";
+import { resolveNodeFoldState } from "./nodeFold.js";
 import {
   nodeBodyId,
   propagateContainerGrowth,
@@ -49,6 +50,7 @@ export function resolveGrowthCollisions(
   };
 
   let movedAny = false;
+  const nodeFold = resolveNodeFoldState(layer);
 
   // 1. Symmetric parent protection for upward (top-port) and leftward (left-branch) children
   let liftUp = 0;
@@ -56,6 +58,7 @@ export function resolveGrowthCollisions(
   const tBox0 = boxOf(target);
   for (const e of layer.edges) {
     if (e.to !== grownNodeId || e.from === grownNodeId) continue;
+    if (nodeFold.hiddenNodeIds.has(e.from)) continue;
     const parent = layer.nodes.find((n) => n.id === e.from);
     if (!parent) continue;
     const pBox = boxOf(parent);
@@ -70,12 +73,19 @@ export function resolveGrowthCollisions(
       if (needed > shiftLeft) shiftLeft = needed;
     }
   }
-  if (liftUp > 0) {
-    target.y = Math.round(target.y - liftUp);
-    movedAny = true;
-  }
-  if (shiftLeft > 0) {
-    target.x = Math.round(target.x - shiftLeft);
+  if (liftUp > 0 || shiftLeft > 0) {
+    if (liftUp > 0) target.y = Math.round(target.y - liftUp);
+    if (shiftLeft > 0) target.x = Math.round(target.x - shiftLeft);
+    // Carry folded hidden descendants rigidly with their shifted root
+    const hiddenIds = nodeFold.statsByCollapsedId.get(grownNodeId)?.hiddenIds;
+    if (hiddenIds && hiddenIds.length > 0) {
+      const hiddenSet = new Set(hiddenIds);
+      for (const n of layer.nodes) {
+        if (!hiddenSet.has(n.id)) continue;
+        if (liftUp > 0) n.y = Math.round(n.y - liftUp);
+        if (shiftLeft > 0) n.x = Math.round(n.x - shiftLeft);
+      }
+    }
     movedAny = true;
   }
 

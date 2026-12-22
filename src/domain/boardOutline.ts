@@ -55,6 +55,7 @@ export interface BoardOutlineRow {
   edgeLabel?: string;
   edgeDashed?: boolean;
   extraUpstream?: BoardOutlineRef[];
+  persistedCollapsed?: boolean;
 }
 
 export interface BoardOutlinePreset {
@@ -183,6 +184,7 @@ function emitLayer(
       edgeLabel: item.primaryEdge?.label,
       edgeDashed: item.primaryEdge?.dashed,
       extraUpstream: item.extraUpstream.length > 0 ? item.extraUpstream : undefined,
+      persistedCollapsed: n.collapsed ? true : undefined,
     };
     ctx.rows.push(row);
 
@@ -281,6 +283,7 @@ function emitLayer(
       frameId: frame.id,
       tint: frame.tint ?? "none",
       stageCardCount: 0,
+      persistedCollapsed: frame.collapsed ? true : undefined,
     };
     ctx.rows.push(stageRow);
     const nextAncestors = [...curAncestors, stageRowId];
@@ -451,8 +454,17 @@ export function resolveActiveOutlinePreset(
 }
 
 export function computeInitialOutlineCollapsed(model: BoardOutlineModel): Set<string> {
-  if (model.summary.totalActive <= 14) return new Set();
-  const skeleton = model.presets.find((p) => p.id === "skeleton");
-  if (skeleton) return computeCollapsedIdsForDepth(model.rows, skeleton.maxOpenDepth);
-  return new Set();
+  let collapsed: Set<string>;
+  if (model.summary.totalActive <= 14) {
+    collapsed = new Set();
+  } else {
+    const skeleton = model.presets.find((p) => p.id === "skeleton");
+    collapsed = skeleton ? computeCollapsedIdsForDepth(model.rows, skeleton.maxOpenDepth) : new Set();
+  }
+  for (const row of model.rows) {
+    if (row.hasChildren && row.persistedCollapsed) {
+      collapsed.add(row.id);
+    }
+  }
+  return collapsed;
 }

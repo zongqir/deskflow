@@ -208,6 +208,7 @@ export const zhCanvas: Record<keyof typeof enCanvas, string> = {
   "mobile.sheetDue": "截止",
   "mobile.sheetFold": "收起分支",
   "mobile.sheetUnfold": "展开分支",
+  "mobile.sheetMore": "更多操作",
   "mobile.sheetToggleShape": "切换卡片形态",
   "mobile.sheetDeleteCard": "删除卡片",
   "mobile.sheetDeselect": "取消选中",

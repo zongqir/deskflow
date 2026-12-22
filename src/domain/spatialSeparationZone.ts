@@ -70,6 +70,23 @@ export function normalizeSeedBodyIds(
 }
 
 /**
+ * Return visible nodes for placement & obstacle avoidance (filtering out nodes hidden inside
+ * collapsed StageFrames or collapsed card branches).
+ */
+export function getVisiblePlacementNodes(layer: CanvasLayer): CardNode[] {
+  const frames = layer.frames ?? [];
+  const hasCollapsedFrame = frames.some((f) => Boolean(f.collapsed));
+  const nodeFold = resolveNodeFoldState(layer);
+  if (!hasCollapsedFrame && nodeFold.hiddenNodeIds.size === 0) return layer.nodes;
+  const frameById = hasCollapsedFrame ? buildFrameMap(frames) : null;
+  return layer.nodes.filter(
+    (n) =>
+      !nodeFold.hiddenNodeIds.has(n.id) &&
+      (!frameById || !isNodeHiddenByCollapsedFrame(n, frameById))
+  );
+}
+
+/**
  * Collect top-level obstacle rects for placing a new card or group into `layer`:
  * - Excludes descendant frames hidden inside manually collapsed ancestor frames.
  * - Excludes `targetFrameId` and its ancestor chain when placing inside a specific frame.

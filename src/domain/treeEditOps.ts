@@ -7,7 +7,7 @@ import {
   type CardBoxSize,
 } from "./cardBox.js";
 import { expandStageFramesToFit } from "./layerGeometry.js";
-import { getFoldedSubtreeIdsForNodes, resolveNodeFoldState } from "./nodeFold.js";
+import { getFoldedSubtreeIdsForNodes, pruneStaleNodeCollapsed, resolveNodeFoldState } from "./nodeFold.js";
 import { expandStageFramesAndSeparate } from "./spatialSeparation.js";
 import { detectStructuralTree, layoutPureTree } from "./treeLayout.js";
 
@@ -100,6 +100,7 @@ export function deleteNodesPreservingTrees(
   layer.nodes = layer.nodes.filter((n) => !killIds.has(n.id));
   layer.edges = keptEdges;
   sanitizeLayerOwnership(layer);
+  pruneStaleNodeCollapsed(layer);
 
   // Re-align any touched pure-tree component cleanly anchored to its root
   const alignedRoots = new Set<string>();

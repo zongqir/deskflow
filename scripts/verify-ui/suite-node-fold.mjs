@@ -134,6 +134,7 @@ export async function runNodeFoldSuite({ cdp, baseUrl, screenshotsDir, shots }) 
       pillOutsideCard: Boolean(raRect && pillRect && pillRect.left >= raRect.right - 2),
       rightPortExists: Boolean(ra?.querySelector('[data-testid="node-port-right"]')),
       leftPortExists: Boolean(ra?.querySelector('[data-testid="node-port-left"]')),
+      bottomPortExists: Boolean(ra?.querySelector('[data-testid="node-port-bottom"]')),
       a1Visible: Boolean(document.querySelector('[data-node-id="a1"]')),
       a1aVisible: Boolean(document.querySelector('[data-node-id="a1a"]')),
       a2Visible: Boolean(document.querySelector('[data-node-id="a2"]')),
@@ -153,6 +154,7 @@ export async function runNodeFoldSuite({ cdp, baseUrl, screenshotsDir, shots }) 
   assert.equal(foldedCheck.pillOutsideCard, true, "Fold pill must sit cleanly outside card right edge");
   assert.equal(foldedCheck.rightPortExists, false, "Colliding right link port must be suppressed while folded");
   assert.equal(foldedCheck.leftPortExists, true, "Opposite left link port must remain available");
+  assert.equal(foldedCheck.bottomPortExists, true, "Folded card must expose vertical fallback bottom link port");
   assert.equal(foldedCheck.a1Visible || foldedCheck.a1aVisible || foldedCheck.a2Visible, false, "Exclusive descendants must be hidden");
   assert.equal(foldedCheck.diamondVisible && foldedCheck.extVisible, true, "DAG diamond target and other parent must remain visible");
   assert.ok(foldedCheck.macroEdgeCount >= 1, `Expected proxy edge from folded root-a to diamond, got ${foldedCheck.macroEdgeCount}`);
@@ -180,9 +182,26 @@ export async function runNodeFoldSuite({ cdp, baseUrl, screenshotsDir, shots }) 
   assert.equal(frameFoldCheck.bOutVisible, true, "Cross-frame node b-out must stay visible");
   assert.ok(frameFoldCheck.macroEdgeCount >= 2, `Expected >=2 proxy edges (DAG + cross-frame), got ${frameFoldCheck.macroEdgeCount}`);
 
-  // Clear selection for clean Day + Night screenshots
+  // Clear selection, verify Orb Peek on waiting attributes hidden a1a up to folded root-a (not all-dimmed!)
   await cdp.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await sleep(160);
+  const orbHoverPt = await cdp.eval(`(() => {
+    const r = document.querySelector('[data-testid="dock-orb-waiting"]')?.getBoundingClientRect();
+    return r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null;
+  })()`);
+  assert.ok(orbHoverPt, "Desktop waiting dock orb must exist for Orb Peek check");
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: orbHoverPt.x, y: orbHoverPt.y });
+  await sleep(380);
+  const orbPeekFoldCheck = await cdp.eval(`(() => ({
+    peek: document.querySelector('.df-stage')?.getAttribute('data-orb-peek'),
+    rootDimmed: Boolean(document.querySelector('[data-node-id="root-a"]')?.classList.contains('dimmed')),
+    isoDimmed: Boolean(document.querySelector('[data-node-id="iso"]')?.classList.contains('dimmed')),
+  }))()`);
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 10, y: 10 });
+  await sleep(120);
+  assert.equal(orbPeekFoldCheck.peek, "waiting", `Orb Peek on hidden waiting child must activate waiting peek: ${JSON.stringify(orbPeekFoldCheck)}`);
+  assert.equal(orbPeekFoldCheck.rootDimmed, false, `Orb Peek must light folded root-a instead of dimming all visible cards: ${JSON.stringify(orbPeekFoldCheck)}`);
+  assert.equal(orbPeekFoldCheck.isoDimmed, true, `Non-matching card iso must dim during waiting Orb Peek: ${JSON.stringify(orbPeekFoldCheck)}`);
   shots.desktopNodeFoldDay = await cdp.screenshot(path.join(screenshotsDir, "desktop-node-fold-day.png"));
 
   await cdp.eval(`document.querySelector('[data-testid="topbar-more-btn"]')?.click()`);
@@ -334,13 +353,14 @@ export async function runNodeFoldSuite({ cdp, baseUrl, screenshotsDir, shots }) 
     return {
       hasFold: Boolean(tray?.querySelector('[data-testid="mcanvas-fold"]')),
       hasSpotlight: Boolean(tray?.querySelector('[data-testid="mcanvas-spotlight"]')),
+      hasMore: Boolean(tray?.querySelector('[data-testid="mcanvas-more"]')),
       overflow: Array.from(tray?.querySelectorAll('button') ?? []).some((b) => {
         const r = b.getBoundingClientRect();
         return r.left < 0 || r.right > 390;
       }),
     };
   })()`);
-  assert.equal(mobileTray.hasFold && mobileTray.hasSpotlight, true, `Mobile canvas bar must show fold beside spotlight: ${JSON.stringify(mobileTray)}`);
+  assert.equal(mobileTray.hasFold && mobileTray.hasSpotlight && mobileTray.hasMore, true, `Mobile canvas bar must show fold, spotlight & overflow menu: ${JSON.stringify(mobileTray)}`);
   assert.equal(mobileTray.overflow, false, "Mobile canvas bar with fold button must not overflow 390px");
 
   await cdp.eval(`document.querySelector('[data-testid="mcanvas-fold"]')?.click()`);
@@ -355,6 +375,20 @@ export async function runNodeFoldSuite({ cdp, baseUrl, screenshotsDir, shots }) 
   assert.equal(mobileFolded.rightPortExists, false, "Mobile fold pill must suppress colliding right '+' port");
   shots.mobileNodeFoldCanvas = await cdp.screenshot(path.join(screenshotsDir, "mobile-node-fold-canvas.png"));
 
+  // Switch to Mobile List while root-a is folded -> list must inherit persisted collapsed state (hide a1)
+  await cdp.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await cdp.eval(`document.querySelector('[data-testid="mobile-view-list"]')?.click()`);
+  await sleep(260);
+  const mobileListFolded = await cdp.eval(`(() => ({
+    rootVisible: Boolean(document.querySelector('[data-mobile-card-id="root-a"]')),
+    a1Hidden: !document.querySelector('[data-mobile-card-id="a1"]'),
+  }))()`);
+  assert.equal(mobileListFolded.rootVisible && mobileListFolded.a1Hidden, true, `Mobile list must honor persisted node.collapsed: ${JSON.stringify(mobileListFolded)}`);
+
+  // Return to canvas & unfold root-a cleanly
+  await cdp.eval(`document.querySelector('[data-testid="mobile-view-canvas"]')?.click()`);
+  await cdp.waitForSelector('[data-node-id="root-a"]');
+  await sleep(240);
   await cdp.eval(`document.querySelector('[data-node-id="root-a"] [data-testid="node-fold-pill"]')?.click()`);
   await sleep(220);
   assert.equal(await cdp.eval(`Boolean(document.querySelector('[data-node-id="a1"]'))`), true, "Tapping mobile fold pill must unfold descendants");

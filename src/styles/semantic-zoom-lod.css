@@ -175,6 +175,31 @@
 }
 .df-stage[data-zoom-lod="macro"] .df-node:not(.editing) .df-node-body,
 .df-stage[data-zoom-lod="macro"] .df-node:not(.editing) .df-node-foot { opacity: 0; }
+.df-stage[data-zoom-lod="macro"] .df-node:not(.editing) .df-fold-pill,
+.df-stage:is([data-zoom-lod="stage"], [data-zoom-lod="zone"]) .df-node[data-in-frame="false"]:not(.editing) .df-fold-pill {
+  opacity: 0;
+  pointer-events: none;
+}
+.df-macro-fold-chip {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  color: var(--ink-muted);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.df-macro-fold-chip.has-waiting {
+  color: var(--waiting-dot);
+  border-color: var(--waiting-card-bd);
+}
+.df-macro-fold-chip.is-all-done {
+  color: var(--clear-dot);
+  border-color: var(--done-bd);
+}
 .df-stage[data-zoom-lod="macro"] .df-node:not(.editing) .df-node-macro { opacity: 1; }
 .df-stage[data-zoom-lod="macro"] .df-node.w--1:not(.selected):not(.editing) { opacity: 0.48; }
 .df-stage[data-zoom-lod="macro"] .df-node.is-done:not(.selected):not(.editing) { opacity: 0.42; }

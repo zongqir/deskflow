@@ -48,10 +48,15 @@ function resolveSvgColorProbe(host: HTMLElement, className: string, prop: "strok
   return val && val !== "none" ? val : fallback;
 }
 
-function buildEdgeDefs(edgeColor: string, treeColor: string): SVGDefsElement {
+function buildEdgeDefs(
+  edgeColor: string,
+  treeColor: string,
+  macroColor: string,
+  blockedColor: string
+): SVGDefsElement {
   const defs = createSvgEl("defs", {});
 
-  const makeArrowMarker = (id: string, opacity?: number) => {
+  const makeArrowMarker = (id: string, stroke: string, opacity?: number) => {
     const m = createSvgEl("marker", {
       id,
       viewBox: "0 0 10 10",
@@ -64,7 +69,7 @@ function buildEdgeDefs(edgeColor: string, treeColor: string): SVGDefsElement {
     const p = createSvgEl("path", {
       d: "M 1.5 2 L 8 5 L 1.5 8",
       fill: "none",
-      stroke: edgeColor,
+      stroke,
       "stroke-width": opacity !== undefined ? "1.5" : "1.6",
       "stroke-linecap": "round",
       "stroke-linejoin": "round",
@@ -89,8 +94,10 @@ function buildEdgeDefs(edgeColor: string, treeColor: string): SVGDefsElement {
     return m;
   };
 
-  defs.appendChild(makeArrowMarker("df-exp-arr"));
-  defs.appendChild(makeArrowMarker("df-exp-arr-done", 0.35));
+  defs.appendChild(makeArrowMarker("df-exp-arr", edgeColor));
+  defs.appendChild(makeArrowMarker("df-exp-arr-done", edgeColor, 0.35));
+  defs.appendChild(makeArrowMarker("df-exp-arr-macro", macroColor));
+  defs.appendChild(makeArrowMarker("df-exp-arr-blocked", blockedColor));
   defs.appendChild(makeTreeDotMarker("df-exp-tree-dot", treeColor, "2.2"));
   defs.appendChild(makeTreeDotMarker("df-exp-tree-dot-done", edgeColor, "2.1", 0.35));
   return defs;
@@ -284,11 +291,13 @@ export async function renderCanvasLayerPngBlob({
 
   try {
     const resolvedEdgeColor = resolveSvgColorProbe(host, "df-edge-vis", "stroke", edgeFallback);
-    const resolvedTreeColor = resolveSvgColorProbe(
+    const resolvedTreeColor = resolveSvgColorProbe(host, "df-edge-vis tree", "stroke", resolvedEdgeColor);
+    const resolvedMacroColor = resolveSvgColorProbe(host, "df-edge-macro", "stroke", resolvedEdgeColor);
+    const resolvedBlockedColor = resolveSvgColorProbe(
       host,
-      "df-edge-vis tree",
+      "df-edge-macro has-blocked",
       "stroke",
-      resolvedEdgeColor
+      appCs.getPropertyValue("--waiting-dot").trim() || "#d97706"
     );
 
     const root = document.createElement("div");
@@ -333,28 +342,49 @@ export async function renderCanvasLayerPngBlob({
       });
       svg.style.cssText =
         "position:absolute;inset:0;width:100%;height:100%;z-index:6;pointer-events:none;overflow:visible;";
-      svg.appendChild(buildEdgeDefs(resolvedEdgeColor, resolvedTreeColor));
+      svg.appendChild(buildEdgeDefs(resolvedEdgeColor, resolvedTreeColor, resolvedMacroColor, resolvedBlockedColor));
 
       const labelsWrap = document.createElement("div");
       labelsWrap.style.cssText = "position:absolute;inset:0;z-index:8;pointer-events:none;";
       let hasLabels = false;
 
       for (const item of scene.edges) {
-        const strokeColor = item.isTree ? resolvedTreeColor : resolvedEdgeColor;
-        const markerEnd = item.isTree
+        const strokeColor = item.isMacro
           ? item.done
-            ? "url(#df-exp-tree-dot-done)"
-            : "url(#df-exp-tree-dot)"
-          : item.done
+            ? resolvedEdgeColor
+            : item.hasBlocked
+              ? resolvedBlockedColor
+              : resolvedMacroColor
+          : item.isTree
+            ? resolvedTreeColor
+            : resolvedEdgeColor;
+        const markerEnd = item.isMacro
+          ? item.done
             ? "url(#df-exp-arr-done)"
-            : "url(#df-exp-arr)";
+            : item.hasBlocked
+              ? "url(#df-exp-arr-blocked)"
+              : "url(#df-exp-arr-macro)"
+          : item.isTree
+            ? item.done
+              ? "url(#df-exp-tree-dot-done)"
+              : "url(#df-exp-tree-dot)"
+            : item.done
+              ? "url(#df-exp-arr-done)"
+              : "url(#df-exp-arr)";
+        const strokeWidth = item.isMacro
+          ? item.done
+            ? "1.6"
+            : String(Number(Math.min(3.4, 1.85 + Math.log2(Math.max(1, item.macroCount ?? 1)) * 0.7).toFixed(2)))
+          : item.isTree
+            ? "1.7"
+            : "1.55";
 
         const pathEl = createSvgEl("path", {
           d: item.path,
           fill: "none",
           stroke: strokeColor,
           "stroke-linecap": "round",
-          "stroke-width": item.isTree ? "1.7" : "1.55",
+          "stroke-width": strokeWidth,
           "marker-end": markerEnd,
         });
         if (item.done) {
@@ -363,18 +393,21 @@ export async function renderCanvasLayerPngBlob({
         } else {
           if (item.edge.dashed) pathEl.setAttribute("stroke-dasharray", "6 4");
           if (item.dimmed) pathEl.setAttribute("opacity", "0.14");
+          else if (item.isMacro) pathEl.setAttribute("opacity", item.hasBlocked ? "0.88" : "0.82");
         }
         svg.appendChild(pathEl);
 
         if (item.edge.label) {
           hasLabels = true;
           const wrap = document.createElement("div");
-          wrap.className = "df-edge-label-wrap";
+          wrap.className = item.isMacro
+            ? `df-edge-label-wrap df-macro-edge-badge-wrap${item.hasBlocked && !item.done ? " has-blocked" : ""}`
+            : "df-edge-label-wrap";
           wrap.style.left = `${item.mid.x}px`;
           wrap.style.top = `${item.mid.y}px`;
           wrap.style.opacity = item.dimmed ? "0.18" : "1";
           const lbl = document.createElement("span");
-          lbl.className = "df-edge-label";
+          lbl.className = item.isMacro ? "df-macro-edge-badge" : "df-edge-label";
           lbl.textContent = item.edge.label;
           wrap.appendChild(lbl);
           labelsWrap.appendChild(wrap);

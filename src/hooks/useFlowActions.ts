@@ -10,6 +10,7 @@ import {
   computeEnsureNodeVisibleViewport,
   createEmptyStageFrameInLayer,
   groupSelectedIntoStageFrame,
+  pruneStaleNodeCollapsed,
   refitStageFrames,
   resolveNodeFoldState,
   sanitizeLayerOwnership,
@@ -64,6 +65,7 @@ export function useFlowActions({
           );
           if (exact) {
             layer.edges = layer.edges.filter((e) => e.id !== exact.id);
+            pruneStaleNodeCollapsed(layer);
           } else {
             const fromNode = layer.nodes.find((n) => n.id === fromId);
             if (fromNode?.collapsed) unfoldNodeAndSeparate(layer, fromId, boxes);
@@ -109,6 +111,7 @@ export function useFlowActions({
       mutateBoard((prev) =>
         updateLayerAtPath(prev, path, (layer) => {
           layer.edges = layer.edges.filter((e) => e.id !== edgeId);
+          pruneStaleNodeCollapsed(layer);
         })
       );
     },
@@ -132,7 +135,10 @@ export function useFlowActions({
       mutateBoard((prev) =>
         updateLayerAtPath(prev, path, (layer) => {
           const edge = layer.edges.find((e) => e.id === edgeId);
-          if (edge) edge.dashed = !edge.dashed;
+          if (edge) {
+            edge.dashed = !edge.dashed;
+            pruneStaleNodeCollapsed(layer);
+          }
         })
       );
     },
@@ -303,6 +309,7 @@ export function useFlowActions({
             syncFrameMembershipForRect(layer, frameId, rect, boxes);
             syncNestedFrameParentForRect(layer, frameId, rect, boxes);
           }
+          pruneStaleNodeCollapsed(layer);
         })
       );
     },
@@ -316,6 +323,7 @@ export function useFlowActions({
         updateLayerAtPath(prev, path, (layer) => {
           syncNestedChildFramesForResizedParent(layer, frameId, rect, boxes);
           syncFrameMembershipForRect(layer, frameId, rect, boxes);
+          pruneStaleNodeCollapsed(layer);
         })
       );
     },
@@ -417,6 +425,7 @@ export function useFlowActions({
             layer.frames = layer.frames.filter((f) => f.id !== frameId);
           }
           sanitizeLayerOwnership(layer);
+          pruneStaleNodeCollapsed(layer);
         })
       );
       const cur = useWorkspaceUiStore.getState().selectedFrameIds;
@@ -440,6 +449,7 @@ export function useFlowActions({
             layer.frames = layer.frames.filter((f) => !delSet.has(f.id));
           }
           sanitizeLayerOwnership(layer);
+          pruneStaleNodeCollapsed(layer);
         })
       );
       useWorkspaceUiStore.getState().clearSelectedFrameIds();
@@ -448,27 +458,12 @@ export function useFlowActions({
   );
 
   return {
-    handleToggleEdge,
-    handleBendEdge,
-    handleResetEdgeBend,
-    handleUpdateEdgeLabel,
-    handleDeleteEdge,
-    handleToggleEdgeRouting,
-    handleToggleEdgeDashed,
-    handleSetShape,
-    handleCycleShape,
-    handleCycleShapeBatch,
-    handleGroupSelectedIntoFrame,
-    handleCreateEmptyFrame,
-    handleSetFrameTint,
-    handleToggleFramePinned,
-    handleToggleFrameCollapsed,
-    handleToggleNodeCollapsed,
-    handleMoveFrame,
-    handleResizeFrame,
-    handleFitFrameToContent,
-    handleRenameFrame,
-    handleDeleteFrame,
-    handleDeleteFramesBatch,
+    handleToggleEdge, handleBendEdge, handleResetEdgeBend, handleUpdateEdgeLabel,
+    handleDeleteEdge, handleToggleEdgeRouting, handleToggleEdgeDashed,
+    handleSetShape, handleCycleShape, handleCycleShapeBatch,
+    handleGroupSelectedIntoFrame, handleCreateEmptyFrame, handleSetFrameTint,
+    handleToggleFramePinned, handleToggleFrameCollapsed, handleToggleNodeCollapsed,
+    handleMoveFrame, handleResizeFrame, handleFitFrameToContent, handleRenameFrame,
+    handleDeleteFrame, handleDeleteFramesBatch,
   };
 }

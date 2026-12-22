@@ -329,6 +329,27 @@ export async function autoLayoutLayer(
     n.y = Math.round(pos.y + shiftY);
   }
 
+  // Translate folded hidden subtrees rigidly right after layout placement — BEFORE post-layout
+  // StageFrame/external collision clearance — because spatial separation moves folded subtrees
+  // together with their visible roots/frames (preventing double-shift).
+  if (foldedRootOrigins.size > 0) {
+    for (const [rootId, origPos] of foldedRootOrigins) {
+      const rootNode = allNodeMap.get(rootId);
+      const stats = nodeFold.statsByCollapsedId.get(rootId);
+      if (!rootNode || !stats) continue;
+      const dx = rootNode.x - origPos.x;
+      const dy = rootNode.y - origPos.y;
+      if (dx === 0 && dy === 0) continue;
+      for (const hid of stats.hiddenIds) {
+        const hn = allNodeMap.get(hid);
+        if (hn) {
+          hn.x = Math.round(hn.x + dx);
+          hn.y = Math.round(hn.y + dy);
+        }
+      }
+    }
+  }
+
   // Clear stale manual bends & explicit port locks only on edges inside the layout scope
   for (const e of layer.edges) {
     if (!scopeIdSet.has(e.from) || !scopeIdSet.has(e.to)) continue;
@@ -361,24 +382,6 @@ export async function autoLayoutLayer(
     measuredSizes,
     isPartial,
   });
-
-  if (foldedRootOrigins.size > 0) {
-    for (const [rootId, origPos] of foldedRootOrigins) {
-      const rootNode = allNodeMap.get(rootId);
-      const stats = nodeFold.statsByCollapsedId.get(rootId);
-      if (!rootNode || !stats) continue;
-      const dx = rootNode.x - origPos.x;
-      const dy = rootNode.y - origPos.y;
-      if (dx === 0 && dy === 0) continue;
-      for (const hid of stats.hiddenIds) {
-        const hn = allNodeMap.get(hid);
-        if (hn) {
-          hn.x = Math.round(hn.x + dx);
-          hn.y = Math.round(hn.y + dy);
-        }
-      }
-    }
-  }
 
   return true;
 }

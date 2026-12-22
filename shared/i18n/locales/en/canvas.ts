@@ -206,6 +206,7 @@ export const enCanvas = {
   "mobile.sheetDue": "Due",
   "mobile.sheetFold": "Collapse branch",
   "mobile.sheetUnfold": "Expand branch",
+  "mobile.sheetMore": "More actions",
   "mobile.sheetToggleShape": "Cycle card shape",
   "mobile.sheetDeleteCard": "Delete card",
   "mobile.sheetDeselect": "Deselect",

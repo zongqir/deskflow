@@ -18,8 +18,10 @@ import {
   expandStageFramesAndSeparate,
   expandStageFramesToFit,
   findFrameContainingPoint,
+  getFoldedSubtreeIdsForNodes,
   getStageFramePadTop,
   placeQuickAddCardInLayer,
+  pruneStaleNodeCollapsed,
   resolveCardBox,
   resolveGrowthCollisions,
   resolveLayerChain,
@@ -373,6 +375,7 @@ export function useCardActions({
       mutateBoard((prev) =>
         updateLayerAtPath(prev, path, (layer) => {
           deposited = applyCommittedNodeMoves(layer, positions, frameAssignments, boxes, t("common.stage"));
+          pruneStaleNodeCollapsed(layer);
           expandStageFramesAndSeparate(layer, boxes);
         })
       );
@@ -412,17 +415,30 @@ export function useCardActions({
       let firstTitle = "";
       const curBoard = boardRef.current;
       if (curBoard) {
-        const chain = resolveLayerChain(curBoard, path);
-        const curNodes = chain[chain.length - 1]?.layer.nodes ?? [];
-        const targets = curNodes.filter((n) => kill.has(n.id));
-        firstTitle = targets[0]?.title || "";
-        for (const t of targets) descendantCount += countDescendantCards(t);
+        const curLayer = resolveLayerChain(curBoard, path).at(-1)?.layer;
+        if (curLayer) {
+          for (const hiddenIds of getFoldedSubtreeIdsForNodes(curLayer, kill).values()) {
+            for (const hid of hiddenIds) {
+              if (!kill.has(hid)) {
+                kill.add(hid);
+                descendantCount += 1;
+              }
+            }
+          }
+          const targets = curLayer.nodes.filter((n) => kill.has(n.id));
+          firstTitle = curLayer.nodes.find((n) => n.id === ids[0])?.title || targets[0]?.title || "";
+          for (const target of targets) descendantCount += countDescendantCards(target);
+        }
       }
 
       const boxes = measureCurrentLayerBoxes();
       mutateBoard((prev) =>
         updateLayerAtPath(prev, path, (layer) => {
-          deleteNodesPreservingTrees(layer, kill, boxes);
+          const effectiveKill = new Set(kill);
+          for (const hiddenIds of getFoldedSubtreeIdsForNodes(layer, effectiveKill).values()) {
+            for (const hid of hiddenIds) effectiveKill.add(hid);
+          }
+          deleteNodesPreservingTrees(layer, effectiveKill, boxes);
         })
       );
       const ui = useWorkspaceUiStore.getState();

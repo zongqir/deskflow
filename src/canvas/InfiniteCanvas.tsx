@@ -236,45 +236,38 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
     for (const n of layer.nodes) if (n.portal) m.set(n.id, resolvePortalView(n.portal, boards, portalRelations));
     return m;
   }, [boards, layer.nodes, portalRelations]);
-  const semantic = useCanvasSemanticZoom({
-    layer, nodeMap, visibleEdges, resolvedRects: resolved.rects, resolvedFrameRects: resolved.frameRects,
-    viewport, stageSize, editingId, spotlightChain, isMobile, onSelectClear: clearSelection, worldNodeHalfSizes: vpGestures.worldNodeHalfSizes,
-  });
-  lodFlagsProxyRef.current = semantic.lodFlagsRef.current;
-  onLodChangeRef.current = semantic.setZoomLod;
-  const handleFocusStageFrame = useMemo(
-    () => semantic.createFocusFrameHandler(liveVp.animateViewportTo),
-    [liveVp.animateViewportTo, semantic]
-  );
-
+  const frameById = useMemo(() => buildFrameMap(layer.frames), [layer.frames]);
   const rawOrbPeekKind = useUiTransientStore((s) => s.orbPeekKind);
   const kbLinkSourceId = useUiTransientStore((s) => s.kbLinkSourceId);
   const kbLinkTargetId = useUiTransientStore((s) => s.kbLinkTargetId);
   const effectiveLiveLink =
     ef.liveLink ??
     (kbLinkSourceId && kbLinkTargetId
-      ? {
-          fromId: kbLinkSourceId,
-          side: "right" as const,
-          toScreen: { x: 0, y: 0 },
-          hoveredId: kbLinkTargetId,
-          hoveredSide: null,
-          spawnReady: false,
-        }
+      ? { fromId: kbLinkSourceId, side: "right" as const, toScreen: { x: 0, y: 0 }, hoveredId: kbLinkTargetId, hoveredSide: null, spawnReady: false }
       : null);
   const orbPeekEligible =
-    !isMobile &&
-    !activeOrb &&
-    selectedIds.size === 0 &&
-    !editingId &&
-    !spotlightChain &&
-    nodeDrag.draggingNodeIds.size === 0 &&
-    !ef.draggingFrameId &&
-    !ef.draggingEdgeId &&
-    !ef.liveLink;
+    !isMobile && !activeOrb && selectedIds.size === 0 && !editingId && !spotlightChain &&
+    nodeDrag.draggingNodeIds.size === 0 && !ef.draggingFrameId && !ef.draggingEdgeId && !ef.liveLink;
   const orbPeekMatchIds = useMemo(
-    () => (orbPeekEligible ? resolveOrbPeekMatchIds(layer.nodes, rawOrbPeekKind) : null),
-    [layer.nodes, orbPeekEligible, rawOrbPeekKind]
+    () =>
+      orbPeekEligible
+        ? resolveOrbPeekMatchIds(layer.nodes, rawOrbPeekKind, {
+            frameById,
+            foldedRootByHiddenId: nodeFold.foldedRootByHiddenId,
+          })
+        : null,
+    [frameById, layer.nodes, nodeFold.foldedRootByHiddenId, orbPeekEligible, rawOrbPeekKind]
+  );
+  const semantic = useCanvasSemanticZoom({
+    layer, nodeMap, visibleEdges, resolvedRects: resolved.rects, resolvedFrameRects: resolved.frameRects,
+    viewport, stageSize, editingId, spotlightChain, focusOnly, canvasLens, layerTopology,
+    orbPeekMatchIds, nodeFold, isMobile, onSelectClear: clearSelection, worldNodeHalfSizes: vpGestures.worldNodeHalfSizes,
+  });
+  lodFlagsProxyRef.current = semantic.lodFlagsRef.current;
+  onLodChangeRef.current = semantic.setZoomLod;
+  const handleFocusStageFrame = useMemo(
+    () => semantic.createFocusFrameHandler(liveVp.animateViewportTo),
+    [liveVp.animateViewportTo, semantic]
   );
 
   const renderedEdges = useMemo(
@@ -284,10 +277,10 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
         stageSize, worldNodeHalfSizes: vpGestures.worldNodeHalfSizes, zoomLod: semantic.zoomLod,
         dragPositions: null, frameMovePreview: null,
         bendPreview: ef.bendPreview, parallelSpreadMap, focusOnly, canvasLens, layerTopology, spotlightChain,
-        orbPeekMatchIds,
+        orbPeekMatchIds, statsByCollapsedId: nodeFold.statsByCollapsedId,
       }),
     [
-      canvasLens, ef.bendPreview, focusOnly, layer, layerTopology,
+      canvasLens, ef.bendPreview, focusOnly, layer, layerTopology, nodeFold.statsByCollapsedId,
       nodeMap, orbPeekMatchIds, parallelSpreadMap, resolved.rects, semantic.filteredDetailEdges, semantic.zoomLod,
       spotlightChain, stageSize, viewport, vpGestures.worldNodeHalfSizes,
     ]
@@ -415,7 +408,14 @@ export const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
               dimmed={
                 orbPeekMatchIds
                   ? !orbPeekMatchIds.has(node.id)
-                  : !isNodeVisibleInFocus(node, focusOnly, spotlightChain, canvasLens, layerTopology)
+                  : !isNodeVisibleInFocus(
+                      node,
+                      focusOnly,
+                      spotlightChain,
+                      canvasLens,
+                      layerTopology,
+                      nodeFold.statsByCollapsedId.get(node.id)
+                    )
               }
               topologyInfo={layerTopology?.byId.get(node.id) ?? null}
               showFrontierGate={canvasLens === "frontier" && !spotlightChain}

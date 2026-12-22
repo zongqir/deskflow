@@ -2,6 +2,19 @@ import type { CanvasLayer, CardNode } from "../../shared/types.js";
 import { isDeadlineUrgent } from "../../shared/deadline.js";
 import { estimateCardBox } from "./cardBox.js";
 
+export interface FoldedSideBadge {
+  side: "left" | "right";
+  total: number;
+  done: number;
+  active: number;
+  core: number;
+  waiting: number;
+  fuzzy: number;
+  urgent: number;
+  allDone: boolean;
+  hiddenIds: string[];
+}
+
 export interface FoldedBranchStats {
   rootId: string;
   total: number;
@@ -13,6 +26,8 @@ export interface FoldedBranchStats {
   urgent: number;
   allDone: boolean;
   badgeSide: "left" | "right";
+  isBilateral: boolean;
+  sides: FoldedSideBadge[];
   hiddenIds: string[];
 }
 
@@ -30,19 +45,22 @@ export const EMPTY_NODE_FOLD_STATE: NodeFoldState = {
 
 interface SolidAdjacency {
   nodeById: Map<string, CardNode>;
+  orderById: Map<string, number>;
   solidOutSameFrame: Map<string, string[]>;
   solidInAll: Map<string, string[]>;
 }
 
 function buildSolidAdjacency(layer: CanvasLayer): SolidAdjacency {
   const nodeById = new Map<string, CardNode>();
+  const orderById = new Map<string, number>();
   const solidOutSameFrame = new Map<string, string[]>();
   const solidInAll = new Map<string, string[]>();
-  for (const n of layer.nodes) {
+  layer.nodes.forEach((n, idx) => {
     nodeById.set(n.id, n);
+    orderById.set(n.id, idx);
     solidOutSameFrame.set(n.id, []);
     solidInAll.set(n.id, []);
-  }
+  });
 
   const seenSolidPair = new Set<string>();
   for (const e of layer.edges) {
@@ -60,17 +78,41 @@ function buildSolidAdjacency(layer: CanvasLayer): SolidAdjacency {
     }
   }
 
-  return { nodeById, solidOutSameFrame, solidInAll };
+  return { nodeById, orderById, solidOutSameFrame, solidInAll };
+}
+
+/** Pick deterministic canonical root of a pure source-less SCC (leftmost column ±12px, then topmost, then order). */
+function pickCanonicalCycleOrigin(sccIds: ReadonlySet<string>, adj: SolidAdjacency): string | null {
+  let minX = Infinity;
+  for (const id of sccIds) {
+    const n = adj.nodeById.get(id);
+    if (n && n.x < minX) minX = n.x;
+  }
+  if (!Number.isFinite(minX)) return null;
+  let bestId: string | null = null;
+  let bestNode: CardNode | null = null;
+  let bestOrder = Infinity;
+  for (const id of sccIds) {
+    const n = adj.nodeById.get(id);
+    if (!n || n.x > minX + 12) continue;
+    const ord = adj.orderById.get(id) ?? Infinity;
+    const better =
+      !bestNode ||
+      n.y < bestNode.y ||
+      (n.y === bestNode.y && (n.x < bestNode.x || (n.x === bestNode.x && ord < bestOrder)));
+    if (better) {
+      bestId = id;
+      bestNode = n;
+      bestOrder = ord;
+    }
+  }
+  return bestId;
 }
 
 /**
- * Compute exclusive same-frame solid downstream descendants dominated by `rootId`:
- * - Follows only solid edges (`!edge.dashed`) that stay within `rootId`'s `frameId` scope
- *   (cross-frame edges stop at the frame boundary and render as proxy edges when folded).
- * - Excludes any node reachable from an external solid feeder outside `{rootId} U Reach(rootId)`
- *   (preserving multi-parent DAG diamond joins and their downstream chains).
- * - Protects strict ancestors reached via a cycle back-edge (`P -> rootId -> ... -> P`, dist >= 2)
- *   so folding a child inside a loop never swallows its own upstream parent or sibling branches.
+ * Compute exclusive same-frame solid downstream descendants dominated by `rootId`.
+ * Stops at frame boundaries, excludes multi-parent external feeders, and protects the canonical
+ * spatial origin of any source-less SCC so folding inside 2/3/N-cycles never swallows ancestors.
  */
 function computeExclusiveDescendantsFromAdj(
   rootId: string,
@@ -91,10 +133,10 @@ function computeExclusiveDescendantsFromAdj(
   }
   while (queue.length > 0) {
     const cur = queue.shift()!;
-    const curDist = dist.get(cur)!;
+    const nextDist = dist.get(cur)! + 1;
     for (const nextId of solidOutSameFrame.get(cur) ?? []) {
       if (nextId === rootId || dist.has(nextId)) continue;
-      dist.set(nextId, curDist + 1);
+      dist.set(nextId, nextDist);
       reachOrder.push(nextId);
       queue.push(nextId);
     }
@@ -104,51 +146,41 @@ function computeExclusiveDescendantsFromAdj(
   const kept = new Set<string>();
   const keptQueue: string[] = [];
   const markKept = (id: string) => {
-    if (kept.has(id)) return;
-    kept.add(id);
-    keptQueue.push(id);
+    if (!kept.has(id)) { kept.add(id); keptQueue.push(id); }
   };
-
-  // Protect all strict upstream cycle-return ancestors (dist >= 2) reachable backward from rootId
-  // while stopping at direct children (dist === 1) so 2-cycles remain foldable and subtree-only loops stay enclosed.
-  const ancVisited = new Set<string>([rootId]);
-  const ancQueue: string[] = [rootId];
-  while (ancQueue.length > 0) {
-    const cur = ancQueue.shift()!;
-    for (const prev of solidInAll.get(cur) ?? []) {
-      if (ancVisited.has(prev)) continue;
-      ancVisited.add(prev);
-      if ((dist.get(prev) ?? 0) >= 2) {
-        markKept(prev);
-        ancQueue.push(prev);
-      }
-    }
-  }
 
   for (const v of reachOrder) {
     if (kept.has(v)) continue;
-    for (const w of solidInAll.get(v) ?? []) {
-      if (w !== rootId && !dist.has(w)) {
-        markKept(v);
-        break;
-      }
+    if ((solidInAll.get(v) ?? []).some((w) => w !== rootId && !dist.has(w))) markKept(v);
+  }
+
+  // Same-frame SCC containing rootId (nodes in Reach(rootId) able to reach rootId backward).
+  const scc = new Set<string>([rootId]);
+  const sccQueue: string[] = [rootId];
+  while (sccQueue.length > 0) {
+    const cur = sccQueue.shift()!;
+    for (const prev of solidInAll.get(cur) ?? []) {
+      if (!scc.has(prev) && dist.has(prev)) { scc.add(prev); sccQueue.push(prev); }
+    }
+  }
+  if (scc.size >= 2) {
+    const hasExternalFeeder = Array.from(scc).some((u) =>
+      (solidInAll.get(u) ?? []).some((w) => !scc.has(w))
+    );
+    if (!hasExternalFeeder) {
+      const origin = pickCanonicalCycleOrigin(scc, adj);
+      if (origin && origin !== rootId && dist.has(origin)) markKept(origin);
     }
   }
 
   while (keptQueue.length > 0) {
     const cur = keptQueue.shift()!;
     for (const nextId of solidOutSameFrame.get(cur) ?? []) {
-      if (dist.has(nextId) && !kept.has(nextId)) {
-        markKept(nextId);
-      }
+      if (dist.has(nextId) && !kept.has(nextId)) markKept(nextId);
     }
   }
 
-  const hidden = new Set<string>();
-  for (const v of reachOrder) {
-    if (!kept.has(v)) hidden.add(v);
-  }
-  return hidden;
+  return new Set(reachOrder.filter((v) => !kept.has(v)));
 }
 
 /** Compute exclusive foldable descendant node IDs for a single candidate card. */
@@ -167,42 +199,30 @@ export function canNodeFoldBranch(layer: CanvasLayer, nodeId: string): boolean {
   return computeExclusiveFoldableDescendants(layer, nodeId).size > 0;
 }
 
-function resolveBadgeSide(
-  root: CardNode,
-  directChildIds: readonly string[],
-  hidden: ReadonlySet<string>,
-  nodeById: ReadonlyMap<string, CardNode>
-): "left" | "right" {
-  const rootCx = root.x + estimateCardBox(root).w / 2;
-  let leftCount = 0;
-  let rightCount = 0;
-  for (const cid of directChildIds) {
-    if (!hidden.has(cid)) continue;
-    const child = nodeById.get(cid);
-    if (!child) continue;
-    const childCx = child.x + estimateCardBox(child).w / 2;
-    if (childCx < rootCx - 12) leftCount += 1;
-    else rightCount += 1;
+/** Clear stale `collapsed: true` flags on cards that no longer have exclusive solid descendants. */
+export function pruneStaleNodeCollapsed(layer: CanvasLayer): boolean {
+  if (!layer.nodes.some((n) => n.collapsed)) return false;
+  const adj = buildSolidAdjacency(layer);
+  let changed = false;
+  for (const n of layer.nodes) {
+    if (!n.collapsed) continue;
+    if (computeExclusiveDescendantsFromAdj(n.id, adj).size === 0) {
+      delete n.collapsed;
+      changed = true;
+    }
   }
-  return leftCount > 0 && rightCount === 0 ? "left" : "right";
+  return changed;
 }
 
-function buildBranchStats(
-  root: CardNode,
-  hidden: ReadonlySet<string>,
-  directChildIds: readonly string[],
+function summarizeHiddenSubset(
+  side: "left" | "right",
+  ids: Iterable<string>,
   nodeById: ReadonlyMap<string, CardNode>,
   now: Date
-): FoldedBranchStats {
-  let done = 0;
-  let active = 0;
-  let core = 0;
-  let waiting = 0;
-  let fuzzy = 0;
-  let urgent = 0;
+): FoldedSideBadge {
+  let done = 0, active = 0, core = 0, waiting = 0, fuzzy = 0, urgent = 0;
   const hiddenIds: string[] = [];
-
-  for (const hid of hidden) {
+  for (const hid of ids) {
     const n = nodeById.get(hid);
     if (!n) continue;
     hiddenIds.push(hid);
@@ -216,19 +236,105 @@ function buildBranchStats(
       if (isDeadlineUrgent(n.deadline, now)) urgent += 1;
     }
   }
+  return {
+    side, total: hiddenIds.length, done, active, core, waiting, fuzzy, urgent,
+    allDone: hiddenIds.length > 0 && done === hiddenIds.length,
+    hiddenIds,
+  };
+}
+
+function bfsSideDistances(
+  seeds: readonly string[],
+  hidden: ReadonlySet<string>,
+  solidOutSameFrame: ReadonlyMap<string, string[]>
+): Map<string, number> {
+  const dist = new Map<string, number>();
+  const q: string[] = [];
+  for (const s of seeds) {
+    if (!hidden.has(s) || dist.has(s)) continue;
+    dist.set(s, 0);
+    q.push(s);
+  }
+  while (q.length > 0) {
+    const cur = q.shift()!;
+    const d = dist.get(cur)!;
+    for (const next of solidOutSameFrame.get(cur) ?? []) {
+      if (!hidden.has(next) || dist.has(next)) continue;
+      dist.set(next, d + 1);
+      q.push(next);
+    }
+  }
+  return dist;
+}
+
+function buildBranchStats(
+  root: CardNode,
+  hidden: ReadonlySet<string>,
+  directChildIds: readonly string[],
+  adj: SolidAdjacency,
+  now: Date
+): FoldedBranchStats {
+  const rootCx = root.x + estimateCardBox(root).w / 2;
+  const leftSeeds: string[] = [];
+  const rightSeeds: string[] = [];
+  for (const cid of directChildIds) {
+    if (!hidden.has(cid)) continue;
+    const child = adj.nodeById.get(cid);
+    if (!child) continue;
+    const childCx = child.x + estimateCardBox(child).w / 2;
+    if (childCx < rootCx - 12) leftSeeds.push(cid);
+    else rightSeeds.push(cid);
+  }
+
+  const isBilateral = leftSeeds.length > 0 && rightSeeds.length > 0;
+  const badgeSide: "left" | "right" = leftSeeds.length > 0 && rightSeeds.length === 0 ? "left" : "right";
+  const all = summarizeHiddenSubset(badgeSide, hidden, adj.nodeById, now);
+
+  let sides: FoldedSideBadge[];
+  if (!isBilateral) {
+    sides = [all];
+  } else {
+    const leftDist = bfsSideDistances(leftSeeds, hidden, adj.solidOutSameFrame);
+    const rightDist = bfsSideDistances(rightSeeds, hidden, adj.solidOutSameFrame);
+    const leftIds: string[] = [];
+    const rightIds: string[] = [];
+    for (const hid of all.hiddenIds) {
+      const ld = leftDist.get(hid);
+      const rd = rightDist.get(hid);
+      if (ld !== undefined && rd === undefined) {
+        leftIds.push(hid);
+      } else if (rd !== undefined && ld === undefined) {
+        rightIds.push(hid);
+      } else if (ld !== undefined && rd !== undefined && ld !== rd) {
+        if (ld < rd) leftIds.push(hid);
+        else rightIds.push(hid);
+      } else {
+        const hn = adj.nodeById.get(hid);
+        const cx = hn ? hn.x + estimateCardBox(hn).w / 2 : rootCx;
+        if (cx < rootCx - 12) leftIds.push(hid);
+        else rightIds.push(hid);
+      }
+    }
+    sides = [];
+    if (leftIds.length > 0) sides.push(summarizeHiddenSubset("left", leftIds, adj.nodeById, now));
+    if (rightIds.length > 0) sides.push(summarizeHiddenSubset("right", rightIds, adj.nodeById, now));
+    if (sides.length === 0) sides = [all];
+  }
 
   return {
     rootId: root.id,
-    total: hiddenIds.length,
-    done,
-    active,
-    core,
-    waiting,
-    fuzzy,
-    urgent,
-    allDone: hiddenIds.length > 0 && done === hiddenIds.length,
-    badgeSide: resolveBadgeSide(root, directChildIds, hidden, nodeById),
-    hiddenIds,
+    total: all.total,
+    done: all.done,
+    active: all.active,
+    core: all.core,
+    waiting: all.waiting,
+    fuzzy: all.fuzzy,
+    urgent: all.urgent,
+    allDone: all.allDone,
+    badgeSide,
+    isBilateral: sides.length === 2,
+    sides,
+    hiddenIds: all.hiddenIds,
   };
 }
 
@@ -297,7 +403,7 @@ export function resolveNodeFoldState(
         root,
         effectiveHidden,
         adj.solidOutSameFrame.get(rootId) ?? [],
-        adj.nodeById,
+        adj,
         now
       )
     );
