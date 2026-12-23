@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { reconcileEdgeOverridesAfterLayout } from "../src/domain/layoutAnchoring.js";
 import {
   classifyStagePointerDown,
   classifyWheelInput,
@@ -488,9 +489,9 @@ describe("branch balancing & auto-layout", () => {
     await autoLayoutLayer(convLayer);
     const byC = new Map(convLayer.nodes.map((n) => [n.id, n]));
     expect(byC.get("A")!.y).toBeLessThan(byC.get("B")!.y);
-    // Stale manual port locks cleared after layout
-    expect(convLayer.edges[0].fromSide).toBeUndefined();
-    expect(convLayer.edges[0].toSide).toBeUndefined();
+    // Consistent manual port locks preserved when relative flow orientation holds
+    expect(convLayer.edges[0].fromSide).toBe("bottom");
+    expect(convLayer.edges[0].toSide).toBe("top");
 
     // 2. Direct children of root R must stay in column 1 (never jump into grandchild column 2)
     const dagLayer = {
@@ -598,7 +599,7 @@ describe("branch balancing & auto-layout", () => {
     expect(layer.edges.find((e) => e.id === "e-cross")?.bend).toEqual({ x: 8, y: 15 });
     expect(layer.frames[0]).toEqual({ id: "f-keep", title: "外部框", x: -500, y: -160, w: 360, h: 180 });
 
-    // Internal selected edges cleared stale bend/port locks
+    // Internal selected edge cleared stale bend and bottom lock invalidated by flattening dy: 5 -> 0
     const es1 = layer.edges.find((e) => e.id === "e-s1")!;
     expect(es1.bend).toBeUndefined();
     expect(es1.fromSide).toBeUndefined();
@@ -2080,5 +2081,146 @@ describe("branchLayout gap invariants (Tab & Shift+Tab)", () => {
       expect(Number(startM[2])).toBeCloseTo(215 * scale, 1); // exits RIGHT border (same Y as center), NOT top!
       expect(Number(endM[2])).toBeCloseTo(-770 * scale, 1);  // lands on LEFT border (same Y as center), NOT bottom!
     }
+  });
+
+  it("preserves valid manual port locks and unchanged bends across autoLayoutLayer while clearing stale ones", async () => {
+    const mk = (id: string, title: string, x: number, y: number): CardNode => ({
+      id,
+      title,
+      html: `<p>${title}</p>`,
+      x,
+      y,
+      weight: "normal",
+      flow: "none",
+      done: false,
+      children: { nodes: [], edges: [] },
+    });
+
+    // 1. Converging graph mirroring the right-bypass case: idempotent re-layout must keep toSide='right' and bend
+    const bypassLayer: CanvasLayer = {
+      nodes: [
+        mk("root", "人力关键事项", 0, 260),
+        mk("ys", "延顺", 180, 120),
+        mk("yf", "杨帆", 180, 420),
+        mk("req", "资产发现需求设计", 340, 420),
+        mk("design", "资产发现设计", 560, 160),
+      ],
+      edges: [
+        { id: "e-root-ys", from: "root", to: "ys" },
+        { id: "e-root-yf", from: "root", to: "yf" },
+        { id: "e-ys-design", from: "ys", to: "design" },
+        { id: "e-yf-req", from: "yf", to: "req" },
+        { id: "e-req-design", from: "req", to: "design", fromSide: "right", toSide: "right" },
+      ],
+    };
+    expect(await autoLayoutLayer(bypassLayer)).toBe(true);
+    // Re-apply user's manual right bypass and unchanged bend, then re-run autoLayout
+    const bypassEdge = bypassLayer.edges.find((e) => e.id === "e-req-design")!;
+    bypassEdge.fromSide = "right";
+    bypassEdge.toSide = "right";
+    bypassEdge.bend = { x: 40, y: 0 };
+    expect(await autoLayoutLayer(bypassLayer)).toBe(true);
+    expect(bypassEdge.fromSide).toBe("right");
+    expect(bypassEdge.toSide).toBe("right");
+    expect(bypassEdge.bend).toEqual({ x: 40, y: 0 });
+
+    // Half-locked toSide='right' (fromSide omitted) also survives idempotent re-layout
+    delete bypassEdge.fromSide;
+    expect(await autoLayoutLayer(bypassLayer)).toBe(true);
+    expect(bypassEdge.fromSide).toBeUndefined();
+    expect(bypassEdge.toSide).toBe("right");
+
+    // 2. Vertical stack (bottom->top) rotated horizontally by autoLayout must clear stale vertical port locks
+    const rotLayer: CanvasLayer = {
+      nodes: [mk("p", "父节点", 100, 0), mk("c", "子节点", 100, 160)],
+      edges: [{ id: "e-pc", from: "p", to: "c", fromSide: "bottom", toSide: "top", bend: { x: 18, y: 0 } }],
+    };
+    expect(await autoLayoutLayer(rotLayer)).toBe(true);
+    const pNode = rotLayer.nodes.find((n) => n.id === "p")!;
+    const cNode = rotLayer.nodes.find((n) => n.id === "c")!;
+    expect(pNode.x).toBeLessThan(cNode.x);
+    expect(rotLayer.edges[0].fromSide).toBeUndefined();
+    expect(rotLayer.edges[0].toSide).toBeUndefined();
+    expect(rotLayer.edges[0].bend).toBeUndefined();
+
+    // 3. Direct reconciliation invariants: swap, vertical flip, same-side orthogonal arch jitter, rigid bend shift
+    const runReconcile = (
+      before: [number, number],
+      after: [number, number],
+      edgePatch: Partial<CanvasLayer["edges"][number]>
+    ) => {
+      const a = mk("a", "节点A", 0, 0);
+      const bBefore = mk("b", "节点B", before[0], before[1]);
+      const bAfter = mk("b", "节点B", after[0], after[1]);
+      const sa = estimateCardBox(a);
+      const sb = estimateCardBox(bBefore);
+      const sizeOf = (id: string) => (id === "a" ? sa : sb);
+      const beforeCenters = new Map([
+        ["a", { cx: a.x + sa.w / 2, cy: a.y + sa.h / 2, hw: sa.w / 2, hh: sa.h / 2 }],
+        ["b", { cx: bBefore.x + sb.w / 2, cy: bBefore.y + sb.h / 2, hw: sb.w / 2, hh: sb.h / 2 }],
+      ]);
+      const afterNodes = new Map([
+        ["a", a],
+        ["b", bAfter],
+      ]);
+      const edge: CanvasLayer["edges"][number] = { id: "e", from: "a", to: "b", ...edgePatch };
+      reconcileEdgeOverridesAfterLayout([edge], new Set(["a", "b"]), beforeCenters, afterNodes, sizeOf);
+      return edge;
+    };
+
+    // Rigid shift keeps bend + right bypass; non-rigid horizontal shift clears bend but keeps right bypass
+    const shifted = runReconcile([220, -260], [280, -200], { fromSide: "right", toSide: "right", bend: { x: 24, y: 0 } });
+    expect(shifted.fromSide).toBe("right");
+    expect(shifted.toSide).toBe("right");
+    expect(shifted.bend).toBeUndefined();
+
+    const rigid = (() => {
+      const a = mk("a", "节点A", 40, 80);
+      const b = mk("b", "节点B", 260, -180);
+      const sa = estimateCardBox(a);
+      const sb = estimateCardBox(b);
+      const beforeCenters = new Map([
+        ["a", { cx: sa.w / 2, cy: sa.h / 2, hw: sa.w / 2, hh: sa.h / 2 }],
+        ["b", { cx: 220 + sb.w / 2, cy: -260 + sb.h / 2, hw: sb.w / 2, hh: sb.h / 2 }],
+      ]);
+      const edge: CanvasLayer["edges"][number] = {
+        id: "e",
+        from: "a",
+        to: "b",
+        fromSide: "right",
+        toSide: "right",
+        bend: { x: 24, y: -12 },
+      };
+      reconcileEdgeOverridesAfterLayout(
+        [edge],
+        new Set(["a", "b"]),
+        beforeCenters,
+        new Map([["a", a], ["b", b]]),
+        (id) => (id === "a" ? sa : sb)
+      );
+      return edge;
+    })();
+    expect(rigid.bend).toEqual({ x: 24, y: -12 });
+    expect(rigid.fromSide).toBe("right");
+    expect(rigid.toSide).toBe("right");
+
+    // Horizontal swap clears right->right bypass (no orphan toSide left behind)
+    const swapped = runReconcile([220, -120], [-220, -120], { fromSide: "right", toSide: "right" });
+    expect(swapped.fromSide).toBeUndefined();
+    expect(swapped.toSide).toBeUndefined();
+
+    // Vertical flip on horizontal pair clears bottom->top
+    const flippedVert = runReconcile([220, 90], [220, -90], { fromSide: "bottom", toSide: "top" });
+    expect(flippedVert.fromSide).toBeUndefined();
+    expect(flippedVert.toSide).toBeUndefined();
+
+    // Same-side orthogonal arches tolerate small jitter orthogonal to flow axis
+    const topArch = runReconcile([220, -6], [220, 6], { fromSide: "top", toSide: "top" });
+    expect(topArch.fromSide).toBe("top");
+    expect(topArch.toSide).toBe("top");
+
+    const rightArch = runReconcile([-6, 160], [6, 160], { fromSide: "right", toSide: "right" });
+    expect(rightArch.fromSide).toBe("right");
+    expect(rightArch.toSide).toBe("right");
   });
 });

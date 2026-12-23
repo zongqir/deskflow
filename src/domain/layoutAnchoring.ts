@@ -1,4 +1,4 @@
-import type { CanvasLayer, CardNode } from "../../shared/types.js";
+import type { CanvasLayer, CardNode, PortSide } from "../../shared/types.js";
 import {
   STAGE_FRAME_PAD_BOTTOM,
   STAGE_FRAME_PAD_TOP,
@@ -20,8 +20,114 @@ import {
   findCollidingFrameBodyIds,
   resolveSpatialBodyCollisions,
 } from "./spatialSeparation.js";
+import { resolveAutoEdgePorts } from "./edgeRouting.js";
+import { SIDE_NORMALS } from "./orthoRouter.js";
 import { resolvePinnedFrameCollisions } from "./pinnedFrameLayout.js";
 import { resolveSubsetExternalCollisions } from "./treeCollision.js";
+
+export interface NodeCenterSnapshot {
+  cx: number;
+  cy: number;
+  hw: number;
+  hh: number;
+}
+
+function portFacingDot(side: PortSide, dx: number, dy: number, isTarget: boolean): number {
+  const n = SIDE_NORMALS[side];
+  const sign = isTarget ? -1 : 1;
+  return sign * (dx * n.x + dy * n.y);
+}
+
+/**
+ * Reconcile manual edge bends & explicit port locks after layout positions settle:
+ * - Preserves `bend` when relative endpoint delta `(dx, dy)` is unchanged (no-op or rigid shift).
+ * - Preserves `fromSide`/`toSide` unless layout changes the edge's auto flow orientation
+ *   (axis rotation or endpoint swap) or flips a port that previously faced toward its counterpart
+ *   (exempting same-side arches orthogonal to the active flow axis).
+ */
+export function reconcileEdgeOverridesAfterLayout(
+  edges: CanvasLayer["edges"],
+  scopeIdSet: ReadonlySet<string>,
+  beforeCenters: ReadonlyMap<string, NodeCenterSnapshot>,
+  afterNodes: ReadonlyMap<string, CardNode>,
+  sizeOf: (id: string) => CardBoxSize
+): void {
+  for (const e of edges) {
+    if (!scopeIdSet.has(e.from) || !scopeIdSet.has(e.to)) continue;
+    const beforeA = beforeCenters.get(e.from);
+    const beforeB = beforeCenters.get(e.to);
+    const afterA = afterNodes.get(e.from);
+    const afterB = afterNodes.get(e.to);
+    if (!beforeA || !beforeB || !afterA || !afterB) continue;
+
+    const sa = sizeOf(e.from);
+    const sb = sizeOf(e.to);
+    const oldDx = beforeB.cx - beforeA.cx;
+    const oldDy = beforeB.cy - beforeA.cy;
+    const newDx = afterB.x + sb.w / 2 - (afterA.x + sa.w / 2);
+    const newDy = afterB.y + sb.h / 2 - (afterA.y + sa.h / 2);
+
+    if (e.bend && (Math.abs(newDx - oldDx) > 0.5 || Math.abs(newDy - oldDy) > 0.5)) {
+      delete e.bend;
+    }
+
+    if (!e.fromSide && !e.toSide) continue;
+
+    const oldAuto = resolveAutoEdgePorts(
+      oldDx,
+      oldDy,
+      beforeA.hw,
+      beforeA.hh,
+      beforeB.hw,
+      beforeB.hh,
+      undefined,
+      undefined,
+      1
+    );
+    const newAuto = resolveAutoEdgePorts(
+      newDx,
+      newDy,
+      sa.w / 2,
+      sa.h / 2,
+      sb.w / 2,
+      sb.h / 2,
+      undefined,
+      undefined,
+      1
+    );
+
+    let stale = oldAuto.from !== newAuto.from || oldAuto.to !== newAuto.to;
+    if (!stale) {
+      const sameSideOrthogonalArch =
+        e.fromSide !== undefined &&
+        e.fromSide === e.toSide &&
+        (newAuto.horizontalFlow
+          ? e.fromSide === "top" || e.fromSide === "bottom"
+          : e.fromSide === "left" || e.fromSide === "right");
+      if (!sameSideOrthogonalArch) {
+        if (
+          e.fromSide &&
+          portFacingDot(e.fromSide, oldDx, oldDy, false) > 0 &&
+          portFacingDot(e.fromSide, newDx, newDy, false) <= 0
+        ) {
+          stale = true;
+        }
+        if (
+          e.toSide &&
+          portFacingDot(e.toSide, oldDx, oldDy, true) > 0 &&
+          portFacingDot(e.toSide, newDx, newDy, true) <= 0
+        ) {
+          stale = true;
+        }
+      }
+    }
+
+    if (stale) {
+      if (e.fromSide) delete e.fromSide;
+      if (e.toSide) delete e.toSide;
+    }
+  }
+}
 
 /** Deduplicate directed edges within `scopeIdSet` (solid edge wins over dashed on duplicate pair). */
 export function dedupeScopeEdges(

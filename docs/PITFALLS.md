@@ -20,10 +20,10 @@
 - **根因**：`src/canvas/useCanvasViewportGestures.ts` 曾在 `useEffect` 创建 `ResizeObserver`，而同文件的 `useLayoutEffect` 先同步执行读到 `nodeRoRef.current === null` 直接跳过，导致 `worldNodeHalfSizes` 全程为空，兜底宽 `144px` 吃掉真实 `72px` 间隙并触发短线回退。
 - **禁区与门禁**：`ResizeObserver` 创建与观察必须在同序 `useLayoutEffect` 中完成；兜底半宽必须走 `estimateCardBox(node)` 严禁硬编码；已由 `tests/layout-geometry.test.ts` 空尺寸表回归测试锁死。
 
-### P2 · 自动整理打乱多根顺序、破坏左右分区、遗留手动端口锁与局部整理拉走镜头
-- **现象**：点击「整理」后多根汇合图上下翻转、直接子节点跳到孙子列、左右分区被压成一竖列、阶段底框连同孤立卡拉爆全盘、旧 `bottom->top` 端口锁让连线反绕。
-- **根因**：纯树直接扔给 Dagre 且未约束源节点顺序；全盘整理把所有连通块强制 `x=0` 竖排并甩孤立卡到底部；整理后只删 `bend` 没删 `fromSide`/`toSide`。
-- **禁区与门禁**：纯单根树走 `layoutPureTree`（确定性子树包围盒居中），一般 DAG 走 `network-simplex` + 源节点/同层兄弟 `OrderConstraint`；保持 2D 行带分区与自包含阶段底框内聚；局部整理（`targetIds`）左边缘+纵中心原位锚定、绝不移动外部卡与外部边、绝不缩放全盘镜头；已由 `tests/layout-geometry.test.ts` 覆盖。
+### P2 · 自动整理打乱多根顺序、破坏左右分区、错清/遗留手动端口锁与局部整理拉走镜头
+- **现象**：点击「整理」后多根汇合图上下翻转、直接子节点跳到孙子列、左右分区被压成一竖列、阶段底框连同孤立卡拉爆全盘；旧 `bottom->top` 端口锁在纵转横/翻转后让连线反绕，而无条件删除 `fromSide`/`toSide` 又会在坐标未变或相对流向一致时抹掉用户刻意锁定的右侧绕行端口（如汇合卡为避开左侧拥挤手动挂 `toSide: "right"`）。
+- **根因**：纯树直接扔给 Dagre 且未约束源节点顺序；全盘整理把所有连通块强制 `x=0` 竖排并甩孤立卡到底部；端口锁清理缺少前后几何对比，走向两个极端（要么只删 `bend` 不清过期锁，要么无条件抹掉全部手动锁）。
+- **禁区与门禁**：纯单根树走 `layoutPureTree`（确定性子树包围盒居中），一般 DAG 走 `network-simplex` + 源节点/同层兄弟 `OrderConstraint`；保持 2D 行带分区与自包含阶段底框内聚；局部整理（`targetIds`）左边缘+纵中心原位锚定、绝不移动外部卡与外部边、绝不缩放全盘镜头；`reconcileEdgeOverridesAfterLayout` 必须在 `applyPostLayoutClearance` 之后按前后相对几何执行——仅在相对位移改变时清 `bend`，仅在流向轴旋转/端点反转或原朝向端口翻为背向（豁免垂直于主轴的同侧拱线）时清 `fromSide`/`toSide`；已由 `tests/layout-geometry.test.ts` 覆盖。
 
 ### P3 · 多选「排齐」用写死步长导致宽卡/高卡重叠
 - **现象**：框选多张多行长文本卡片点「排齐」后卡片互相压住。

@@ -40,6 +40,8 @@ import {
   buildShellAwareBlock,
   computeLayoutReanchorShift,
   dedupeScopeEdges,
+  reconcileEdgeOverridesAfterLayout,
+  type NodeCenterSnapshot,
 } from "./layoutAnchoring.js";
 import {
   collectPinnedScope,
@@ -169,9 +171,17 @@ export async function autoLayoutLayer(
 
   const allNodeMap = new Map<string, CardNode>();
   const sizeMap = new Map<string, CardBoxSize>();
+  const beforeCenters = new Map<string, NodeCenterSnapshot>();
   for (const n of layer.nodes) {
+    const box = resolveCardBox(n, measuredSizes);
     allNodeMap.set(n.id, n);
-    sizeMap.set(n.id, resolveCardBox(n, measuredSizes));
+    sizeMap.set(n.id, box);
+    beforeCenters.set(n.id, {
+      cx: n.x + box.w / 2,
+      cy: n.y + box.h / 2,
+      hw: box.w / 2,
+      hh: box.h / 2,
+    });
   }
   const sizeOf = (id: string): CardBoxSize => {
     const cached = sizeMap.get(id);
@@ -350,14 +360,6 @@ export async function autoLayoutLayer(
     }
   }
 
-  // Clear stale manual bends & explicit port locks only on edges inside the layout scope
-  for (const e of layer.edges) {
-    if (!scopeIdSet.has(e.from) || !scopeIdSet.has(e.to)) continue;
-    if (e.bend) delete e.bend;
-    if (e.fromSide) delete e.fromSide;
-    if (e.toSide) delete e.toSide;
-  }
-
   refitAffectedStageFrames(
     layer,
     allNodeMap,
@@ -382,6 +384,9 @@ export async function autoLayoutLayer(
     measuredSizes,
     isPartial,
   });
+
+  // Reconcile manual bends & port locks against final post-clearance geometry
+  reconcileEdgeOverridesAfterLayout(layer.edges, scopeIdSet, beforeCenters, allNodeMap, sizeOf);
 
   return true;
 }
