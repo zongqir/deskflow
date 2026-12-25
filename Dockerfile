@@ -24,7 +24,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/desk-flow ./cmd/de
 FROM alpine:3.21
 LABEL org.opencontainers.image.source="https://github.com/zongqir/deskflow" \
       org.opencontainers.image.description="Mind-map keyboard flow meets freeform whiteboard — zero forms, 2x4 optical orbs, single-binary Go self-hosting." \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="LicenseRef-MITNC-1.0"
 RUN apk add --no-cache ca-certificates tzdata \
   && addgroup -g 1000 deskflow \
   && adduser -D -u 1000 -G deskflow deskflow \

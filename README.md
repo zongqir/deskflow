@@ -8,7 +8,7 @@ Sketch fast with `Tab`/`Enter` branching and automatic collision avoidance, drag
 
 [![CI](https://github.com/zongqir/deskflow/actions/workflows/ci.yml/badge.svg)](https://github.com/zongqir/deskflow/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/zongqir/deskflow)](https://github.com/zongqir/deskflow/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-red.svg)](LICENSE)
 [![Live Demo](https://img.shields.io/badge/demo-try_live-0ea5e9)](https://deskflow.zongqir.com)
 
 > **Try it now with zero sign-up (100% browser-local IndexedDB)**: **[https://deskflow.zongqir.com](https://deskflow.zongqir.com)** — includes interactive starter and real-world showcase boards.
@@ -168,4 +168,4 @@ npx wrangler pages deploy dist-pages --project-name deskflow
 - Design & Performance Guardrails: [`docs/DESIGN.md`](docs/DESIGN.md) *(zh-CN)*
 - Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md) · Security: [`SECURITY.md`](SECURITY.md)
 - Questions & Ideas: [GitHub Discussions](https://github.com/zongqir/deskflow/discussions)
-- License: [MIT License](LICENSE)
+- License: [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) *(Source-Available)*

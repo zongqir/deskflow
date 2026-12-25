@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/zongqir/deskflow/actions/workflows/ci.yml/badge.svg)](https://github.com/zongqir/deskflow/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/zongqir/deskflow)](https://github.com/zongqir/deskflow/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-red.svg)](LICENSE)
 [![Live Demo](https://img.shields.io/badge/demo-在线体验-0ea5e9)](https://deskflow.zongqir.com)
 
 > **免登录立即在线体验（纯浏览器 IndexedDB 本地存储）**：**[https://deskflow.zongqir.com](https://deskflow.zongqir.com)** — 内置上手盘与两个真实工作流示例盘。
@@ -168,4 +168,4 @@ npx wrangler pages deploy dist-pages --project-name deskflow
 - 产品设计与性能红线：[`docs/DESIGN.md`](docs/DESIGN.md)
 - 贡献指南：[`CONTRIBUTING.md`](CONTRIBUTING.md) · 安全策略：[`SECURITY.md`](SECURITY.md)
 - 问答与交流：[GitHub Discussions](https://github.com/zongqir/deskflow/discussions)
-- 开源协议：[MIT License](LICENSE)
+- 许可协议：[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（Source-Available）

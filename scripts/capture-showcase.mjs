@@ -305,7 +305,7 @@ async function renderSocialPreview(cdp, previewPngPath, outPath) {
 </head>
 <body>
   <div class="left">
-    <div class="badge"><span class="dot"></span>Open Source · MIT</div>
+    <div class="badge"><span class="dot"></span>Source-Available · MITNC-1.0</div>
     <div class="brand-row">
       <img class="brand-icon" src="data:image/svg+xml;base64,${iconB64}" alt="DeskFlow" />
       <h1>DeskFlow</h1>

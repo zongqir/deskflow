@@ -61,7 +61,7 @@ desk-cli --help
 
 - Live demo (zero sign-up): https://deskflow.zongqir.com
 - Source & self-hosting guide: https://github.com/zongqir/deskflow
-- License: MIT
+- License: MIT + NO CLAUDE License (MITNC-1.0)
 `;
 }
 
@@ -113,7 +113,7 @@ function main() {
     version,
     description:
       "Human-in-the-loop spatial canvas CLI for DeskFlow — compile YAML plans, read semantic diffs, and patch progress per node.",
-    license: "MIT",
+    license: "SEE LICENSE IN LICENSE",
     type: "module",
     engines: { node: ">=22" },
     bin: {
